@@ -17,6 +17,13 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.60
+
+- **Videos privados** (More menu and sidebar, `/privados`): every protected folder in one place, behind the PIN, or the fingerprint inside Android app 1.2.0.
+- **Reproducción aleatoria** (More menu and sidebar): a random queue of the videos that can play now (connected drives and S3 buckets), without repeats, from 10 up to 500 (`POST /api/playback/shuffle`).
+- **Android app 1.2.0**: a protected folder asks for the fingerprint before the PIN (bridge v6). The first time on each phone the PIN is still needed once.
+- Update the stack before the app. No migration and no new settings. The Windows Companion is unchanged.
+
 ## Upgrading to 0.2.59
 
 - **Novedades** (More menu and sidebar, `/novedades`): what each release of the stack, the Android app and the Companion brings, also as `CHANGELOG.md` / `CHANGELOG.es.md` on GitHub. After each update the web offers it once.
