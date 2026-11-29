@@ -1269,3 +1269,198 @@
   margin-top: 4px;
   border-radius: 6px;
 }
+
+/* «Carpetas» (components/FolderBrowser.tsx): every folder by name, then the chosen folder's videos. */
+.vc-results-toolbar.is-folders .vc-results-count,
+.vc-results-toolbar.is-folders .vc-inline-field,
+.vc-results-toolbar.is-folders .vc-filter-chip,
+.vc-results-toolbar.is-folders .vc-link-button {
+  display: none;
+}
+
+.vc-folder-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+}
+
+.vc-folder-title > svg {
+  color: var(--vc-accent);
+}
+
+.vc-folder-browser {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.vc-folder-search {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--vc-border);
+  border-radius: 12px;
+  background: var(--vc-surface);
+  padding: 0 8px 0 12px;
+}
+
+.vc-folder-search > svg {
+  flex: 0 0 auto;
+  color: var(--vc-muted);
+}
+
+.vc-folder-search input {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: var(--vc-text);
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.vc-folder-search:focus-within {
+  border-color: var(--vc-accent);
+}
+
+.vc-folder-count,
+.vc-folder-more {
+  margin: 0;
+  color: var(--vc-muted);
+  font-size: 0.82rem;
+}
+
+.vc-folder-list {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.vc-folder-row {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--vc-border);
+  border-radius: 12px;
+  background: var(--vc-surface);
+  color: var(--vc-text);
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vc-folder-row:hover {
+  border-color: var(--vc-border-strong);
+}
+
+.vc-folder-row:focus-visible {
+  outline: 2px solid var(--vc-accent);
+  outline-offset: 2px;
+}
+
+.vc-folder-row-icon {
+  color: var(--vc-accent);
+}
+
+.vc-folder-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.vc-folder-row-main strong {
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-folder-row-parent {
+  overflow: hidden;
+  color: var(--vc-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-folder-row-meta {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  color: var(--vc-muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vc-disk-chips {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vc-disk-chiplet {
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--vc-accent) 35%, var(--vc-border));
+  border-radius: 999px;
+  background: var(--vc-accent-soft);
+  color: var(--vc-accent-ink);
+  padding: 1px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-disk-chiplet > svg {
+  flex: 0 0 auto;
+}
+
+.vc-disk-chiplet.is-card {
+  justify-self: start;
+  margin: 2px 0;
+}
+
+.vc-folder-header {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.vc-folder-header-title {
+  min-width: 0;
+  display: grid;
+  flex: 1 1 180px;
+}
+
+.vc-folder-header-title strong {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-folder-header-title span {
+  overflow: hidden;
+  color: var(--vc-muted);
+  font-size: 0.78rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

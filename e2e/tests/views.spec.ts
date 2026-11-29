@@ -508,3 +508,15 @@ test("a drive can be renamed for everyone and keeps that name", async ({ page })
   await editing.getByRole("button", { name: "Guardar" }).click();
   await expect(page.locator(".vc-admin-disk", { hasText: original }).first()).toBeVisible();
 });
+
+test("the catalog's folder view works on a desktop too and keeps its choice", async ({ page }) => {
+  await openView(page, "/catalogo");
+  await page.getByRole("group", { name: "Vista" }).getByRole("button", { name: "Carpetas" }).click();
+  await expect(page.locator(".vc-folder-row").first()).toBeVisible();
+  await page.locator(".vc-folder-row").first().click();
+  await expect(page.locator(".vc-folder-header")).toBeVisible();
+  await expect(page.locator(".vc-card .vc-disk-chiplet.is-card").first()).toBeVisible();
+  await page.screenshot({ path: "e2e/.results/folders-desktop.png" });
+  await page.reload();
+  await expect(page.getByRole("group", { name: "Vista" }).getByRole("button", { name: "Carpetas" })).toHaveAttribute("aria-pressed", "true");
+});

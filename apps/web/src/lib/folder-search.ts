@@ -51,3 +51,25 @@ export function filterFolderNodes(nodes: readonly FolderGroupNode[], rawTerm: st
 
   return { nodes: visit(nodes), matches, originals };
 }
+
+// The catalog's «Carpetas» view (components/FolderBrowser.tsx): one folder of /api/folders.
+export type FolderEntry = {
+  path: string;
+  name: string;
+  // The folders above it ("" at the top of a disk).
+  parent: string;
+  count: number;
+  bytes: number;
+  diskIds: string[];
+};
+
+// Its instant search: every word has to be in the folder's name or its path.
+export function matchFolders(folders: FolderEntry[], query: string): FolderEntry[] {
+  const words = searchKey(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return folders;
+  return folders.filter((folder) => {
+    const name = searchKey(folder.name);
+    const path = searchKey(folder.path);
+    return words.every((word) => name.includes(word) || path.includes(word));
+  });
+}

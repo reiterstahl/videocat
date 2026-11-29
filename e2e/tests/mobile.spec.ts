@@ -258,3 +258,73 @@ test("the catalog numbers fit the phone as a 2 by 2 grid", async ({ page }) => {
   for (const box of boxes) expect(box.right).toBeLessThanOrEqual((frame?.x ?? 0) + (frame?.width ?? 0) + 1);
   await page.screenshot({ path: "e2e/.results/kpis-grid.png" });
 });
+
+// «Carpetas»: every folder by name with an instant search; a folder opens its videos, each with the
+// disk it is on as a chip. Nothing scrolls sideways.
+test("the catalog's folder view lists folders by name and opens one with its disks in sight", async ({ page }) => {
+  await openView(page, "/catalogo");
+  await page.getByRole("group", { name: "Vista" }).getByRole("button", { name: "Carpetas" }).click();
+  const rows = page.locator(".vc-folder-row");
+  await expect(rows.first()).toBeVisible();
+  const all = await rows.count();
+  expect(all).toBeGreaterThan(1);
+  await expect(rows.first().locator(".vc-disk-chiplet").first()).toBeVisible();
+  await page.screenshot({ path: "e2e/.results/folders-list.png" });
+
+  await page.getByRole("searchbox", { name: "Buscar carpeta por nombre" }).fill("drone");
+  await expect.poll(() => rows.count()).toBeLessThan(all);
+  const names = await rows.locator("strong").allTextContents();
+  expect(names.length).toBeGreaterThan(0);
+  const first = rows.first();
+  const name = (await first.locator("strong").textContent())?.trim() ?? "";
+  await first.click();
+
+  await expect(page.locator(".vc-folder-header strong")).toHaveText(name);
+  const cards = page.locator(".vc-card-open");
+  await expect(cards.first()).toBeVisible();
+  await expect(page.locator(".vc-card .vc-disk-chiplet.is-card")).toHaveCount(await page.locator(".vc-card").count());
+  await expectNoHorizontalScroll(page);
+  await page.screenshot({ path: "e2e/.results/folders-videos.png" });
+
+  // Back to the list, with the search still there.
+  await page.locator(".vc-folder-header").getByRole("button", { name: "Carpetas" }).click();
+  await expect(page.getByRole("searchbox", { name: "Buscar carpeta por nombre" })).toHaveValue("drone");
+  await expect(rows.first()).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});
+
+// Inside the app, «Modo visualización» in the More sheet sets the app's brightness through the bridge.
+test("inside the Android app, the More sheet's viewing mode sets and remembers a brightness", async ({ page }) => {
+  await openView(page, "/catalogo");
+  await page.addInitScript(() => {
+    const state = { enabled: false, level: 0.8 };
+    (window as unknown as { displayCalls: Array<[boolean, number]> }).displayCalls = [];
+    (window as unknown as { VideoCatAndroid: object }).VideoCatAndroid = {
+      version: () => 5,
+      capabilities: () => '["play","settings","display-mode"]',
+      displayMode: () => JSON.stringify(state),
+      setDisplayMode: (enabled: boolean, level: number) => {
+        state.enabled = enabled;
+        state.level = level;
+        (window as unknown as { displayCalls: Array<[boolean, number]> }).displayCalls.push([enabled, level]);
+      }
+    };
+  });
+  await page.goto("/catalogo");
+  const tabs = page.getByRole("navigation", { name: "Secciones" });
+  await tabs.getByRole("button", { name: "Más" }).click();
+  const more = page.getByRole("dialog", { name: "Más secciones" });
+  await expect(more.getByRole("button", { name: /Modo visualización/ })).toContainText("Apagado");
+  await more.getByRole("button", { name: /Modo visualización/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Modo visualización" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("slider", { name: "Brillo" }).fill("95");
+  await expect(sheet.locator("output")).toHaveText("95 %");
+  await expect(sheet.getByRole("checkbox")).toBeChecked();
+  await page.screenshot({ path: "e2e/.results/display-mode.png" });
+  await sheet.getByRole("button", { name: "Listo" }).click();
+  expect(await page.evaluate(() => (window as unknown as { displayCalls: Array<[boolean, number]> }).displayCalls.at(-1))).toEqual([true, 0.95]);
+  await tabs.getByRole("button", { name: "Más" }).click();
+  await expect(more.getByRole("button", { name: /Modo visualización/ })).toContainText("95 %");
+  await expectNoHorizontalScroll(page);
+});

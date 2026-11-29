@@ -1,9 +1,10 @@
 import { useEffect, useState, type CSSProperties, type Dispatch, type FormEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
-import { ChevronDown, ChevronRight, Download, Filter, FolderOpen, FolderSearch, Image, LayoutGrid, List, Lock, Maximize2, PanelRight, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Filter, Folder, FolderOpen, FolderSearch, Image, LayoutGrid, List, Lock, Maximize2, PanelRight, Search, Trash2, X } from "lucide-react";
 import { formatBytes, formatDuration } from "@videocat/shared";
 import { CatalogCard } from "../components/CatalogCard";
 import { CategoryBadges } from "../components/CategoryBadges";
 import { FileDetail } from "../components/FileDetail";
+import { FolderBrowser, FolderHeader, type FolderEntry } from "../components/FolderBrowser";
 import { SortHeader } from "../components/SortHeader";
 import { catalogSortOptions, pageSizeOptions } from "../lib/app-config";
 import { categoryStyle, dateLabel, mainThumbnail, resolution, tagHue } from "../lib/app-helpers";
@@ -52,6 +53,10 @@ export type CatalogViewProps = {
   files: VideoFile[];
   filterWidth: number;
   folderSearch: string;
+  // The «Carpetas» view: the disks it lists folders from, and a key that reloads them.
+  folderDiskQuery: string;
+  folderRefreshKey: number;
+  setSelectedFolders: (folders: string[]) => void;
   handlePageInput: (value: string) => void;
   handlePageSizeChange: (value: string) => void;
   loading: boolean;
@@ -106,7 +111,7 @@ export type CatalogViewProps = {
 
 type DetailView = "panel" | "full";
 
-export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBulkCategory, beginFilterResize, bulkBusy, bulkCategoryKey, bulkMessage, canOpenNext, canOpenPrevious, catalogView, categoryError, categorySubmitting, changeSort, clearCatalogFilters, clearFileSelection, compactLayout, companionLocalOnline, companionMountedDiskIds, companionOnline, createCategory, curationStatus, deleteCategory, duplicateOnly, duplicates, extension, extensions, facets, files, filterWidth, folderSearch, groupFolderFiles, handlePageInput, handlePageSizeChange, loading, locale, maxTagCount, newCategoryColor, newCategoryLabel, openAdjacentDetail, openDetail, openRandomConnectedDetail, page, pageCount, pageSize, profileSecurity, queueSelectedDownloads, regenerateSelectedThumbnails, removeDeletedFile, selected, selectedFileIdSet, selectedFileIds, selectedFolders, selectedTags, setBulkCategoryKey, setCatalogView, setCurationStatus, setDuplicateOnly, setExtension, readProblemOnly, setReadProblemOnly, setFiltersOpen, setFolderSearch, setNewCategoryColor, setNewCategoryLabel, setPage, setSelected, setSortBy, setSortDirection, showCatalogFilters, sortBy, sortDirection, toggleFileCategory, toggleFileSelection, toggleFolder, toggleFolderExpansion, toggleTag, toggleVisibleSelection, total, totalBytes, visibleFolders, visibleSelectedCount }: CatalogViewProps) {
+export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBulkCategory, beginFilterResize, bulkBusy, bulkCategoryKey, bulkMessage, canOpenNext, canOpenPrevious, catalogView, categoryError, categorySubmitting, changeSort, clearCatalogFilters, clearFileSelection, compactLayout, companionLocalOnline, companionMountedDiskIds, companionOnline, createCategory, curationStatus, deleteCategory, duplicateOnly, duplicates, extension, extensions, facets, files, filterWidth, folderDiskQuery, folderRefreshKey, folderSearch, groupFolderFiles, handlePageInput, handlePageSizeChange, loading, locale, maxTagCount, newCategoryColor, newCategoryLabel, openAdjacentDetail, openDetail, openRandomConnectedDetail, page, pageCount, pageSize, profileSecurity, queueSelectedDownloads, regenerateSelectedThumbnails, removeDeletedFile, selected, selectedFileIdSet, selectedFileIds, selectedFolders, selectedTags, setBulkCategoryKey, setCatalogView, setCurationStatus, setDuplicateOnly, setExtension, readProblemOnly, setReadProblemOnly, setFiltersOpen, setFolderSearch, setSelectedFolders, setNewCategoryColor, setNewCategoryLabel, setPage, setSelected, setSortBy, setSortDirection, showCatalogFilters, sortBy, sortDirection, toggleFileCategory, toggleFileSelection, toggleFolder, toggleFolderExpansion, toggleTag, toggleVisibleSelection, total, totalBytes, visibleFolders, visibleSelectedCount }: CatalogViewProps) {
   // Where a video opens: the side panel or the full-screen view. Kept per browser, so a phone and a
   // PC can differ. The open video can switch for itself (button or F) without changing it.
   const [detailOpenMode, setDetailOpenMode] = useState<DetailView>(() =>
@@ -114,6 +119,28 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
   );
   const [detailView, setDetailView] = useState<DetailView>(detailOpenMode);
   const detailPanelOpen = Boolean(selected) && detailView === "panel";
+  // «Carpetas»: the list of folders until one is chosen; then its videos, each with its disk.
+  const [openedFolder, setOpenedFolder] = useState<{ path: string; diskNames: string[] } | null>(null);
+  const folderMode = catalogView === "folders";
+  const browsingFolders = folderMode && selectedFolders.length === 0;
+  const shownFolderPath = selectedFolders[0] ?? "";
+  const shownFolder = {
+    path: shownFolderPath,
+    name: shownFolderPath.split("/").at(-1) ?? shownFolderPath,
+    parent: shownFolderPath.includes("/") ? shownFolderPath.slice(0, shownFolderPath.lastIndexOf("/")) : ""
+  };
+  const shownFolderDisks = openedFolder?.path === shownFolderPath ? openedFolder.diskNames : [];
+
+  function openFolder(folder: FolderEntry, diskNames: string[]) {
+    setOpenedFolder({ path: folder.path, diskNames });
+    setSelectedFolders([folder.path]);
+    setPage(1);
+  }
+
+  function backToFolders() {
+    setSelectedFolders([]);
+    setPage(1);
+  }
 
   useEffect(() => {
     if (!selected) setDetailView(detailOpenMode);
@@ -342,7 +369,8 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
       ) : null}
 
       <section className="vc-results" aria-label="Resultados">
-        <div className="vc-results-toolbar">
+        <div className={`vc-results-toolbar ${browsingFolders ? "is-folders" : ""}`}>
+          {browsingFolders ? <strong className="vc-folder-title"><Folder size={17} aria-hidden="true" /> Carpetas</strong> : null}
           <span className="vc-results-count">
             {loading && files.length === 0 && showsSkeletons() ? (
               <Skeleton className="vc-skel-title" />
@@ -404,6 +432,9 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
             </button>
             <button type="button" aria-pressed={catalogView === "list"} onClick={() => setCatalogView("list")} title="Lista" aria-label="Lista">
               <List size={16} />
+            </button>
+            <button type="button" aria-pressed={folderMode} onClick={() => setCatalogView("folders")} title="Carpetas" aria-label="Carpetas">
+              <Folder size={16} />
             </button>
           </div>
         </div>
@@ -470,8 +501,11 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
         {bulkMessage ? <div className="bulk-message">{bulkMessage}</div> : null}
 
 
-        {catalogView === "grid" ? (
+        {browsingFolders ? (
+          <FolderBrowser diskQuery={folderDiskQuery} refreshKey={folderRefreshKey} locale={locale} onOpen={openFolder} />
+        ) : catalogView === "grid" || folderMode ? (
           <div className="vc-grid-frame">
+            {folderMode ? <FolderHeader folder={shownFolder} diskNames={shownFolderDisks} onBack={backToFolders} /> : null}
             {files.length > 0 ? (
               <div className={`vc-grid ${selectedFileIds.length > 0 ? "has-selection" : ""}`}>
                 {files.map((file) => (
@@ -482,6 +516,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
                     active={selected?.id === file.id}
                     checked={selectedFileIdSet.has(file.id)}
                     availability={!companionOnline ? "unknown" : companionMountedDiskIds.includes(file.diskId) ? "mounted" : "offline"}
+                    showDisk={folderMode}
                     onOpen={() => void openDetail(file)}
                     onToggleSelect={() => toggleFileSelection(file.id)}
                   />

@@ -140,3 +140,13 @@ test("the viewing mode is offered only by an app that announces it, and its leve
   assert.deepEqual(readDisplayModeState("not json"), { enabled: false, level: 0.8 });
   assert.deepEqual(readDisplayModeState('{"enabled":"yes","level":-3}'), { enabled: false, level: 0.05 });
 });
+
+test("the folder search ignores accents and case, and every word must match the name or the path", async () => {
+  const { matchFolders, searchKey: folderSearchKey } = await import("../../apps/web/src/lib/folder-search.ts");
+  const folder = (path: string) => ({ path, name: path.split("/").at(-1)!, parent: "", count: 1, bytes: 1, diskIds: ["a"] });
+  const folders = [folder("Viajes/Cámara 2019"), folder("Bodas/Ana"), folder("Viajes/Drone")];
+  assert.equal(folderSearchKey("Cámara"), "camara");
+  assert.deepEqual(matchFolders(folders, "camara").map((item) => item.path), ["Viajes/Cámara 2019"]);
+  assert.deepEqual(matchFolders(folders, "viajes drone").map((item) => item.path), ["Viajes/Drone"]);
+  assert.equal(matchFolders(folders, "  ").length, 3);
+});

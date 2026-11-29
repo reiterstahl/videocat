@@ -417,7 +417,8 @@ export type VersionCheckResponse = {
   updateAvailable: boolean;
 };
 
-export type CatalogLayout = "grid" | "list";
+// "folders": every folder by name first, then the chosen folder's videos (FolderBrowser).
+export type CatalogLayout = "grid" | "list" | "folders";
 
 export type ReviewDecision = "keep" | "delete";
 

@@ -78,6 +78,7 @@ flowchart LR
 
 ### Catalog
 - Grid or list view, accent-insensitive search with `Ctrl K`, active filter chips and a video detail that opens in a side panel or full screen (**Open in**, or `F` on an open video); the result count shows the total size of every match.
+- **Folders** view, beside grid and list: every folder on the chosen drives by name, with an instant search, its video count, size and the drives it is on; a folder opens its videos, each with its drive as a chip.
 - Filters by drive, extension, folder (lazy-loaded tree), tags, categories and duplicates.
 - Drive strip with capacity and usage, plus **Show connected** to work only with what is plugged in; connected drives are always listed first.
 - Drives are identified by `.videocat-disk.json`, so they are recognized even when Windows changes the drive letter.

@@ -1,5 +1,5 @@
 import { type PointerEvent as ReactPointerEvent, useState } from "react";
-import { Image } from "lucide-react";
+import { HardDrive, Image } from "lucide-react";
 import { formatBytes, formatDuration, isDamagedMediaMessage, isRiskyMediaMessage } from "@videocat/shared";
 import { CategoryBadges } from "./CategoryBadges";
 import { thumbnailSrc } from "../lib/api";
@@ -15,6 +15,7 @@ export function CatalogCard({
   checked,
   availability,
   selectable = true,
+  showDisk = false,
   onOpen,
   onToggleSelect
 }: {
@@ -24,6 +25,8 @@ export function CatalogCard({
   checked: boolean;
   availability: "mounted" | "offline" | "unknown";
   selectable?: boolean;
+  // The «Carpetas» view: the disk always in sight, as a chip.
+  showDisk?: boolean;
   onOpen: () => void;
   onToggleSelect: () => void;
 }) {
@@ -86,7 +89,17 @@ export function CatalogCard({
         </span>
         <span className="vc-card-body">
           <span className="vc-card-title" title={file.filename}>{file.filename}</span>
-          <span className="vc-card-meta">{[formatBytes(file.sizeBytes), file.disk?.name, folder].filter(Boolean).join(" · ")}</span>
+          {showDisk ? (
+            <>
+              <span className="vc-disk-chiplet is-card" title={`En ${file.disk?.name ?? "un disco"}`}>
+                <HardDrive size={11} aria-hidden="true" />
+                {file.disk?.name ?? "Disco"}
+              </span>
+              <span className="vc-card-meta">{[formatBytes(file.sizeBytes), folder].filter(Boolean).join(" · ")}</span>
+            </>
+          ) : (
+            <span className="vc-card-meta">{[formatBytes(file.sizeBytes), file.disk?.name, folder].filter(Boolean).join(" · ")}</span>
+          )}
         </span>
       </button>
       <CategoryBadges file={file} categories={categories} />

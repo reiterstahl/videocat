@@ -54,7 +54,8 @@ export function browserPlaybackSupport(file: VideoFile): BrowserPlaybackSupport 
 }
 
 export function storedCatalogLayout(): CatalogLayout {
-  return localStorage.getItem("videocat-catalog-view") === "list" ? "list" : "grid";
+  const stored = localStorage.getItem("videocat-catalog-view");
+  return stored === "list" || stored === "folders" ? stored : "grid";
 }
 
 export function storedFiltersOpen(): boolean {

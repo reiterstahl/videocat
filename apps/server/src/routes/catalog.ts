@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { buildFolderIndex } from "../lib/folder-index.js";
 import { filesQuerySchema, tagsFromFilename } from "@videocat/shared";
 import { isProtectedFolderUnlocked, requireWebAuth } from "../lib/auth.js";
 import { env } from "../lib/env.js";
@@ -1044,6 +1045,22 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     ]);
 
     return { ok: true };
+  });
+
+  // Every folder on the chosen disks, by name, for the catalog's «Carpetas» view: the same files
+  // the catalog shows (no system folders; protected ones only once the PIN unlocked them).
+  app.get("/api/folders", { preHandler: requireWebAuth }, async (request) => {
+    const query = facetsQuerySchema.parse(request.query);
+    const protectedUnlocked = isProtectedFolderUnlocked(request);
+    const diskIds = commaList(query.diskIds);
+    const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
+    applyHiddenPathFilter(where);
+    const files = await prisma.videoFile.findMany({ where, select: { diskId: true, relativePath: true, sizeBytes: true } });
+    const visible = files.filter((file) => !isHiddenSystemPath(file.relativePath) && (protectedUnlocked || !firstProtectedFolderPath(file.relativePath)));
+    const folders = buildFolderIndex(visible);
+    const usedDiskIds = [...new Set(folders.flatMap((folder) => folder.diskIds))];
+    const disks = await prisma.disk.findMany({ where: { id: { in: usedDiskIds } }, select: { id: true, name: true } });
+    return { folders, disks, protectedUnlocked };
   });
 
   app.get("/api/facets", { preHandler: requireWebAuth }, async (request) => {

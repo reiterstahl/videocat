@@ -625,6 +625,10 @@ const en: Record<string, string> = {
   "Elegir": "Choose",
   "Acceso con huella": "Fingerprint sign-in",
   "Modo visualización": "Viewing mode",
+  "Buscar carpeta por nombre": "Search folders by name",
+  "Borrar la búsqueda": "Clear the search",
+  "No se pudieron cargar las carpetas.": "The folders could not be loaded.",
+  "No hay carpetas en los discos elegidos.": "There are no folders on the chosen drives.",
   "Apagado": "Off",
   "Cerrar modo visualización": "Close viewing mode",
   "Deja la pantalla con el brillo que elijas mientras VideoCAT está abierta, por ejemplo alto para ver videos. Al salir de la app, el teléfono vuelve a su brillo.": "Keeps the screen at the brightness you choose while VideoCAT is open, high for watching videos, say. When you leave the app, the phone goes back to its own brightness.",
@@ -1165,6 +1169,15 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^Cerrar el acceso con huella de (.+)$/);
   if (match) return `Sign out the fingerprint sign-in of ${match[1]}`;
+
+  match = text.match(/^([\d.,\s]+) de ([\d.,\s]+) carpetas$/);
+  if (match) return `${match[1]} of ${match[2]} folders`;
+
+  match = text.match(/^([\d.,\s]+) (carpetas?)$/);
+  if (match) return `${match[1]} ${match[2] === "carpeta" ? "folder" : "folders"}`;
+
+  match = text.match(/^Se ven ([\d.,\s]+) de ([\d.,\s]+): escribe para acotar\.$/);
+  if (match) return `Showing ${match[1]} of ${match[2]}: type to narrow it down.`;
 
   match = text.match(/^Ver ([\d.,\s]+) (discos?)$/);
   if (match) return `Show ${match[1]} ${match[2] === "disco" ? "drive" : "drives"}`;
