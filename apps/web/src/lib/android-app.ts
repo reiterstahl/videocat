@@ -5,6 +5,7 @@
 //   window.VideoCatAndroid.capabilities(): string  a JSON list of what the app does natively
 //   window.VideoCatAndroid.play(json) / stop()     with "play": the native player (version 2)
 //   window.VideoCatAndroid.signedIn() / signedOut() with "device-login": the fingerprint signs in (version 4)
+//   window.VideoCatAndroid.displayMode() / setDisplayMode(on, level) with "display-mode": fixed brightness (version 5)
 // Without the bridge the page is in a browser and does everything itself.
 
 type AndroidBridge = {
@@ -18,6 +19,9 @@ type AndroidBridge = {
   // Version 4, with "device-login": the page is signed in, or Salir was used.
   signedIn?: () => void;
   signedOut?: () => void;
+  // Version 5, with "display-mode": the screen at a fixed brightness while the app is in front.
+  displayMode?: () => string;
+  setDisplayMode?: (enabled: boolean, level: number) => void;
 };
 
 export type AndroidApp = {
@@ -213,5 +217,50 @@ export function listenToAndroidSessionRefresh(
   scope.videocatAndroidSessionRefreshed = handler;
   return () => {
     if (scope.videocatAndroidSessionRefreshed === handler) delete scope.videocatAndroidSessionRefreshed;
+  };
+}
+
+export type DisplayModeState = { enabled: boolean; level: number };
+
+export type AndroidDisplayMode = {
+  read: () => DisplayModeState;
+  set: (state: DisplayModeState) => void;
+};
+
+export const displayModeMinLevel = 0.05;
+
+export function readDisplayModeState(raw: string): DisplayModeState {
+  try {
+    const value = JSON.parse(raw) as { enabled?: unknown; level?: unknown };
+    const level = typeof value.level === "number" && Number.isFinite(value.level) ? Math.min(1, Math.max(displayModeMinLevel, value.level)) : 0.8;
+    return { enabled: value.enabled === true, level };
+  } catch {
+    return { enabled: false, level: 0.8 };
+  }
+}
+
+// "Modo visualización" (version 5, "display-mode"): the app keeps the screen at a chosen
+// brightness while it is in front, and remembers the level.
+export function androidDisplayMode(scope?: { VideoCatAndroid?: unknown }): AndroidDisplayMode | null {
+  if (scope === undefined && typeof window === "undefined") return null;
+  const target = scope ?? (window as never as { VideoCatAndroid?: unknown });
+  const app = scope === undefined ? androidApp() : readAndroidApp(target);
+  const bridge = target.VideoCatAndroid as Partial<AndroidBridge> | undefined;
+  if (!app?.capabilities.has("display-mode") || typeof bridge?.displayMode !== "function" || typeof bridge.setDisplayMode !== "function") return null;
+  return {
+    read: () => {
+      try {
+        return readDisplayModeState(bridge.displayMode!.call(bridge));
+      } catch {
+        return { enabled: false, level: 0.8 };
+      }
+    },
+    set: ({ enabled, level }) => {
+      try {
+        bridge.setDisplayMode!.call(bridge, enabled, Math.min(1, Math.max(displayModeMinLevel, level)));
+      } catch {
+        // The app went away.
+      }
+    }
   };
 }

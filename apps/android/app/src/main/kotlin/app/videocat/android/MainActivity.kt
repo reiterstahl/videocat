@@ -176,6 +176,8 @@ class MainActivity : FragmentActivity() {
         // With the lock on, the recent apps screen shows no picture of the catalog.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!AppLock.isEnabled(this))
         if (locked && autoPrompt) promptUnlock()
+        // "Modo visualización": the chosen brightness while the app is in front.
+        DisplayMode.apply(window, DisplayMode.state(this))
         checkForUpdate()
         // Back from turning the lock on in the settings, already signed in. Posted: during
         // onResume the screen does not count as resumed yet.
@@ -367,6 +369,14 @@ class MainActivity : FragmentActivity() {
                     // The cookies it cleared, on disk now: the WebView writes them only now and
                     // then, and a process killed before that would bring back the PIN's unlock.
                     CookieManager.getInstance().flush()
+                }
+            },
+            readDisplayMode = { DisplayMode.json(DisplayMode.state(applicationContext)) },
+            onDisplayMode = { enabled, level ->
+                runOnUiThread {
+                    if (!isServer(webView?.url)) return@runOnUiThread
+                    DisplayMode.set(this, enabled, level.toFloat())
+                    DisplayMode.apply(window, DisplayMode.state(this))
                 }
             }
         )

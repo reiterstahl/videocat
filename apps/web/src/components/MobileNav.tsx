@@ -1,5 +1,6 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import { LogOut, MoreHorizontal, Palette } from "lucide-react";
+import { DisplayModeButton, DisplayModeSheet } from "./DisplayMode";
 import { AppSettingsButton, InstallAppButton } from "./InstallApp";
 import type { NavigationItem, ViewMode } from "../lib/app-types";
 import type { Disk } from "../types";
@@ -20,6 +21,8 @@ export type MobileNavProps = {
 };
 
 export function MobileNav({ companionIndicatorLabel, companionIndicatorState, connectedDiskIds, disks, logout, mobileMenuOpen, mobileMoreItems, mobileTabItems, setMobileMenuOpen, setThemePanelOpen, switchView, viewMode }: MobileNavProps) {
+  const [displayModeOpen, setDisplayModeOpen] = useState(false);
+  const closeDisplayMode = useCallback(() => setDisplayModeOpen(false), []);
   return (
     <>
     <nav className="vc-tabbar" aria-label="Secciones">
@@ -74,6 +77,7 @@ export function MobileNav({ companionIndicatorLabel, companionIndicatorState, co
               </button>
             ))}
             <InstallAppButton onInstalled={() => setMobileMenuOpen(false)} />
+            <DisplayModeButton onOpen={() => { setMobileMenuOpen(false); setDisplayModeOpen(true); }} />
             <AppSettingsButton onOpened={() => setMobileMenuOpen(false)} />
             <button
               className="vc-nav-item"
@@ -94,6 +98,7 @@ export function MobileNav({ companionIndicatorLabel, companionIndicatorState, co
         </div>
       </>
     ) : null}
+    <DisplayModeSheet open={displayModeOpen} onClose={closeDisplayMode} />
     </>
   );
 }

@@ -510,3 +510,51 @@
 .vc-disk-row-bar > span.is-high {
   background: #d97706;
 }
+
+/* "Modo visualización" (components/DisplayMode.tsx), inside the Android app. */
+.vc-display-mode-state {
+  margin-left: auto;
+  color: var(--vc-muted);
+  font-family: var(--vc-font-mono);
+  font-size: 0.76rem;
+}
+
+.vc-display-mode-state.is-on {
+  color: var(--vc-accent-ink);
+}
+
+.vc-display-sheet {
+  display: grid;
+  gap: 12px;
+}
+
+.vc-display-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vc-display-sheet-head > svg {
+  color: var(--vc-accent);
+}
+
+.vc-display-sheet-head strong {
+  font-size: 1.02rem;
+}
+
+.vc-display-level > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.vc-display-level output {
+  font-family: var(--vc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-display-level input[type="range"] {
+  width: 100%;
+  min-height: 36px;
+  accent-color: var(--vc-accent);
+}

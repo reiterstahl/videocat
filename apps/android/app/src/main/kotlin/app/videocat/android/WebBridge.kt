@@ -16,7 +16,9 @@ class WebBridge(
     private val onStop: () -> Unit,
     private val onOpenSettings: () -> Unit,
     private val onSignedIn: () -> Unit,
-    private val onSignedOut: () -> Unit
+    private val onSignedOut: () -> Unit,
+    private val readDisplayMode: () -> String,
+    private val onDisplayMode: (Boolean, Double) -> Unit
 ) {
     @JavascriptInterface
     fun version(): Int = VERSION
@@ -61,6 +63,16 @@ class WebBridge(
         onSignedOut()
     }
 
+    /** "Modo visualización" (version 5, "display-mode"): {"enabled":bool,"level":0.05–1}. */
+    @JavascriptInterface
+    fun displayMode(): String = readDisplayMode()
+
+    /** Turns the fixed brightness on or off, at [level] (0.05–1), and keeps it for next time. */
+    @JavascriptInterface
+    fun setDisplayMode(enabled: Boolean, level: Double) {
+        onDisplayMode(enabled, level)
+    }
+
     /** The app's own script reports the page's theme-color here to tint the system bars. */
     @JavascriptInterface
     fun themeColor(css: String) {
@@ -68,8 +80,8 @@ class WebBridge(
     }
 
     companion object {
-        const val VERSION = 4
-        const val CAPABILITIES = "[\"play\",\"settings\",\"device-login\"]"
+        const val VERSION = 5
+        const val CAPABILITIES = "[\"play\",\"settings\",\"device-login\",\"display-mode\"]"
         const val NAME = "VideoCatAndroid"
 
         /**

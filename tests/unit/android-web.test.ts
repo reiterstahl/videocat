@@ -123,3 +123,20 @@ test("a session the fingerprint opened with the page open reaches the page until
   stop();
   assert.equal(scope.videocatAndroidSessionRefreshed, undefined);
 });
+
+test("the viewing mode is offered only by an app that announces it, and its level stays on the screen's scale", async () => {
+  const { androidDisplayMode, readDisplayModeState } = await import("../../apps/web/src/lib/android-app.ts");
+  const sent: Array<[boolean, number]> = [];
+  const bridge = (capabilities: string[], extra: object = {}) => ({
+    VideoCatAndroid: { version: () => 5, capabilities: () => JSON.stringify(capabilities), ...extra }
+  });
+  const methods = { displayMode: () => '{"enabled":true,"level":0.9}', setDisplayMode: (enabled: boolean, level: number) => { sent.push([enabled, level]); } };
+  assert.equal(androidDisplayMode(bridge(["play"], methods)), null);
+  const control = androidDisplayMode(bridge(["display-mode"], methods));
+  assert.deepEqual(control?.read(), { enabled: true, level: 0.9 });
+  control?.set({ enabled: true, level: 2 });
+  control?.set({ enabled: false, level: 0 });
+  assert.deepEqual(sent, [[true, 1], [false, 0.05]]);
+  assert.deepEqual(readDisplayModeState("not json"), { enabled: false, level: 0.8 });
+  assert.deepEqual(readDisplayModeState('{"enabled":"yes","level":-3}'), { enabled: false, level: 0.05 });
+});

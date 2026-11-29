@@ -24,13 +24,15 @@ La app inyecta `window.VideoCatAndroid` antes de que corra la página (`@Javascr
 | Método | Devuelve | Desde |
 | --- | --- | --- |
 | `version()` | Versión del puente (entero ≥ 1) | Versión 1 |
-| `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0, `"device-login"` desde la 1.1.0; `"cast"` más adelante. | Versión 1 |
+| `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0, `"device-login"` y `"display-mode"` desde la 1.1.0; `"cast"` más adelante. | Versión 1 |
 | `themeColor(css)` | Uso interno: un script de la propia app le pasa el `theme-color` de la página para teñir las barras del sistema. | Versión 1 |
 | `play(json)` | Reproduce en el reproductor nativo una sesión de streaming que abrió la página: `{url, title, subtitle, position, shuffle, canNext, canRandom}` (posición en segundos). Solo acepta `/api/streams/<id>/content` del servidor de la app, sin parámetros. | Versión 2 |
 | `stop()` | Cierra el reproductor nativo cuando la página detiene el video. | Versión 2 |
 | `openSettings()` | Abre los ajustes de la app (bloqueo con huella, servidor). La web lo ofrece en el menú «Más», en la barra lateral y en Perfil cuando la app anuncia `"settings"`. | Versión 3 |
 | `signedIn()` | La página tiene sesión. Con el bloqueo activado, la app ofrece entrar con la huella desde entonces (ver «Entrar con la huella, sin contraseña»). | Versión 4 |
 | `signedOut()` | Se pulsó Salir: la app olvida su acceso con huella (el servidor ya lo cerró). | Versión 4 |
+| `displayMode()` | El «Modo visualización» como JSON: `{"enabled":true,"level":0.8}` (nivel de 0,05 a 1). | Versión 5 |
+| `setDisplayMode(enabled, level)` | Lo activa o apaga con ese nivel y lo guarda en el teléfono. | Versión 5 |
 
 Lo que la app hace de forma nativa lo anuncia en `capabilities()`, y la web solo le pasa lo que la app declara. Sin el puente, o con un puente roto, la página se comporta como en un navegador. La web lo lee en `apps/web/src/lib/android-app.ts`, y la app lo define en `apps/android/app/src/main/kotlin/app/videocat/android/WebBridge.kt`.
 
@@ -119,6 +121,8 @@ Los métodos de las fases siguientes (por ejemplo `play(json)` con la URL de la 
 - **Cuándo vuelve a pedir la contraseña.** A los 60 días de haberla escrito en el teléfono; al pulsar Salir en la app; al cerrar ese acceso en Perfil › Acceso con huella (también corta la sesión que tenga abierta); al cambiar `ADMIN_PASSWORD`; al desactivar el bloqueo o cambiar de servidor; y al agregar una huella nueva al teléfono. Un error de red, o una página de un proxy delante del servidor, no borra el acceso: la página carga como siempre.
 - **En Android 10 o anterior** la llave solo la abre la huella (fuerte). El aviso ofrece «Usar el PIN del teléfono», que desbloquea la app y deja la contraseña para esa vez.
 - **Origin.** Las peticiones nativas mandan las cookies del WebView y el `Origin` del servidor, como las de la página, así que pasan la comprobación de origen y un Cloudflare Access delante.
+
+**Modo visualización** (app 1.1.0, stack 0.2.58). En el menú «Más» (y en la barra lateral en tableta), «Modo visualización» muestra si está activo y con qué brillo. Abre una hoja con «Usar este brillo» y un control de 5 % a 100 % que prueba el brillo al moverlo; moverlo activa el modo. La app fija el brillo solo de su ventana (`DisplayMode`, `screenBrightness`), también con el reproductor nativo encima. Al salir de la app el teléfono vuelve a su brillo, y al volver se aplica otra vez. El estado y el nivel se guardan en el teléfono.
 
 **Actualizaciones desde GitHub** (app 0.5.0), para el APK instalado a mano. Mismo enfoque que la app de Conjoint, pero leyendo GitHub Releases y sin obligar:
 - **Dónde busca.** En la lista de versiones del repositorio (`api.github.com/repos/reiterstahl/videocat/releases`), la `android-vX.Y.Z` más nueva que traiga `VideoCAT-Android-X.Y.Z.apk` y su `.sha256`, descargables solo desde `github.com/reiterstahl/videocat/releases/download/`. Las versiones del Companion se ignoran.

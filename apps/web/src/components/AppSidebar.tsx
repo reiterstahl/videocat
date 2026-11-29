@@ -1,9 +1,10 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import { ChevronLeft, Download, Github, Heart, LogOut } from "lucide-react";
 import { type Language, translateText } from "../i18n";
 import { githubProfileUrl, githubSponsorsUrl, paypalDonateUrl, webVersion } from "../lib/app-config";
 import type { NavigationItem, ViewMode } from "../lib/app-types";
 import type { Disk } from "../types";
+import { DisplayModeButton, DisplayModeSheet } from "./DisplayMode";
 import { AppSettingsButton, InstallAppButton } from "./InstallApp";
 
 export type AppSidebarProps = {
@@ -24,6 +25,8 @@ export type AppSidebarProps = {
 };
 
 export function AppSidebar({ availableUpdate, companionIndicatorLabel, companionIndicatorState, connectedDiskIds, disks, language, logout, primaryNavigationItems, secondaryNavigationItems, setSidebarCollapsed, showFullCatalog, sidebarCollapsed, switchView, viewMode }: AppSidebarProps) {
+  const [displayModeOpen, setDisplayModeOpen] = useState(false);
+  const closeDisplayMode = useCallback(() => setDisplayModeOpen(false), []);
   return (
     <aside className="vc-sidebar" aria-label="Navegación">
       <button className="vc-brand" onClick={showFullCatalog} type="button" title="Mostrar catalogo completo">
@@ -60,7 +63,9 @@ export function AppSidebar({ availableUpdate, companionIndicatorLabel, companion
       </nav>
       <div className="vc-sidebar-spacer" />
       <InstallAppButton collapsed={sidebarCollapsed} />
+      <DisplayModeButton collapsed={sidebarCollapsed} onOpen={() => setDisplayModeOpen(true)} />
       <AppSettingsButton collapsed={sidebarCollapsed} />
+      <DisplayModeSheet open={displayModeOpen} onClose={closeDisplayMode} />
       <div className="vc-support">
         <div className="support-links" aria-label="Apoyar VideoCAT">
           <span>
