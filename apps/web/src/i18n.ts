@@ -625,6 +625,16 @@ const en: Record<string, string> = {
   "Elegir": "Choose",
   "Acceso con huella": "Fingerprint sign-in",
   "Modo visualización": "Viewing mode",
+  "Novedades": "What's new",
+  "Ver en GitHub": "See it on GitHub",
+  "Mostrar": "Show",
+  "Todo": "All",
+  "Prueba": "Test",
+  "Tu versión": "Your version",
+  "Servidor y web": "Server and web",
+  "App para Android": "Android app",
+  "Companion de Windows": "Windows Companion",
+  "Las versiones anteriores a la 0.2.40 del stack están en OPERATIONS.md, en GitHub.": "Stack releases before 0.2.40 are in OPERATIONS.md, on GitHub.",
   "Buscar carpeta por nombre": "Search folders by name",
   "Borrar la búsqueda": "Clear the search",
   "No se pudieron cargar las carpetas.": "The folders could not be loaded.",
@@ -1178,6 +1188,12 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^Se ven ([\d.,\s]+) de ([\d.,\s]+): escribe para acotar\.$/);
   if (match) return `Showing ${match[1]} of ${match[2]}: type to narrow it down.`;
+
+  match = text.match(/^Lo nuevo de cada versión, de la más reciente a la más antigua\. Estás usando la web (\S+)(?: y la app (\S+))?\.$/);
+  if (match) return `What each release brings, newest first. You are using the web ${match[1]}${match[2] ? ` and the app ${match[2]}` : ""}.`;
+
+  match = text.match(/^VideoCAT (\S+): mira lo nuevo\.$/);
+  if (match) return `VideoCAT ${match[1]}: see what's new.`;
 
   match = text.match(/^Ver ([\d.,\s]+) (discos?)$/);
   if (match) return `Show ${match[1]} ${match[2] === "disco" ? "drive" : "drives"}`;

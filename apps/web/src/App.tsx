@@ -20,7 +20,8 @@ import {
   Shield,
   Shuffle,
   Sun,
-  User
+  User,
+  Sparkles
 } from "lucide-react";
 import { formatBytes } from "@videocat/shared";
 import { AppHeader } from "./components/AppHeader";
@@ -105,6 +106,7 @@ import { CatalogView } from "./views/CatalogView";
 import { DownloadsView } from "./views/DownloadsView";
 import { DuplicatesView } from "./views/DuplicatesView";
 import { ProfileView } from "./views/ProfileView";
+import { ChangelogView, WhatsNewNotice } from "./views/ChangelogView";
 import { ReviewHomeView } from "./views/ReviewHomeView";
 import { UsageView } from "./views/UsageView";
 import { FolderUsageView } from "./views/FolderUsageView";
@@ -1970,7 +1972,7 @@ export function App() {
   ];
   const showCatalogFilters = filtersOpen && (!selected || wideCatalog);
   // Drive selection and catalog totals only matter for views that read the catalog.
-  const showCatalogContext = viewMode !== "admin" && viewMode !== "profile";
+  const showCatalogContext = viewMode !== "admin" && viewMode !== "profile" && viewMode !== "changelog";
   const shortcutLabel = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
   function showFullCatalog() {
@@ -1992,11 +1994,13 @@ export function App() {
     { mode: "transfers", label: "Traslados", icon: <ArrowRightLeft size={18} />, badge: (stats?.activeTransferJobs ?? 0) > 0 ? formatCount(stats?.activeTransferJobs ?? 0) : undefined },
     { mode: "audit", label: "Auditoría", icon: <ListChecks size={18} /> },
     { mode: "admin", label: "Administración", icon: <Server size={18} /> },
-    { mode: "profile", label: "Perfil", icon: <User size={18} /> }
+    { mode: "profile", label: "Perfil", icon: <User size={18} /> },
+    { mode: "changelog", label: "Novedades", icon: <Sparkles size={18} /> }
   ];
   const activeNavigationItem = navigationItems.find((item) => item.mode === viewMode) ?? navigationItems[0];
-  const primaryNavigationItems = navigationItems.filter((item) => item.mode !== "admin" && item.mode !== "profile");
-  const secondaryNavigationItems = navigationItems.filter((item) => item.mode === "admin" || item.mode === "profile");
+  const secondaryModes: ViewMode[] = ["admin", "profile", "changelog"];
+  const primaryNavigationItems = navigationItems.filter((item) => !secondaryModes.includes(item.mode));
+  const secondaryNavigationItems = navigationItems.filter((item) => secondaryModes.includes(item.mode));
   const mobileTabModes: ViewMode[] = ["catalog", "review", "duplicates", "downloads"];
   const mobileTabItems = mobileTabModes.flatMap((mode) => navigationItems.filter((item) => item.mode === mode));
   const mobileMoreItems = navigationItems.filter((item) => !mobileTabModes.includes(item.mode));
@@ -2536,6 +2540,9 @@ export function App() {
           }}
         />
       ) : null}
+
+      {viewMode === "changelog" ? <ChangelogView language={language} locale={locale} /> : null}
+      {authenticated && viewMode !== "changelog" ? <WhatsNewNotice onOpen={() => switchView("changelog")} /> : null}
 
       {viewMode === "profile" ? (
         <ProfileView

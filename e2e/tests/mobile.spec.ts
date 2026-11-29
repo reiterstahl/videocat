@@ -328,3 +328,13 @@ test("inside the Android app, the More sheet's viewing mode sets and remembers a
   await expect(more.getByRole("button", { name: /Modo visualización/ })).toContainText("95 %");
   await expectNoHorizontalScroll(page);
 });
+
+test("Novedades opens from the More sheet and fits the phone", async ({ page }) => {
+  await openView(page, "/catalogo");
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Más" }).click();
+  await page.getByRole("dialog", { name: "Más secciones" }).getByRole("button", { name: "Novedades" }).click();
+  await expect(page).toHaveURL(/\/novedades$/);
+  await expect(page.locator(".vc-changelog-entry").first()).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await page.screenshot({ path: "e2e/.results/changelog-mobile.png" });
+});

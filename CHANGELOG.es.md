@@ -1,0 +1,153 @@
+# Novedades de VideoCAT
+
+Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
+
+## App para Android 1.1.1 · 2026-11-29
+
+- Mientras un video carga, en el reproductor solo se ve el círculo de carga: los botones del centro aparecen cuando el video arranca.
+
+## Servidor y web 0.2.59 · 2026-11-29
+
+- **Novedades**: lo nuevo de cada versión del servidor, la app de Android y el Companion, en el menú y en GitHub. Después de cada actualización aparece un aviso para verlo.
+
+## Servidor y web 0.2.58 · 2026-11-29
+
+- **Entrar con la huella, sin contraseña**, desde la app de Android 1.1.0: durante 60 días, y con las carpetas protegidas después de escribir su PIN una vez en ese teléfono. **Perfil › Acceso con huella** muestra esos teléfonos y cierra el acceso de cualquiera.
+- Vista **Carpetas** en el catálogo, junto a cuadrícula y lista: todas las carpetas por nombre, con búsqueda instantánea, cuántos videos tiene cada una y en qué discos está. Al abrir una, cada video muestra su disco.
+- **Modo visualización** en el menú «Más» de la app de Android 1.1.0: la pantalla con el brillo que elijas mientras VideoCAT está abierta.
+
+## App para Android 1.1.0 · 2026-11-29
+
+- Con el bloqueo con huella activado, la huella también reemplaza a la contraseña de VideoCAT durante 60 días, y abre las carpetas protegidas después de escribir su PIN una vez en el teléfono. Un solo aviso desbloquea la app e inicia la sesión. Necesita el servidor 0.2.58.
+- **Modo visualización**: fija el brillo de la pantalla mientras usas VideoCAT, por ejemplo alto para ver videos, y lo recuerda. Al salir de la app, el teléfono vuelve a su brillo.
+
+## Servidor y web 0.2.57 · 2026-11-28
+
+- Los números del catálogo y de Review se ven completos en el teléfono, en dos filas de dos, sin deslizar de lado.
+
+## App para Android 1.0.0 · 2026-11-28
+
+- Primera versión estable para todos, como APK en GitHub Releases. Es la 0.5.0 sin la marca de prueba.
+
+## Servidor y web 0.2.56 · 2026-11-28
+
+- En el teléfono, los discos son una sola línea: cuántos hay elegidos, sus iniciales y sus nombres. **Elegir** abre la lista completa desde abajo, sin deslizar de lado.
+- Dentro de la app de Android, mientras cargan los datos se ven formas grises en su lugar, en vez de «Cargando...» y ceros.
+
+## App para Android 0.5.0 (versión de prueba) · 2026-11-28
+
+- **Se actualiza desde GitHub**: avisa cuando sale una versión nueva y la instala al confirmar, sin obligar. Cada descarga se comprueba antes de abrir el instalador.
+- Al deslizar para avanzar, una barra fina abajo en lugar del recuadro en el centro del video.
+
+## Servidor y web 0.2.55 · 2026-11-28
+
+- Los botones crecen con su texto cuando el teléfono usa letra grande.
+- **Ajustes de la app** también en el menú «Más» y en la barra lateral de la app de Android.
+
+## App para Android 0.4.0 (versión de prueba) · 2026-11-28
+
+- La huella funciona como la contraseña de la app: la vuelve a pedir al cerrarla, al bloquear el teléfono y después de 0, 1, 5 o 15 minutos fuera. Los ajustes se abren desde la propia app.
+- **Deslizar para avanzar** en el reproductor, como en MX Player, y un gato que cierra los ojos mientras carga.
+
+## App para Android 0.3.0 (versión de prueba) · 2026-11-27
+
+- **Bloqueo con huella** (o rostro, o el PIN del teléfono) para abrir VideoCAT.
+- Audio AC3, E-AC3, DTS y TrueHD en el reproductor, aunque el teléfono no lo traiga.
+
+## Servidor y web 0.2.54 · 2026-11-27
+
+- Dentro de la app de Android, **Reproducir remotamente** usa el reproductor del teléfono: MKV y HEVC, con la pantalla apagada e imagen en imagen.
+- El botón atrás de Android cierra el detalle, un diálogo o un menú antes de salir de la sección.
+
+## App para Android 0.2.0 (versión de prueba) · 2026-11-27
+
+- **Reproductor nativo**: MKV, MP4, WebM y más, siguiente y aleatorio, imagen en imagen y reproducción con la pantalla apagada.
+
+## Servidor y web 0.2.53 · 2026-11-27
+
+- VideoCAT funciona completo por `http://` con una dirección de la red de casa: los cambios y **Copiar** ya no fallan en silencio.
+- Lista para la app de Android.
+
+## App para Android 0.1.0 (versión de prueba) · 2026-11-27
+
+- Primera versión: abre tu propio servidor de VideoCAT en una app, con atrás, descargas y el color del tema en las barras del sistema.
+
+## Servidor y web 0.2.52 · 2026-11-27
+
+- Versión de seguridad tras una revisión completa. Hay que volver a iniciar sesión: las sesiones quedan atadas a la contraseña de administrador.
+- **Salir** cierra la sesión del todo, no solo en ese navegador, y los límites de intentos de inicio de sesión y de PIN ya no se pueden burlar.
+
+## Companion de Windows 0.2.26-beta.1 (versión de prueba) · 2026-11-27
+
+- Solo se abren, borran o descargan archivos de video, nunca un programa que haya en el disco.
+
+## Servidor y web 0.2.51 · 2026-11-22
+
+- Los videos se pueden abrir **a pantalla completa**, con sus capturas grandes y todos los datos a la vez (**Abrir en**, o `F`). Cada navegador recuerda su elección.
+
+## Companion de Windows 0.2.25-beta.1 (versión de prueba) · 2026-10-29
+
+- El registro de actividad del Companion también sigue su idioma.
+
+## Companion de Windows 0.2.24 · 2026-10-28
+
+- La bandeja y sus ventanas también llevan las correcciones de seguridad de Node.js de octubre de 2026.
+
+## Companion de Windows 0.2.23 · 2026-10-24
+
+- **Salud de los discos (SMART)** y el Companion en inglés, según el idioma de Windows o el que elijas.
+
+## Servidor y web 0.2.50 · 2026-10-23
+
+- Corrección de seguridad en el servidor (zod 4.6.7).
+
+## Servidor y web 0.2.49 · 2026-10-23
+
+- **Salud de los discos**: Administración muestra el estado SMART de cada disco y avisa en todas las secciones cuando uno puede fallar (Companion 0.2.23).
+
+## Servidor y web 0.2.48 · 2026-10-23
+
+- **Archivos con problema de lectura** (sectores dañados): filtro en el catálogo, aviso por disco y **Volver a leerlos** (Companion 0.2.22).
+
+## Companion de Windows 0.2.22 · 2026-10-23
+
+- Lecturas con tiempo límite: un disco que deja de responder ya no traba escaneos, traslados ni borrados.
+
+## Servidor y web 0.2.47 · 2026-10-22
+
+- **Buckets S3** como si fueran discos: se catalogan, se reproducen y se descargan (Administración › Almacenamiento S3).
+
+## Servidor y web 0.2.46 · 2026-10-22
+
+- Duplicados avisa cuando la selección de discos oculta grupos, con **Ver todos**.
+
+## Servidor y web 0.2.45 · 2026-10-22
+
+- Las carpetas renombradas no se vuelven a escanear, y una copia en el mismo disco ya no le quita la ficha al original (Companion 0.2.21).
+- Los discos se reconocen por su marcador, nunca por la letra, y el nombre que eliges en la web llega al disco.
+
+## Companion de Windows 0.2.21 · 2026-10-22
+
+- El agente corre con su propio Node.js con las correcciones de seguridad, y descarga videos de buckets S3.
+
+## Servidor y web 0.2.44 · 2026-10-21
+
+- Versión de seguridad: Node.js 24.22.1 en el servidor y el Companion.
+
+## Servidor y web 0.2.43 · 2026-10-20
+
+- Junto al número de videos, el tamaño total de todas las coincidencias de la búsqueda y los filtros.
+
+## Servidor y web 0.2.42 · 2026-10-18
+
+- Un archivo que deja de responder ya no traba el escaneo: queda **En riesgo** y se sigue con el resto (Companion 0.2.16). El ícono de la bandeja dice qué está haciendo.
+
+## Servidor y web 0.2.41 · 2026-10-18
+
+- El ícono del Companion se anima con el color de acento mientras trabaja (Companion 0.2.15).
+
+## Servidor y web 0.2.40 · 2026-10-17
+
+- El control de traslados del encabezado pasa a ser un ícono.
+
+Las versiones anteriores a la 0.2.40 del stack están descritas en [OPERATIONS.md](OPERATIONS.md).

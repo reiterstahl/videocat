@@ -1,0 +1,318 @@
+// What each release brought, for the people who use VideoCAT: the in-app «Novedades» section
+// (views/ChangelogView.tsx) and CHANGELOG.md / CHANGELOG.es.md on GitHub, which `npm run changelog`
+// writes from this list (tests/unit/changelog.test.ts fails while they are out of date).
+// Newest first. Every release adds its entry here, in both languages; the operator's notes (how
+// to upgrade, migrations, settings) stay in OPERATIONS.md.
+
+export type ChangelogProduct = "stack" | "android" | "companion";
+
+export type ChangelogItem = { es: string; en: string };
+
+export type ChangelogEntry = {
+  product: ChangelogProduct;
+  version: string;
+  // YYYY-MM-DD
+  date: string;
+  prerelease?: boolean;
+  items: ChangelogItem[];
+};
+
+export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
+  stack: { es: "Servidor y web", en: "Server and web" },
+  android: { es: "App para Android", en: "Android app" },
+  companion: { es: "Companion de Windows", en: "Windows Companion" }
+};
+
+export const changelog: ChangelogEntry[] = [
+  {
+    product: "android",
+    version: "1.1.1",
+    date: "2026-11-29",
+    items: [
+      { es: "Mientras un video carga, en el reproductor solo se ve el círculo de carga: los botones del centro aparecen cuando el video arranca.", en: "While a video loads, the player shows only the loading circle: the buttons in the middle appear once the video starts." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.59",
+    date: "2026-11-29",
+    items: [
+      { es: "**Novedades**: lo nuevo de cada versión del servidor, la app de Android y el Companion, en el menú y en GitHub. Después de cada actualización aparece un aviso para verlo.", en: "**What's new**: what each release of the server, the Android app and the Companion brings, in the menu and on GitHub. A notice offers it after every update." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.58",
+    date: "2026-11-29",
+    items: [
+      { es: "**Entrar con la huella, sin contraseña**, desde la app de Android 1.1.0: durante 60 días, y con las carpetas protegidas después de escribir su PIN una vez en ese teléfono. **Perfil › Acceso con huella** muestra esos teléfonos y cierra el acceso de cualquiera.", en: "**Sign in with the fingerprint, without the password**, from Android app 1.1.0: for 60 days, and with the protected folders once their PIN is typed on that phone. **Profile › Fingerprint sign-in** lists those phones and signs any of them out." },
+      { es: "Vista **Carpetas** en el catálogo, junto a cuadrícula y lista: todas las carpetas por nombre, con búsqueda instantánea, cuántos videos tiene cada una y en qué discos está. Al abrir una, cada video muestra su disco.", en: "**Folders** view in the catalog, beside grid and list: every folder by name, with an instant search, how many videos each holds and which drives it is on. Inside one, every video shows its drive." },
+      { es: "**Modo visualización** en el menú «Más» de la app de Android 1.1.0: la pantalla con el brillo que elijas mientras VideoCAT está abierta.", en: "**Viewing mode** in the More menu of Android app 1.1.0: the screen at the brightness you choose while VideoCAT is open." }
+    ]
+  },
+  {
+    product: "android",
+    version: "1.1.0",
+    date: "2026-11-29",
+    items: [
+      { es: "Con el bloqueo con huella activado, la huella también reemplaza a la contraseña de VideoCAT durante 60 días, y abre las carpetas protegidas después de escribir su PIN una vez en el teléfono. Un solo aviso desbloquea la app e inicia la sesión. Necesita el servidor 0.2.58.", en: "With the fingerprint lock on, the fingerprint also replaces VideoCAT's password for 60 days, and opens the protected folders once their PIN is typed on the phone. One prompt unlocks the app and signs in. Needs server 0.2.58." },
+      { es: "**Modo visualización**: fija el brillo de la pantalla mientras usas VideoCAT, por ejemplo alto para ver videos, y lo recuerda. Al salir de la app, el teléfono vuelve a su brillo.", en: "**Viewing mode**: keeps the screen at a brightness of your choosing while you use VideoCAT, high for watching videos, say, and remembers it. Leaving the app gives the phone its brightness back." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.57",
+    date: "2026-11-28",
+    items: [
+      { es: "Los números del catálogo y de Review se ven completos en el teléfono, en dos filas de dos, sin deslizar de lado.", en: "The catalog and Review numbers fit the phone, in two rows of two, without sliding sideways." }
+    ]
+  },
+  {
+    product: "android",
+    version: "1.0.0",
+    date: "2026-11-28",
+    items: [
+      { es: "Primera versión estable para todos, como APK en GitHub Releases. Es la 0.5.0 sin la marca de prueba.", en: "First stable release for everyone, as an APK in GitHub Releases. It is 0.5.0 without the test mark." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.56",
+    date: "2026-11-28",
+    items: [
+      { es: "En el teléfono, los discos son una sola línea: cuántos hay elegidos, sus iniciales y sus nombres. **Elegir** abre la lista completa desde abajo, sin deslizar de lado.", en: "On phones, the drives are a single line: how many are chosen, their initials and names. **Choose** opens the full list from the bottom, with no sideways scrolling." },
+      { es: "Dentro de la app de Android, mientras cargan los datos se ven formas grises en su lugar, en vez de «Cargando...» y ceros.", en: "Inside the Android app, grey shapes stand where the data is coming instead of «Loading...» and zeros." }
+    ]
+  },
+  {
+    product: "android",
+    version: "0.5.0",
+    date: "2026-11-28",
+    prerelease: true,
+    items: [
+      { es: "**Se actualiza desde GitHub**: avisa cuando sale una versión nueva y la instala al confirmar, sin obligar. Cada descarga se comprueba antes de abrir el instalador.", en: "**Updates from GitHub**: it says when a new version is out and installs it when you confirm, never forced. Every download is checked before the installer opens." },
+      { es: "Al deslizar para avanzar, una barra fina abajo en lugar del recuadro en el centro del video.", en: "Swiping to seek shows a thin bar at the bottom instead of a box in the middle of the video." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.55",
+    date: "2026-11-28",
+    items: [
+      { es: "Los botones crecen con su texto cuando el teléfono usa letra grande.", en: "Buttons grow with their label when the phone uses a large font." },
+      { es: "**Ajustes de la app** también en el menú «Más» y en la barra lateral de la app de Android.", en: "**App settings** also in the More menu and the sidebar of the Android app." }
+    ]
+  },
+  {
+    product: "android",
+    version: "0.4.0",
+    date: "2026-11-28",
+    prerelease: true,
+    items: [
+      { es: "La huella funciona como la contraseña de la app: la vuelve a pedir al cerrarla, al bloquear el teléfono y después de 0, 1, 5 o 15 minutos fuera. Los ajustes se abren desde la propia app.", en: "The fingerprint works as the app's password: it asks again after closing it, locking the phone, and 0, 1, 5 or 15 minutes away. Settings open from inside the app." },
+      { es: "**Deslizar para avanzar** en el reproductor, como en MX Player, y un gato que cierra los ojos mientras carga.", en: "**Swipe to seek** in the player, as in MX Player, and a cat that closes its eyes while loading." }
+    ]
+  },
+  {
+    product: "android",
+    version: "0.3.0",
+    date: "2026-11-27",
+    prerelease: true,
+    items: [
+      { es: "**Bloqueo con huella** (o rostro, o el PIN del teléfono) para abrir VideoCAT.", en: "**Fingerprint lock** (or face, or the phone's PIN) to open VideoCAT." },
+      { es: "Audio AC3, E-AC3, DTS y TrueHD en el reproductor, aunque el teléfono no lo traiga.", en: "AC3, E-AC3, DTS and TrueHD audio in the player, even when the phone lacks it." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.54",
+    date: "2026-11-27",
+    items: [
+      { es: "Dentro de la app de Android, **Reproducir remotamente** usa el reproductor del teléfono: MKV y HEVC, con la pantalla apagada e imagen en imagen.", en: "Inside the Android app, **Play remotely** uses the phone's player: MKV and HEVC, with the screen off and in picture in picture." },
+      { es: "El botón atrás de Android cierra el detalle, un diálogo o un menú antes de salir de la sección.", en: "Android's Back button closes the detail, a dialog or a menu before leaving the section." }
+    ]
+  },
+  {
+    product: "android",
+    version: "0.2.0",
+    date: "2026-11-27",
+    prerelease: true,
+    items: [
+      { es: "**Reproductor nativo**: MKV, MP4, WebM y más, siguiente y aleatorio, imagen en imagen y reproducción con la pantalla apagada.", en: "**Native player**: MKV, MP4, WebM and more, next and shuffle, picture in picture and playback with the screen off." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.53",
+    date: "2026-11-27",
+    items: [
+      { es: "VideoCAT funciona completo por `http://` con una dirección de la red de casa: los cambios y **Copiar** ya no fallan en silencio.", en: "VideoCAT works fully over `http://` at a home network address: changes and **Copy** no longer fail silently." },
+      { es: "Lista para la app de Android.", en: "Ready for the Android app." }
+    ]
+  },
+  {
+    product: "android",
+    version: "0.1.0",
+    date: "2026-11-27",
+    prerelease: true,
+    items: [
+      { es: "Primera versión: abre tu propio servidor de VideoCAT en una app, con atrás, descargas y el color del tema en las barras del sistema.", en: "First release: your own VideoCAT server in an app, with Back, downloads and the theme's color on the system bars." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.52",
+    date: "2026-11-27",
+    items: [
+      { es: "Versión de seguridad tras una revisión completa. Hay que volver a iniciar sesión: las sesiones quedan atadas a la contraseña de administrador.", en: "Security release after a full review. Sign in again: sessions are now tied to the admin password." },
+      { es: "**Salir** cierra la sesión del todo, no solo en ese navegador, y los límites de intentos de inicio de sesión y de PIN ya no se pueden burlar.", en: "**Sign out** closes the session for good, not only in that browser, and sign-in and PIN attempt limits can no longer be bypassed." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.26-beta.1",
+    date: "2026-11-27",
+    prerelease: true,
+    items: [
+      { es: "Solo se abren, borran o descargan archivos de video, nunca un programa que haya en el disco.", en: "Only video files are opened, deleted or downloaded, never a program found on the drive." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.51",
+    date: "2026-11-22",
+    items: [
+      { es: "Los videos se pueden abrir **a pantalla completa**, con sus capturas grandes y todos los datos a la vez (**Abrir en**, o `F`). Cada navegador recuerda su elección.", en: "Videos can open **full screen**, with their captures large and every detail at once (**Open in**, or `F`). Each browser remembers its choice." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.25-beta.1",
+    date: "2026-10-29",
+    prerelease: true,
+    items: [
+      { es: "El registro de actividad del Companion también sigue su idioma.", en: "The Companion's activity log follows its language too." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.24",
+    date: "2026-10-28",
+    items: [
+      { es: "La bandeja y sus ventanas también llevan las correcciones de seguridad de Node.js de octubre de 2026.", en: "The tray and its windows carry the October 2026 Node.js security fixes too." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.23",
+    date: "2026-10-24",
+    items: [
+      { es: "**Salud de los discos (SMART)** y el Companion en inglés, según el idioma de Windows o el que elijas.", en: "**Drive health (SMART)**, and the Companion in English, following Windows' language or the one you choose." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.50",
+    date: "2026-10-23",
+    items: [
+      { es: "Corrección de seguridad en el servidor (zod 4.6.7).", en: "Security fix in the server (zod 4.6.7)." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.49",
+    date: "2026-10-23",
+    items: [
+      { es: "**Salud de los discos**: Administración muestra el estado SMART de cada disco y avisa en todas las secciones cuando uno puede fallar (Companion 0.2.23).", en: "**Drive health**: Administration shows each drive's SMART status and warns on every section when one may fail (Companion 0.2.23)." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.48",
+    date: "2026-10-23",
+    items: [
+      { es: "**Archivos con problema de lectura** (sectores dañados): filtro en el catálogo, aviso por disco y **Volver a leerlos** (Companion 0.2.22).", en: "**Files with a read problem** (bad sectors): a catalog filter, a notice per drive and **Read them again** (Companion 0.2.22)." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.22",
+    date: "2026-10-23",
+    items: [
+      { es: "Lecturas con tiempo límite: un disco que deja de responder ya no traba escaneos, traslados ni borrados.", en: "Reads with a time limit: a drive that stops answering no longer stalls scans, transfers or deletions." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.47",
+    date: "2026-10-22",
+    items: [
+      { es: "**Buckets S3** como si fueran discos: se catalogan, se reproducen y se descargan (Administración › Almacenamiento S3).", en: "**S3 buckets** as if they were drives: catalogued, played and downloaded (Administration › S3 storage)." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.46",
+    date: "2026-10-22",
+    items: [
+      { es: "Duplicados avisa cuando la selección de discos oculta grupos, con **Ver todos**.", en: "Duplicates says when the drive selection hides groups, with **See all**." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.45",
+    date: "2026-10-22",
+    items: [
+      { es: "Las carpetas renombradas no se vuelven a escanear, y una copia en el mismo disco ya no le quita la ficha al original (Companion 0.2.21).", en: "Renamed folders are not scanned again, and a copy on the same drive no longer takes the original's entry (Companion 0.2.21)." },
+      { es: "Los discos se reconocen por su marcador, nunca por la letra, y el nombre que eliges en la web llega al disco.", en: "Drives are recognized by their marker, never by their letter, and the name you choose in the web reaches the drive." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.21",
+    date: "2026-10-22",
+    items: [
+      { es: "El agente corre con su propio Node.js con las correcciones de seguridad, y descarga videos de buckets S3.", en: "The agent runs on its own patched Node.js, and downloads videos from S3 buckets." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.44",
+    date: "2026-10-21",
+    items: [
+      { es: "Versión de seguridad: Node.js 24.22.1 en el servidor y el Companion.", en: "Security release: Node.js 24.22.1 in the server and the Companion." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.43",
+    date: "2026-10-20",
+    items: [
+      { es: "Junto al número de videos, el tamaño total de todas las coincidencias de la búsqueda y los filtros.", en: "Beside the number of videos, the total size of every match of the search and filters." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.42",
+    date: "2026-10-18",
+    items: [
+      { es: "Un archivo que deja de responder ya no traba el escaneo: queda **En riesgo** y se sigue con el resto (Companion 0.2.16). El ícono de la bandeja dice qué está haciendo.", en: "A file that stops answering no longer stalls the scan: it is marked **At risk** and the rest goes on (Companion 0.2.16). The tray icon's tooltip says what it is doing." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.41",
+    date: "2026-10-18",
+    items: [
+      { es: "El ícono del Companion se anima con el color de acento mientras trabaja (Companion 0.2.15).", en: "The Companion's icon animates in the accent color while it works (Companion 0.2.15)." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.40",
+    date: "2026-10-17",
+    items: [
+      { es: "El control de traslados del encabezado pasa a ser un ícono.", en: "The header's transfers control becomes an icon." }
+    ]
+  }
+];

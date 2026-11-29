@@ -14,3 +14,7 @@
   - square elements (table rows, flat blocks): `box-shadow: inset 4px 0 0 <color>` or a plain `border-left`;
   - rounded elements: add the class `vc-accent-bar` and set `--vc-accent-bar-color` (a 4 px straight line inset from the corners, defined in `apps/web/src/views.css`).
 - Colour can still live in icons, text, small tags and progress bars; outlines stay neutral (`var(--vc-border)`).
+
+## Releases
+
+- Every release of the stack, the Android app or the Companion adds its entry at the top of `apps/web/src/changelog.ts`, in Spanish and English, written for the people who use VideoCAT (what they get, not how it was built), then runs `npm run changelog` to write `CHANGELOG.md` and `CHANGELOG.es.md`. Operator notes (migrations, settings, how to upgrade) go to `OPERATIONS.md`.

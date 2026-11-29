@@ -431,8 +431,8 @@
   cursor: pointer;
 }
 
+/* Chosen: the filled check and a tint; the outline stays neutral (AGENTS.md). */
 .vc-disk-row.is-active {
-  border-color: var(--vc-accent);
   background: color-mix(in srgb, var(--vc-accent-soft) 55%, var(--vc-surface));
 }
 

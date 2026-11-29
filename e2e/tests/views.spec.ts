@@ -520,3 +520,18 @@ test("the catalog's folder view works on a desktop too and keeps its choice", as
   await page.reload();
   await expect(page.getByRole("group", { name: "Vista" }).getByRole("button", { name: "Carpetas" })).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Novedades lists every release newest first and filters them by product", async ({ page }) => {
+  await openView(page, "/novedades");
+  const entries = page.locator(".vc-changelog-entry");
+  await expect(entries.first()).toBeVisible();
+  const all = await entries.count();
+  expect(all).toBeGreaterThan(5);
+  const filters = page.getByRole("group", { name: "Mostrar" });
+  await filters.getByRole("button", { name: "Android" }).click();
+  await expect.poll(() => entries.count()).toBeLessThan(all);
+  await expect(page.locator(".vc-changelog-product:not(.is-android)")).toHaveCount(0);
+  await filters.getByRole("button", { name: "Todo" }).click();
+  await expect(entries).toHaveCount(all);
+  await page.screenshot({ path: "e2e/.results/changelog-desktop.png" });
+});

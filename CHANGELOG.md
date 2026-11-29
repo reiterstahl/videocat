@@ -1,0 +1,153 @@
+# What's new in VideoCAT
+
+What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
+
+## Android app 1.1.1 · 2026-11-29
+
+- While a video loads, the player shows only the loading circle: the buttons in the middle appear once the video starts.
+
+## Server and web 0.2.59 · 2026-11-29
+
+- **What's new**: what each release of the server, the Android app and the Companion brings, in the menu and on GitHub. A notice offers it after every update.
+
+## Server and web 0.2.58 · 2026-11-29
+
+- **Sign in with the fingerprint, without the password**, from Android app 1.1.0: for 60 days, and with the protected folders once their PIN is typed on that phone. **Profile › Fingerprint sign-in** lists those phones and signs any of them out.
+- **Folders** view in the catalog, beside grid and list: every folder by name, with an instant search, how many videos each holds and which drives it is on. Inside one, every video shows its drive.
+- **Viewing mode** in the More menu of Android app 1.1.0: the screen at the brightness you choose while VideoCAT is open.
+
+## Android app 1.1.0 · 2026-11-29
+
+- With the fingerprint lock on, the fingerprint also replaces VideoCAT's password for 60 days, and opens the protected folders once their PIN is typed on the phone. One prompt unlocks the app and signs in. Needs server 0.2.58.
+- **Viewing mode**: keeps the screen at a brightness of your choosing while you use VideoCAT, high for watching videos, say, and remembers it. Leaving the app gives the phone its brightness back.
+
+## Server and web 0.2.57 · 2026-11-28
+
+- The catalog and Review numbers fit the phone, in two rows of two, without sliding sideways.
+
+## Android app 1.0.0 · 2026-11-28
+
+- First stable release for everyone, as an APK in GitHub Releases. It is 0.5.0 without the test mark.
+
+## Server and web 0.2.56 · 2026-11-28
+
+- On phones, the drives are a single line: how many are chosen, their initials and names. **Choose** opens the full list from the bottom, with no sideways scrolling.
+- Inside the Android app, grey shapes stand where the data is coming instead of «Loading...» and zeros.
+
+## Android app 0.5.0 (test release) · 2026-11-28
+
+- **Updates from GitHub**: it says when a new version is out and installs it when you confirm, never forced. Every download is checked before the installer opens.
+- Swiping to seek shows a thin bar at the bottom instead of a box in the middle of the video.
+
+## Server and web 0.2.55 · 2026-11-28
+
+- Buttons grow with their label when the phone uses a large font.
+- **App settings** also in the More menu and the sidebar of the Android app.
+
+## Android app 0.4.0 (test release) · 2026-11-28
+
+- The fingerprint works as the app's password: it asks again after closing it, locking the phone, and 0, 1, 5 or 15 minutes away. Settings open from inside the app.
+- **Swipe to seek** in the player, as in MX Player, and a cat that closes its eyes while loading.
+
+## Android app 0.3.0 (test release) · 2026-11-27
+
+- **Fingerprint lock** (or face, or the phone's PIN) to open VideoCAT.
+- AC3, E-AC3, DTS and TrueHD audio in the player, even when the phone lacks it.
+
+## Server and web 0.2.54 · 2026-11-27
+
+- Inside the Android app, **Play remotely** uses the phone's player: MKV and HEVC, with the screen off and in picture in picture.
+- Android's Back button closes the detail, a dialog or a menu before leaving the section.
+
+## Android app 0.2.0 (test release) · 2026-11-27
+
+- **Native player**: MKV, MP4, WebM and more, next and shuffle, picture in picture and playback with the screen off.
+
+## Server and web 0.2.53 · 2026-11-27
+
+- VideoCAT works fully over `http://` at a home network address: changes and **Copy** no longer fail silently.
+- Ready for the Android app.
+
+## Android app 0.1.0 (test release) · 2026-11-27
+
+- First release: your own VideoCAT server in an app, with Back, downloads and the theme's color on the system bars.
+
+## Server and web 0.2.52 · 2026-11-27
+
+- Security release after a full review. Sign in again: sessions are now tied to the admin password.
+- **Sign out** closes the session for good, not only in that browser, and sign-in and PIN attempt limits can no longer be bypassed.
+
+## Windows Companion 0.2.26-beta.1 (test release) · 2026-11-27
+
+- Only video files are opened, deleted or downloaded, never a program found on the drive.
+
+## Server and web 0.2.51 · 2026-11-22
+
+- Videos can open **full screen**, with their captures large and every detail at once (**Open in**, or `F`). Each browser remembers its choice.
+
+## Windows Companion 0.2.25-beta.1 (test release) · 2026-10-29
+
+- The Companion's activity log follows its language too.
+
+## Windows Companion 0.2.24 · 2026-10-28
+
+- The tray and its windows carry the October 2026 Node.js security fixes too.
+
+## Windows Companion 0.2.23 · 2026-10-24
+
+- **Drive health (SMART)**, and the Companion in English, following Windows' language or the one you choose.
+
+## Server and web 0.2.50 · 2026-10-23
+
+- Security fix in the server (zod 4.6.7).
+
+## Server and web 0.2.49 · 2026-10-23
+
+- **Drive health**: Administration shows each drive's SMART status and warns on every section when one may fail (Companion 0.2.23).
+
+## Server and web 0.2.48 · 2026-10-23
+
+- **Files with a read problem** (bad sectors): a catalog filter, a notice per drive and **Read them again** (Companion 0.2.22).
+
+## Windows Companion 0.2.22 · 2026-10-23
+
+- Reads with a time limit: a drive that stops answering no longer stalls scans, transfers or deletions.
+
+## Server and web 0.2.47 · 2026-10-22
+
+- **S3 buckets** as if they were drives: catalogued, played and downloaded (Administration › S3 storage).
+
+## Server and web 0.2.46 · 2026-10-22
+
+- Duplicates says when the drive selection hides groups, with **See all**.
+
+## Server and web 0.2.45 · 2026-10-22
+
+- Renamed folders are not scanned again, and a copy on the same drive no longer takes the original's entry (Companion 0.2.21).
+- Drives are recognized by their marker, never by their letter, and the name you choose in the web reaches the drive.
+
+## Windows Companion 0.2.21 · 2026-10-22
+
+- The agent runs on its own patched Node.js, and downloads videos from S3 buckets.
+
+## Server and web 0.2.44 · 2026-10-21
+
+- Security release: Node.js 24.22.1 in the server and the Companion.
+
+## Server and web 0.2.43 · 2026-10-20
+
+- Beside the number of videos, the total size of every match of the search and filters.
+
+## Server and web 0.2.42 · 2026-10-18
+
+- A file that stops answering no longer stalls the scan: it is marked **At risk** and the rest goes on (Companion 0.2.16). The tray icon's tooltip says what it is doing.
+
+## Server and web 0.2.41 · 2026-10-18
+
+- The Companion's icon animates in the accent color while it works (Companion 0.2.15).
+
+## Server and web 0.2.40 · 2026-10-17
+
+- The header's transfers control becomes an icon.
+
+Stack releases before 0.2.40 are described in [OPERATIONS.md](OPERATIONS.md).

@@ -581,6 +581,8 @@ Las pruebas de API que escriben en PostgreSQL se activan con `RUN_DB_TESTS=true`
 
 ## Publicar versiones
 
+**Primero, las novedades:** cada versión (stack, app de Android o Companion) agrega su entrada, en español e inglés, al principio de [`apps/web/src/changelog.ts`](apps/web/src/changelog.ts); después `npm run changelog` escribe [CHANGELOG.md](CHANGELOG.md) y [CHANGELOG.es.md](CHANGELOG.es.md). La web muestra la misma lista en **Novedades**, y un aviso la ofrece una vez después de cada actualización. Una prueba unitaria falla si los Markdown quedan desactualizados, o si la versión del stack o de la app que se publica no tiene entrada.
+
 **Companion:** sube `version` en `apps/agent-windows/package.json` y haz push a `main`. El workflow [`release-companion.yml`](.github/workflows/release-companion.yml) compila en Windows, empaqueta con Velopack (Setup.exe, paquete completo y deltas), crea el tag `vX.Y.Z` y publica la release con notas, SHA-256, atestación y SBOM. Una versión que ya tiene tag no se vuelve a publicar. Para relanzarlo a mano: `gh workflow run release-companion.yml -f publish=true`.
 
 **Beta del Companion:** sube `version` en un commit cuyo mensaje lleve `[skip ci]` (un push normal de una versión nueva la publica como estable) y después `gh workflow run release-companion.yml -f publish=true -f beta=1` publica `X.Y.Z-beta.1` como prerelease de GitHub. Los Companions instalados no se actualizan a ella: se instala con su Setup.exe y pasa sola a la siguiente versión estable. El empaquetado rechaza un Electron o un agente cuyo Node.js no tenga las últimas correcciones de seguridad.
@@ -647,6 +649,7 @@ Web (sesión):
 
 | Documento | Contenido |
 | --- | --- |
+| [CHANGELOG.es.md](CHANGELOG.es.md) | Lo nuevo de cada versión, para quien usa VideoCAT (también en la web, en **Novedades**). |
 | [OPERATIONS.md](OPERATIONS.md) | Actualizaciones, respaldos, restauración y Portainer. |
 | [SECURITY.md](SECURITY.md) | Política de seguridad y reporte privado de vulnerabilidades. |
 | [apps/agent-windows/TRAY.md](apps/agent-windows/TRAY.md) | Detalle del Companion de bandeja. |

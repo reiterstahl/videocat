@@ -583,6 +583,8 @@ API tests that write to PostgreSQL run with `RUN_DB_TESTS=true`. `E2E_SEED=1` lo
 
 ## Publishing releases
 
+**What's new, first:** every release (stack, Android app or Companion) adds its entry, in Spanish and English, at the top of [`apps/web/src/changelog.ts`](apps/web/src/changelog.ts); then `npm run changelog` writes [CHANGELOG.md](CHANGELOG.md) and [CHANGELOG.es.md](CHANGELOG.es.md). The web shows the same list under **What's new**, and a notice offers it once after each update. A unit test fails while the Markdown files are out of date, or when the stack or app version being released has no entry.
+
 **Companion:** bump `version` in `apps/agent-windows/package.json` and push to `main`. The [`release-companion.yml`](.github/workflows/release-companion.yml) workflow builds on Windows, packs with Velopack (Setup.exe, full package and deltas), creates the `vX.Y.Z` tag and publishes the release with notes, SHA-256, attestation and SBOM. A version that is already tagged is never published again. To start it by hand: `gh workflow run release-companion.yml -f publish=true`.
 
 **Companion beta:** bump `version` in a commit whose message carries `[skip ci]` (a plain push of a new version publishes it as stable), then `gh workflow run release-companion.yml -f publish=true -f beta=1` publishes `X.Y.Z-beta.1` as a GitHub prerelease. Installed Companions do not update to it: install it with its Setup.exe, and it moves to the next stable release on its own. Packaging refuses an Electron or an agent whose Node.js lacks the latest security fixes.
@@ -649,6 +651,7 @@ Web (session):
 
 | Document | Contents |
 | --- | --- |
+| [CHANGELOG.md](CHANGELOG.md) | What each release brings, for the people who use VideoCAT (also in the web, under **What's new**). |
 | [OPERATIONS.md](OPERATIONS.md) | Upgrades, backups, restore and Portainer. |
 | [SECURITY.md](SECURITY.md) | Security policy and private vulnerability reporting. |
 | [apps/agent-windows/TRAY.md](apps/agent-windows/TRAY.md) | Tray Companion details (Spanish). |
