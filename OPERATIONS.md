@@ -17,6 +17,13 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.58
+
+- **The Android app's fingerprint signs in without the password** (app 1.1.0). With its lock on, after the password is typed once, the fingerprint opens a new session for 60 days, and the protected folders once their PIN was typed on that phone (never with the password alone). **Perfil › Acceso con huella** lists those phones and signs any of them out; Salir in the app, a new `ADMIN_PASSWORD`, turning the lock off or adding a fingerprint to the phone also end it, and a new PIN takes the protected folders away. Migration `0033_app_devices` (a new table, `AppDevice`) runs by itself at start; the server keeps only a hash of each phone's token.
+- **Viewing mode** (app 1.1.0): «Modo visualización» in the More menu keeps the screen at a chosen brightness while the app is open, and remembers it.
+- **Folders view** in the catalog, beside grid and list: every folder by name with an instant search, its videos, size and drives; a folder opens its videos, each with its drive as a chip.
+- Update the stack before the app: app 1.1.0 against an older stack works as 1.0.0 did. The Windows Companion is unchanged.
+
 ## Upgrading to 0.2.57
 
 - **The catalog and Review numbers fit the phone.** Up to 640 px wide they scrolled sideways and the third one showed cut off; they are now a 2 × 2 grid.
