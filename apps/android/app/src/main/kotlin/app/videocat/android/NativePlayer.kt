@@ -79,6 +79,9 @@ class NativePlayer(
 
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // While it loads, the spinner alone in the middle: the play, ±10 s and next buttons
+            // sit right where it turns.
+            showCenterControls(playbackState != Player.STATE_BUFFERING)
             when (playbackState) {
                 Player.STATE_READY -> {
                     handler.removeCallbacks(giveUp)
@@ -119,6 +122,10 @@ class NativePlayer(
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             updatePictureInPicture()
         }
+    }
+
+    private fun showCenterControls(show: Boolean) {
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_center_controls)?.visibility = if (show) View.VISIBLE else View.INVISIBLE
     }
 
     init {
