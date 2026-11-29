@@ -21,7 +21,9 @@ import {
   Shuffle,
   Sun,
   User,
-  Sparkles
+  Sparkles,
+  Lock,
+  X
 } from "lucide-react";
 import { formatBytes } from "@videocat/shared";
 import { AppHeader } from "./components/AppHeader";
@@ -43,7 +45,7 @@ import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useThemePreferences } from "./hooks/useThemePreferences";
 import { type Language, languageLabel, normalizeLanguage, observeLocalization } from "./i18n";
 import { api, thumbnailSrc } from "./lib/api";
-import { androidDeviceLogin, listenToAndroidSessionRefresh } from "./lib/android-app";
+import { androidDeviceLogin, androidProtectedUnlock, listenToAndroidSessionRefresh } from "./lib/android-app";
 import {
   defaultCategoryColor,
   maxFilterWidth,
@@ -107,6 +109,7 @@ import { DownloadsView } from "./views/DownloadsView";
 import { DuplicatesView } from "./views/DuplicatesView";
 import { ProfileView } from "./views/ProfileView";
 import { ChangelogView, WhatsNewNotice } from "./views/ChangelogView";
+import { PrivateView } from "./views/PrivateView";
 import { ReviewHomeView } from "./views/ReviewHomeView";
 import { UsageView } from "./views/UsageView";
 import { FolderUsageView } from "./views/FolderUsageView";
@@ -185,6 +188,8 @@ export function App() {
   const [sortBy, setSortBy] = useState<SortBy>("modifiedAt");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [selected, setSelected] = useState<VideoFile | null>(null);
+  // A folder opened from «Videos privados»: its way back goes there.
+  const [folderReturnToPrivate, setFolderReturnToPrivate] = useState(false);
   const [duplicates, setDuplicates] = useState<VideoFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -961,6 +966,102 @@ export function App() {
     setDuplicates(response.duplicates);
   }
 
+  // «Reproducción aleatoria»: a queue of random videos from what can play now (connected drives,
+  // S3 buckets), none twice. It starts with 10 and grows in the background, while the first one
+  // plays, up to shuffleQueueTarget; once played through, a new round begins.
+  const shuffleQueueTarget = 500;
+  const shuffleQueueRef = useRef<string[]>([]);
+  const shuffleIndexRef = useRef<number | null>(null);
+  const shuffleGrowingRef = useRef(false);
+  const shuffleAdvancingRef = useRef(false);
+  const [shuffleIndex, setShuffleIndex] = useState<number | null>(null);
+  const [shuffleSize, setShuffleSize] = useState(0);
+  const [shuffleMessage, setShuffleMessage] = useState("");
+
+  function fetchShuffleBatch(count: number, excludeIds: string[]) {
+    return api<{ ids: string[]; available: number }>("/api/playback/shuffle", {
+      method: "POST",
+      body: JSON.stringify({ count, excludeIds: excludeIds.slice(-2000) })
+    });
+  }
+
+  function stopShuffle() {
+    shuffleIndexRef.current = null;
+    shuffleQueueRef.current = [];
+    setShuffleIndex(null);
+    setShuffleSize(0);
+  }
+
+  async function growShuffleQueue() {
+    if (shuffleGrowingRef.current) return;
+    shuffleGrowingRef.current = true;
+    try {
+      while (shuffleIndexRef.current !== null && shuffleQueueRef.current.length < shuffleQueueTarget) {
+        const { ids } = await fetchShuffleBatch(Math.min(50, shuffleQueueTarget - shuffleQueueRef.current.length), shuffleQueueRef.current);
+        if (shuffleIndexRef.current === null || ids.length === 0) break;
+        shuffleQueueRef.current = [...shuffleQueueRef.current, ...ids];
+        setShuffleSize(shuffleQueueRef.current.length);
+      }
+    } catch {
+      // The next video retries.
+    } finally {
+      shuffleGrowingRef.current = false;
+    }
+  }
+
+  async function openShuffleItem(queue: string[], index: number) {
+    shuffleAdvancingRef.current = true;
+    try {
+      await openDetail({ id: queue[index] });
+      shuffleQueueRef.current = queue;
+      shuffleIndexRef.current = index;
+      setShuffleIndex(index);
+      setShuffleSize(queue.length);
+    } finally {
+      shuffleAdvancingRef.current = false;
+    }
+    void growShuffleQueue();
+  }
+
+  async function startShufflePlayback() {
+    setMobileMenuOpen(false);
+    setShuffleMessage("");
+    try {
+      const { ids } = await fetchShuffleBatch(10, []);
+      if (ids.length === 0) {
+        setShuffleMessage("No hay videos para reproducir en los discos disponibles.");
+        return;
+      }
+      if (viewMode !== "catalog") switchView("catalog");
+      await openShuffleItem(ids, 0);
+    } catch (error) {
+      stopShuffle();
+      const message = error instanceof Error ? error.message : "";
+      setShuffleMessage(/companion|disk|disco/i.test(message)
+        ? "Para reproducir al azar hace falta un disco conectado al Companion (o un bucket S3)."
+        : "No se pudo armar la lista aleatoria.");
+    }
+  }
+
+  async function advanceShuffle() {
+    const index = shuffleIndexRef.current;
+    if (index === null) return;
+    if (index + 1 < shuffleQueueRef.current.length) {
+      await openShuffleItem(shuffleQueueRef.current, index + 1);
+      return;
+    }
+    // The whole list played: a new round.
+    const { ids } = await fetchShuffleBatch(10, []);
+    if (ids.length === 0) throw new Error("No quedan videos para reproducir en los discos disponibles.");
+    await openShuffleItem(ids, 0);
+  }
+
+  // Closing the video, or opening another one by hand, ends the random queue.
+  useEffect(() => {
+    if (shuffleIndexRef.current === null || shuffleAdvancingRef.current) return;
+    if (!selected || selected.id !== shuffleQueueRef.current[shuffleIndexRef.current]) stopShuffle();
+  }, [selected?.id]);
+
   async function openRandomConnectedDetail(excludeId: string) {
     const response = await api<{ file: VideoFile }>(`/api/playback/random?excludeId=${encodeURIComponent(excludeId)}`);
     setSelected(response.file);
@@ -1516,10 +1617,11 @@ export function App() {
     void api<Stats>("/api/stats").then(setStats).catch(() => setStats((current) => current ?? { diskCount: 0, fileCount: 0, totalBytes: 0, duplicateGroupCount: 0, pendingDuplicateGroupCount: 0 }));
   }
 
-  // Counters such as pending duplicates follow decisions made anywhere in the app.
+  // Counters such as pending duplicates follow decisions made anywhere in the app, and the
+  // protected folders count once unlocked (by the PIN or the fingerprint).
   useEffect(() => {
     if (authenticated) refreshStats();
-  }, [authenticated, catalogVersion, viewMode]);
+  }, [authenticated, catalogVersion, viewMode, protectedUnlockVersion]);
 
   async function decideAssistedDuplicate(keepFileId: string) {
     const session = duplicateAssistant;
@@ -1597,14 +1699,30 @@ export function App() {
     await openDetail(nextFile);
   }
 
-  function requestProtectedFolderPin(
+  // The protected folders: inside the app with a fingerprint sign-in, the fingerprint first; the
+  // PIN when it cannot (and, the first time on a phone, once, so the fingerprint can from then on).
+  async function requestProtectedFolderPin(
     folder: string,
     action: ProtectedPinPrompt["action"],
     scope: ProtectedPinPrompt["scope"] = "catalog"
   ) {
+    const prompt: ProtectedPinPrompt = { folder, action, scope };
+    const unlockWithApp = androidProtectedUnlock();
+    if (unlockWithApp) {
+      const result = await unlockWithApp();
+      if (result === "cancelled") return;
+      if (result === "unlocked") {
+        const status = await api<{ unlocked: boolean }>("/api/protected-folder/status").catch(() => ({ unlocked: false }));
+        if (status.unlocked) {
+          completeProtectedUnlock(prompt);
+          return;
+        }
+      }
+      prompt.firstTimeOnPhone = result === "needs-pin";
+    }
     setProtectedPin("");
     setPinSubmitting(false);
-    setPinPrompt({ folder, action, scope });
+    setPinPrompt(prompt);
   }
 
   function isFolderLocked(folder: string): boolean {
@@ -1621,37 +1739,43 @@ export function App() {
         method: "POST",
         body: JSON.stringify({ pin })
       });
-
-      setProtectedUnlocked(true);
-      setProtectedUnlockVersion((value) => value + 1);
-      setPinPrompt(null);
-      setProtectedPin("");
-
-      if (prompt.scope === "download") {
-        if (prompt.action === "expand") {
-          setDownloadExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
-        } else {
-          const hasChildren = (downloadFolderChildren.get(prompt.folder) ?? 0) > 0;
-          if (hasChildren) {
-            setDownloadExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
-          }
-          setRandomDownloadFolders((current) => nextSelectedFolders(current, prompt.folder));
-        }
-      } else if (prompt.action === "expand") {
-        setExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
-      } else {
-        const hasChildren = (folderChildren.get(prompt.folder) ?? 0) > 0;
-        if (hasChildren) {
-          setExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
-        }
-        setSelectedFolders((current) => nextSelectedFolders(current, prompt.folder));
-        setPage(1);
-      }
+      completeProtectedUnlock(prompt);
     } catch {
       setPinPrompt(null);
       setProtectedPin("");
     } finally {
       setPinSubmitting(false);
+    }
+  }
+
+  // Unlocked (by the PIN or the fingerprint): what the person was trying to open opens.
+  function completeProtectedUnlock(prompt: ProtectedPinPrompt) {
+    setProtectedUnlocked(true);
+    setProtectedUnlockVersion((value) => value + 1);
+    setPinPrompt(null);
+    setProtectedPin("");
+
+    if (prompt.scope === "private") {
+      return;
+    } else if (prompt.scope === "download") {
+      if (prompt.action === "expand") {
+        setDownloadExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
+      } else {
+        const hasChildren = (downloadFolderChildren.get(prompt.folder) ?? 0) > 0;
+        if (hasChildren) {
+          setDownloadExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
+        }
+        setRandomDownloadFolders((current) => nextSelectedFolders(current, prompt.folder));
+      }
+    } else if (prompt.action === "expand") {
+      setExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
+    } else {
+      const hasChildren = (folderChildren.get(prompt.folder) ?? 0) > 0;
+      if (hasChildren) {
+        setExpandedFolders((current) => (current.includes(prompt.folder) ? current : [...current, prompt.folder]));
+      }
+      setSelectedFolders((current) => nextSelectedFolders(current, prompt.folder));
+      setPage(1);
     }
   }
 
@@ -1991,6 +2115,7 @@ export function App() {
     { mode: "duplicates", label: "Duplicados", icon: <Copy size={18} />, badge: (stats?.pendingDuplicateGroupCount ?? 0) > 0 ? formatCount(stats?.pendingDuplicateGroupCount ?? 0) : undefined },
     { mode: "usage", label: "Esquema de uso", icon: <PieChart size={18} /> },
     { mode: "folders", label: "Uso por carpeta", icon: <Layers size={18} /> },
+    { mode: "private", label: "Videos privados", icon: <Lock size={18} /> },
     { mode: "transfers", label: "Traslados", icon: <ArrowRightLeft size={18} />, badge: (stats?.activeTransferJobs ?? 0) > 0 ? formatCount(stats?.activeTransferJobs ?? 0) : undefined },
     { mode: "audit", label: "Auditoría", icon: <ListChecks size={18} /> },
     { mode: "admin", label: "Administración", icon: <Server size={18} /> },
@@ -2211,6 +2336,7 @@ export function App() {
           setSidebarCollapsed,
           showFullCatalog,
           sidebarCollapsed,
+          startShufflePlayback,
           switchView,
           viewMode
         }}
@@ -2310,6 +2436,15 @@ export function App() {
             files,
             filterWidth,
             folderSearch,
+            folderBackLabel: folderReturnToPrivate ? "Videos privados" : undefined,
+            onFolderBack: () => {
+              if (!folderReturnToPrivate) return;
+              setFolderReturnToPrivate(false);
+              switchView("private");
+            },
+            shuffleDetail: shuffleIndex !== null
+              ? { label: `Reproducción aleatoria · ${shuffleIndex + 1} de ${shuffleSize}`, autoPlay: true, advance: advanceShuffle }
+              : undefined,
             folderDiskQuery: diskQuery,
             folderRefreshKey: catalogVersion * 1000 + protectedUnlockVersion,
             setSelectedFolders,
@@ -2542,6 +2677,33 @@ export function App() {
       ) : null}
 
       {viewMode === "changelog" ? <ChangelogView language={language} locale={locale} /> : null}
+      {viewMode === "private" ? (
+        <PrivateView
+          unlocked={protectedUnlocked}
+          onStatus={(unlocked) => {
+            if (unlocked) setProtectedUnlocked(true);
+          }}
+          onUnlock={() => void requestProtectedFolderPin("", "select", "private")}
+          diskQuery={diskQuery}
+          refreshKey={catalogVersion * 1000 + protectedUnlockVersion}
+          locale={locale}
+          onOpenFolder={(folder) => {
+            setFolderReturnToPrivate(true);
+            setCatalogView("folders");
+            setSelectedFolders([folder.path]);
+            setPage(1);
+            switchView("catalog");
+          }}
+        />
+      ) : null}
+      {shuffleMessage ? (
+        <div className="vc-pwa-toast" role="status">
+          <span>{shuffleMessage}</span>
+          <button className="vc-icon-button is-ghost is-small" onClick={() => setShuffleMessage("")} type="button" aria-label="Cerrar" title="Cerrar">
+            <X size={15} />
+          </button>
+        </div>
+      ) : null}
       {authenticated && viewMode !== "changelog" ? <WhatsNewNotice onOpen={() => switchView("changelog")} /> : null}
 
       {viewMode === "profile" ? (
@@ -2651,6 +2813,7 @@ export function App() {
       ) : null}
       {pinPrompt ? (
         <ProtectedPinModal
+          hint={pinPrompt.firstTimeOnPhone ? "Es la primera vez en este teléfono: escribe el PIN una vez y desde entonces bastará tu huella." : undefined}
           value={protectedPin}
           submitting={pinSubmitting}
           onChange={handleProtectedPinChange}
@@ -2682,6 +2845,7 @@ export function App() {
           mobileTabItems,
           setMobileMenuOpen,
           setThemePanelOpen,
+          startShufflePlayback,
           switchView,
           viewMode
         }}

@@ -25,6 +25,24 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "stack",
+    version: "0.2.60",
+    date: "2026-11-29",
+    items: [
+      { es: "**Videos privados** en el menú «Más»: todas las carpetas protegidas en un solo lugar, con búsqueda. Se abre con la huella en la app de Android 1.2.0, o con el PIN.", en: "**Private videos** in the More menu: every protected folder in one place, with a search. It opens with the fingerprint in Android app 1.2.0, or with the PIN." },
+      { es: "**Reproducción aleatoria** en el menú «Más»: arma una lista al azar con los videos de los discos disponibles, sin repetir, que empieza con 10 y crece hasta 500 mientras ves el primero.", en: "**Random playback** in the More menu: a random list of the videos on the available drives, without repeats, that starts with 10 and grows to 500 while the first one plays." },
+      { es: "Dentro de la app de Android 1.2.0, una carpeta protegida pide la huella antes que el PIN. La primera vez en cada teléfono hace falta el PIN una vez.", en: "Inside Android app 1.2.0, a protected folder asks for the fingerprint before the PIN. The first time on each phone, the PIN is needed once." }
+    ]
+  },
+  {
+    product: "android",
+    version: "1.2.0",
+    date: "2026-11-29",
+    items: [
+      { es: "Las carpetas protegidas se abren con la huella: el PIN solo aparece si la huella no puede, y la primera vez en el teléfono. Necesita el servidor 0.2.60.", en: "Protected folders open with the fingerprint: the PIN only shows when the fingerprint cannot, and the first time on the phone. Needs server 0.2.60." }
+    ]
+  },
+  {
     product: "android",
     version: "1.1.1",
     date: "2026-11-29",

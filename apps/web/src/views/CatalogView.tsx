@@ -57,6 +57,11 @@ export type CatalogViewProps = {
   folderDiskQuery: string;
   folderRefreshKey: number;
   setSelectedFolders: (folders: string[]) => void;
+  // Opened from «Videos privados»: the way back goes there.
+  folderBackLabel?: string;
+  onFolderBack?: () => void;
+  // «Reproducción aleatoria» running: the open video belongs to its queue.
+  shuffleDetail?: { label: string; autoPlay: boolean; advance: () => Promise<void> };
   handlePageInput: (value: string) => void;
   handlePageSizeChange: (value: string) => void;
   loading: boolean;
@@ -111,7 +116,7 @@ export type CatalogViewProps = {
 
 type DetailView = "panel" | "full";
 
-export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBulkCategory, beginFilterResize, bulkBusy, bulkCategoryKey, bulkMessage, canOpenNext, canOpenPrevious, catalogView, categoryError, categorySubmitting, changeSort, clearCatalogFilters, clearFileSelection, compactLayout, companionLocalOnline, companionMountedDiskIds, companionOnline, createCategory, curationStatus, deleteCategory, duplicateOnly, duplicates, extension, extensions, facets, files, filterWidth, folderDiskQuery, folderRefreshKey, folderSearch, groupFolderFiles, handlePageInput, handlePageSizeChange, loading, locale, maxTagCount, newCategoryColor, newCategoryLabel, openAdjacentDetail, openDetail, openRandomConnectedDetail, page, pageCount, pageSize, profileSecurity, queueSelectedDownloads, regenerateSelectedThumbnails, removeDeletedFile, selected, selectedFileIdSet, selectedFileIds, selectedFolders, selectedTags, setBulkCategoryKey, setCatalogView, setCurationStatus, setDuplicateOnly, setExtension, readProblemOnly, setReadProblemOnly, setFiltersOpen, setFolderSearch, setSelectedFolders, setNewCategoryColor, setNewCategoryLabel, setPage, setSelected, setSortBy, setSortDirection, showCatalogFilters, sortBy, sortDirection, toggleFileCategory, toggleFileSelection, toggleFolder, toggleFolderExpansion, toggleTag, toggleVisibleSelection, total, totalBytes, visibleFolders, visibleSelectedCount }: CatalogViewProps) {
+export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBulkCategory, beginFilterResize, bulkBusy, bulkCategoryKey, bulkMessage, canOpenNext, canOpenPrevious, catalogView, categoryError, categorySubmitting, changeSort, clearCatalogFilters, clearFileSelection, compactLayout, companionLocalOnline, companionMountedDiskIds, companionOnline, createCategory, curationStatus, deleteCategory, duplicateOnly, duplicates, extension, extensions, facets, files, filterWidth, folderBackLabel, folderDiskQuery, shuffleDetail, folderRefreshKey, folderSearch, groupFolderFiles, handlePageInput, handlePageSizeChange, loading, locale, maxTagCount, newCategoryColor, newCategoryLabel, openAdjacentDetail, openDetail, openRandomConnectedDetail, page, pageCount, pageSize, profileSecurity, queueSelectedDownloads, regenerateSelectedThumbnails, removeDeletedFile, selected, selectedFileIdSet, selectedFileIds, selectedFolders, selectedTags, setBulkCategoryKey, setCatalogView, setCurationStatus, setDuplicateOnly, setExtension, readProblemOnly, setReadProblemOnly, setFiltersOpen, setFolderSearch, setSelectedFolders, onFolderBack, setNewCategoryColor, setNewCategoryLabel, setPage, setSelected, setSortBy, setSortDirection, showCatalogFilters, sortBy, sortDirection, toggleFileCategory, toggleFileSelection, toggleFolder, toggleFolderExpansion, toggleTag, toggleVisibleSelection, total, totalBytes, visibleFolders, visibleSelectedCount }: CatalogViewProps) {
   // Where a video opens: the side panel or the full-screen view. Kept per browser, so a phone and a
   // PC can differ. The open video can switch for itself (button or F) without changing it.
   const [detailOpenMode, setDetailOpenMode] = useState<DetailView>(() =>
@@ -140,6 +145,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
   function backToFolders() {
     setSelectedFolders([]);
     setPage(1);
+    onFolderBack?.();
   }
 
   useEffect(() => {
@@ -505,7 +511,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
           <FolderBrowser diskQuery={folderDiskQuery} refreshKey={folderRefreshKey} locale={locale} onOpen={openFolder} />
         ) : catalogView === "grid" || folderMode ? (
           <div className="vc-grid-frame">
-            {folderMode ? <FolderHeader folder={shownFolder} diskNames={shownFolderDisks} onBack={backToFolders} /> : null}
+            {folderMode ? <FolderHeader folder={shownFolder} diskNames={shownFolderDisks} onBack={backToFolders} backLabel={folderBackLabel} /> : null}
             {files.length > 0 ? (
               <div className={`vc-grid ${selectedFileIds.length > 0 ? "has-selection" : ""}`}>
                 {files.map((file) => (
@@ -637,10 +643,11 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
             duplicates={duplicates}
             locale={locale}
             canOpenPrevious={canOpenPrevious}
-            canOpenNext={canOpenNext}
+            canOpenNext={shuffleDetail ? true : canOpenNext}
             onPrevious={() => openAdjacentDetail(-1)}
-            onNext={() => openAdjacentDetail(1)}
-            onRandom={(excludeId) => openRandomConnectedDetail(excludeId)}
+            onNext={() => (shuffleDetail ? shuffleDetail.advance() : openAdjacentDetail(1))}
+            onRandom={(excludeId) => (shuffleDetail ? shuffleDetail.advance() : openRandomConnectedDetail(excludeId))}
+            shuffleQueue={shuffleDetail ? { label: shuffleDetail.label, autoPlay: shuffleDetail.autoPlay } : undefined}
             onClose={() => setSelected(null)}
             categories={facets.curationStatuses}
             companionOnline={companionOnline}

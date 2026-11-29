@@ -2,6 +2,16 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.60 · 2026-11-29
+
+- **Private videos** in the More menu: every protected folder in one place, with a search. It opens with the fingerprint in Android app 1.2.0, or with the PIN.
+- **Random playback** in the More menu: a random list of the videos on the available drives, without repeats, that starts with 10 and grows to 500 while the first one plays.
+- Inside Android app 1.2.0, a protected folder asks for the fingerprint before the PIN. The first time on each phone, the PIN is needed once.
+
+## Android app 1.2.0 · 2026-11-29
+
+- Protected folders open with the fingerprint: the PIN only shows when the fingerprint cannot, and the first time on the phone. Needs server 0.2.60.
+
 ## Android app 1.1.1 · 2026-11-29
 
 - While a video loads, the player shows only the loading circle: the buttons in the middle appear once the video starts.

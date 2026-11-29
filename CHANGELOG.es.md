@@ -2,6 +2,16 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.60 · 2026-11-29
+
+- **Videos privados** en el menú «Más»: todas las carpetas protegidas en un solo lugar, con búsqueda. Se abre con la huella en la app de Android 1.2.0, o con el PIN.
+- **Reproducción aleatoria** en el menú «Más»: arma una lista al azar con los videos de los discos disponibles, sin repetir, que empieza con 10 y crece hasta 500 mientras ves el primero.
+- Dentro de la app de Android 1.2.0, una carpeta protegida pide la huella antes que el PIN. La primera vez en cada teléfono hace falta el PIN una vez.
+
+## App para Android 1.2.0 · 2026-11-29
+
+- Las carpetas protegidas se abren con la huella: el PIN solo aparece si la huella no puede, y la primera vez en el teléfono. Necesita el servidor 0.2.60.
+
 ## App para Android 1.1.1 · 2026-11-29
 
 - Mientras un video carga, en el reproductor solo se ve el círculo de carga: los botones del centro aparecen cuando el video arranca.

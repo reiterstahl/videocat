@@ -11,7 +11,8 @@ export const viewPaths: Record<ViewMode, string> = {
   audit: "/auditoria",
   admin: "/administracion",
   profile: "/perfil",
-  changelog: "/novedades"
+  changelog: "/novedades",
+  private: "/privados"
 };
 
 export const pathViews: Record<string, ViewMode> = {
@@ -37,7 +38,9 @@ export const pathViews: Record<string, ViewMode> = {
   "/profile": "profile",
   "/novedades": "changelog",
   "/whats-new": "changelog",
-  "/changelog": "changelog"
+  "/changelog": "changelog",
+  "/privados": "private",
+  "/private": "private"
 };
 
 export const logoUrl = "/logo.png";

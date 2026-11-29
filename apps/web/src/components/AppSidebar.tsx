@@ -5,6 +5,7 @@ import { githubProfileUrl, githubSponsorsUrl, paypalDonateUrl, webVersion } from
 import type { NavigationItem, ViewMode } from "../lib/app-types";
 import type { Disk } from "../types";
 import { DisplayModeButton, DisplayModeSheet } from "./DisplayMode";
+import { ShufflePlayButton } from "./ShufflePlay";
 import { AppSettingsButton, InstallAppButton } from "./InstallApp";
 
 export type AppSidebarProps = {
@@ -19,12 +20,13 @@ export type AppSidebarProps = {
   secondaryNavigationItems: NavigationItem[];
   setSidebarCollapsed: Dispatch<SetStateAction<boolean>>;
   showFullCatalog: () => void;
+  startShufflePlayback: () => void;
   sidebarCollapsed: boolean;
   switchView: (mode: ViewMode) => void;
   viewMode: ViewMode;
 };
 
-export function AppSidebar({ availableUpdate, companionIndicatorLabel, companionIndicatorState, connectedDiskIds, disks, language, logout, primaryNavigationItems, secondaryNavigationItems, setSidebarCollapsed, showFullCatalog, sidebarCollapsed, switchView, viewMode }: AppSidebarProps) {
+export function AppSidebar({ availableUpdate, companionIndicatorLabel, companionIndicatorState, connectedDiskIds, disks, language, logout, primaryNavigationItems, secondaryNavigationItems, setSidebarCollapsed, showFullCatalog, sidebarCollapsed, startShufflePlayback, switchView, viewMode }: AppSidebarProps) {
   const [displayModeOpen, setDisplayModeOpen] = useState(false);
   const closeDisplayMode = useCallback(() => setDisplayModeOpen(false), []);
   return (
@@ -61,6 +63,7 @@ export function AppSidebar({ availableUpdate, companionIndicatorLabel, companion
           </button>
         ))}
       </nav>
+      <ShufflePlayButton collapsed={sidebarCollapsed} onStart={startShufflePlayback} />
       <div className="vc-sidebar-spacer" />
       <InstallAppButton collapsed={sidebarCollapsed} />
       <DisplayModeButton collapsed={sidebarCollapsed} onOpen={() => setDisplayModeOpen(true)} />

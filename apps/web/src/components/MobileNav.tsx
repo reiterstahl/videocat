@@ -1,6 +1,7 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import { LogOut, MoreHorizontal, Palette } from "lucide-react";
 import { DisplayModeButton, DisplayModeSheet } from "./DisplayMode";
+import { ShufflePlayButton } from "./ShufflePlay";
 import { AppSettingsButton, InstallAppButton } from "./InstallApp";
 import type { NavigationItem, ViewMode } from "../lib/app-types";
 import type { Disk } from "../types";
@@ -16,11 +17,12 @@ export type MobileNavProps = {
   mobileTabItems: NavigationItem[];
   setMobileMenuOpen: Dispatch<SetStateAction<boolean>>;
   setThemePanelOpen: Dispatch<SetStateAction<boolean>>;
+  startShufflePlayback: () => void;
   switchView: (mode: ViewMode) => void;
   viewMode: ViewMode;
 };
 
-export function MobileNav({ companionIndicatorLabel, companionIndicatorState, connectedDiskIds, disks, logout, mobileMenuOpen, mobileMoreItems, mobileTabItems, setMobileMenuOpen, setThemePanelOpen, switchView, viewMode }: MobileNavProps) {
+export function MobileNav({ companionIndicatorLabel, companionIndicatorState, connectedDiskIds, disks, logout, mobileMenuOpen, mobileMoreItems, mobileTabItems, setMobileMenuOpen, setThemePanelOpen, startShufflePlayback, switchView, viewMode }: MobileNavProps) {
   const [displayModeOpen, setDisplayModeOpen] = useState(false);
   const closeDisplayMode = useCallback(() => setDisplayModeOpen(false), []);
   return (
@@ -76,6 +78,7 @@ export function MobileNav({ companionIndicatorLabel, companionIndicatorState, co
                 <span className="vc-nav-label">{item.label}</span>
               </button>
             ))}
+            <ShufflePlayButton onStart={startShufflePlayback} />
             <InstallAppButton onInstalled={() => setMobileMenuOpen(false)} />
             <DisplayModeButton onOpen={() => { setMobileMenuOpen(false); setDisplayModeOpen(true); }} />
             <AppSettingsButton onOpened={() => setMobileMenuOpen(false)} />

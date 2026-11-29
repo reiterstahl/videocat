@@ -22,6 +22,8 @@ type AndroidBridge = {
   // Version 5, with "display-mode": the screen at a fixed brightness while the app is in front.
   displayMode?: () => string;
   setDisplayMode?: (enabled: boolean, level: number) => void;
+  // Version 6, with "protected-unlock": the fingerprint opens the protected folders.
+  unlockProtected?: () => void;
 };
 
 export type AndroidApp = {
@@ -263,4 +265,46 @@ export function androidDisplayMode(scope?: { VideoCatAndroid?: unknown }): Andro
       }
     }
   };
+}
+
+// What the app answers to unlockProtected(): "unlocked" (the session has the protected folders
+// now), "needs-pin" (this phone was never given them: their PIN has to be typed once here),
+// "cancelled" (the person closed the prompt) or "unavailable" (no fingerprint sign-in on this phone).
+export type ProtectedUnlockResult = "unlocked" | "needs-pin" | "cancelled" | "unavailable";
+
+const protectedUnlockResults = new Set<ProtectedUnlockResult>(["unlocked", "needs-pin", "cancelled", "unavailable"]);
+
+// The fingerprint before the PIN, inside an app that announces "protected-unlock".
+export function androidProtectedUnlock(
+  scope?: { VideoCatAndroid?: unknown; videocatAndroidProtectedUnlock?: (answer: unknown) => void },
+  timeoutMs = 120_000
+): (() => Promise<ProtectedUnlockResult>) | null {
+  if (scope === undefined && typeof window === "undefined") return null;
+  const target = scope ?? (window as never as { VideoCatAndroid?: unknown; videocatAndroidProtectedUnlock?: (answer: unknown) => void });
+  const app = scope === undefined ? androidApp() : readAndroidApp(target);
+  const bridge = target.VideoCatAndroid as Partial<AndroidBridge> | undefined;
+  if (!app?.capabilities.has("protected-unlock") || typeof bridge?.unlockProtected !== "function") return null;
+  return () => new Promise<ProtectedUnlockResult>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: ProtectedUnlockResult) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      if (target.videocatAndroidProtectedUnlock === listener) delete target.videocatAndroidProtectedUnlock;
+      resolve(result);
+    };
+    const listener = (answer: unknown) => {
+      const result = (answer as { result?: unknown } | null)?.result;
+      finish(protectedUnlockResults.has(result as ProtectedUnlockResult) ? result as ProtectedUnlockResult : "unavailable");
+    };
+    target.videocatAndroidProtectedUnlock = listener;
+    // An app that never answers (it went away) leaves the PIN as the way in.
+    timer = setTimeout(() => finish("unavailable"), timeoutMs);
+    try {
+      bridge.unlockProtected!.call(bridge);
+    } catch {
+      finish("unavailable");
+    }
+  });
 }

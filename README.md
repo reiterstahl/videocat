@@ -78,6 +78,8 @@ flowchart LR
 
 ### Catalog
 - Grid or list view, accent-insensitive search with `Ctrl K`, active filter chips and a video detail that opens in a side panel or full screen (**Open in**, or `F` on an open video); the result count shows the total size of every match.
+- **Private videos** (More menu): every protected folder in one place, with a search, behind the PIN, or the fingerprint inside the Android app.
+- **Random playback** (More menu): a random list of the videos on the drives that can play now, without repeats; it starts with 10 and grows to 500 in the background, and moves on by itself at the end of each video.
 - **Folders** view, beside grid and list: every folder on the chosen drives by name, with an instant search, its video count, size and the drives it is on; a folder opens its videos, each with its drive as a chip.
 - Filters by drive, extension, folder (lazy-loaded tree), tags, categories and duplicates.
 - Drive strip with capacity and usage, plus **Show connected** to work only with what is plugged in; connected drives are always listed first.

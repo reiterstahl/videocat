@@ -78,6 +78,8 @@ flowchart LR
 
 ### Catálogo
 - Cuadrícula o lista, búsqueda con `Ctrl K` tolerante a acentos, chips de filtros activos y un detalle del video que se abre en un panel lateral o a pantalla completa (**Abrir en**, o `F` con el video abierto); el conteo de resultados muestra el tamaño total de todas las coincidencias.
+- **Videos privados** (menú «Más»): todas las carpetas protegidas en un solo lugar, con búsqueda, detrás del PIN, o de la huella dentro de la app de Android.
+- **Reproducción aleatoria** (menú «Más»): una lista al azar con los videos de los discos que pueden reproducir ahora, sin repetir; empieza con 10, crece hasta 500 en segundo plano y pasa sola al siguiente cuando termina cada video.
 - Vista **Carpetas**, junto a cuadrícula y lista: todas las carpetas de los discos elegidos por nombre, con búsqueda instantánea, cuántos videos tiene cada una, su tamaño y en qué discos está; una carpeta abre sus videos, cada uno con su disco como chip.
 - Filtros por disco, extensión, carpeta (árbol con carga bajo demanda), etiquetas, categorías y duplicados.
 - Tira de discos con capacidad y uso, y **Mostrar conectados** para trabajar solo con lo que está enchufado; los discos conectados aparecen siempre primero.

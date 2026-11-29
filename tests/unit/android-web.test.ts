@@ -150,3 +150,23 @@ test("the folder search ignores accents and case, and every word must match the 
   assert.deepEqual(matchFolders(folders, "viajes drone").map((item) => item.path), ["Viajes/Drone"]);
   assert.equal(matchFolders(folders, "  ").length, 3);
 });
+
+test("the protected folders ask the app's fingerprint first, and fall back to the PIN when it cannot", async () => {
+  const { androidProtectedUnlock } = await import("../../apps/web/src/lib/android-app.ts");
+  const make = (answer: unknown, capabilities = ["protected-unlock"]) => {
+    const scope: { VideoCatAndroid?: unknown; videocatAndroidProtectedUnlock?: (answer: unknown) => void } = {};
+    scope.VideoCatAndroid = {
+      version: () => 6,
+      capabilities: () => JSON.stringify(capabilities),
+      unlockProtected: () => setTimeout(() => scope.videocatAndroidProtectedUnlock?.(answer), 1)
+    };
+    return scope;
+  };
+  assert.equal(androidProtectedUnlock({}), null);
+  assert.equal(androidProtectedUnlock(make({ result: "unlocked" }, ["play"])), null);
+  assert.equal(await androidProtectedUnlock(make({ result: "unlocked" }))!(), "unlocked");
+  assert.equal(await androidProtectedUnlock(make({ result: "needs-pin" }))!(), "needs-pin");
+  assert.equal(await androidProtectedUnlock(make({ result: "something else" }))!(), "unavailable");
+  const silent = { VideoCatAndroid: { version: () => 6, capabilities: () => '["protected-unlock"]', unlockProtected: () => undefined } };
+  assert.equal(await androidProtectedUnlock(silent, 20)!(), "unavailable", "an app that never answers leaves the PIN");
+});

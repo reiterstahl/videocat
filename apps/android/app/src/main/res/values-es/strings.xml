@@ -53,6 +53,7 @@
     <string name="lock_no_screen_lock">El teléfono ya no tiene bloqueo de pantalla, así que se desactivó el bloqueo de la app.</string>
     <string name="lock_use_pin">Usar el PIN del teléfono</string>
     <string name="device_login_title">Entrar con tu huella</string>
+    <string name="protected_prompt_title">Abrir las carpetas protegidas</string>
     <string name="device_login_subtitle">Para que VideoCAT no te pida la contraseña durante 60 días</string>
     <string name="device_login_saved">Listo: tu huella te deja entrar hasta el %s.</string>
     <string name="device_login_ended">El acceso con huella terminó: escribe la contraseña una vez más.</string>

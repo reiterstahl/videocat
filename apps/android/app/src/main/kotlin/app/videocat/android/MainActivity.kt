@@ -228,6 +228,42 @@ class MainActivity : FragmentActivity() {
         }.start()
     }
 
+    // The page needs the protected folders: the fingerprint opens the kept sign-in and asks the
+    // server for a session with them. "needs-pin": this phone was never given them (their PIN was
+    // never typed here), so the page asks for it once.
+    private fun unlockProtectedForPage() {
+        fun reply(result: String) {
+            webView?.evaluateJavascript(WebBridge.protectedUnlockScript(result), null)
+        }
+        if (!isServer(webView?.url) || locked) return reply("unavailable")
+        val stored = DeviceLogin.stored(this, origin)
+        val cipher = stored?.takeIf { AppLock.isEnabled(this) && DeviceLogin.canUse(this) }?.let { DeviceLogin.decryptCipher(this, it) }
+        if (stored == null || cipher == null) return reply("unavailable")
+        AppLock.authenticate(this, getString(R.string.protected_prompt_title), null, DeviceLogin.authenticators, cipher) { confirmed, error, opened ->
+            if (!confirmed || opened == null || !DeviceLogin.open(stored, opened)) {
+                // "Use the PIN" (Android 10 and earlier) means VideoCAT's PIN here.
+                reply(if (error == androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON) "unavailable" else "cancelled")
+                return@authenticate
+            }
+            val (id, token) = DeviceLogin.take() ?: return@authenticate reply("unavailable")
+            val context = applicationContext
+            Thread {
+                val result = DeviceLogin.signIn(origin, id, token)
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    when (result) {
+                        is DeviceLogin.SignIn.Ok -> reply(if (result.protectedFolders) "unlocked" else "needs-pin")
+                        is DeviceLogin.SignIn.Rejected -> {
+                            DeviceLogin.forget(context)
+                            reply("needs-pin")
+                        }
+                        DeviceLogin.SignIn.Failed -> reply("unavailable")
+                    }
+                }
+            }.start()
+        }
+    }
+
     private fun loadDeferred() {
         val url = deferredLoad ?: return
         deferredLoad = null
@@ -372,6 +408,7 @@ class MainActivity : FragmentActivity() {
                 }
             },
             readDisplayMode = { DisplayMode.json(DisplayMode.state(applicationContext)) },
+            onUnlockProtected = { runOnUiThread { unlockProtectedForPage() } },
             onDisplayMode = { enabled, level ->
                 runOnUiThread {
                     if (!isServer(webView?.url)) return@runOnUiThread

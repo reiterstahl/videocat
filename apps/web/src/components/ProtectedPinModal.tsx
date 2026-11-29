@@ -4,12 +4,14 @@ export function ProtectedPinModal({
   value,
   submitting,
   onChange,
-  onCancel
+  onCancel,
+  hint
 }: {
   value: string;
   submitting: boolean;
   onChange: (value: string) => void;
   onCancel: () => void;
+  hint?: string;
 }) {
   return (
     <div className="pin-backdrop" role="dialog" aria-modal="true">
@@ -19,6 +21,7 @@ export function ProtectedPinModal({
         </button>
         <Lock size={22} />
         <h2>PIN requerido</h2>
+        {hint ? <p className="pin-hint">{hint}</p> : null}
         <input
           autoFocus
           className="pin-input"

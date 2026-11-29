@@ -338,3 +338,26 @@ test("Novedades opens from the More sheet and fits the phone", async ({ page }) 
   await expectNoHorizontalScroll(page);
   await page.screenshot({ path: "e2e/.results/changelog-mobile.png" });
 });
+
+// «Videos privados»: in a browser it asks for the PIN on the way in, then lists the protected folders.
+test("Videos privados asks for the PIN and then shows the protected folders", async ({ page }) => {
+  await openView(page, "/catalogo");
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Más" }).click();
+  await page.getByRole("dialog", { name: "Más secciones" }).getByRole("button", { name: "Videos privados" }).click();
+  await expect(page).toHaveURL(/\/privados$/);
+  const pin = page.getByLabel("PIN de 4 digitos");
+  await expect(pin).toBeVisible();
+  await pin.fill("5678");
+  await expect(pin).toHaveCount(0);
+  await expect(page.getByText("Todas las carpetas protegidas de los discos elegidos.", { exact: false })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await page.screenshot({ path: "e2e/.results/private.png" });
+});
+
+// «Reproducción aleatoria» with nothing that can play says why, instead of failing in silence.
+test("random playback explains when no drive can play", async ({ page }) => {
+  await openView(page, "/catalogo");
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: "Más" }).click();
+  await page.getByRole("dialog", { name: "Más secciones" }).getByRole("button", { name: "Reproducción aleatoria" }).click();
+  await expect(page.getByText(/hace falta un disco conectado al Companion|No hay videos para reproducir/)).toBeVisible();
+});

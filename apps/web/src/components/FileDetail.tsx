@@ -20,7 +20,8 @@ import {
   Shuffle,
   SkipForward,
   Trash2,
-  X
+  X,
+  Dices
 } from "lucide-react";
 import { formatBytes, formatDuration, isDamagedMediaMessage, isRiskyMediaMessage } from "@videocat/shared";
 import { DeleteFileConfirmModal } from "./DeleteFileConfirmModal";
@@ -70,6 +71,7 @@ export function FileDetail({
   onToggleCategory,
   onDeleted,
   onChangeView,
+  shuffleQueue,
   variant = "modal"
 }: {
   file: VideoFile;
@@ -90,6 +92,9 @@ export function FileDetail({
   onDeleted: (fileId: string) => void;
   // The catalog's side panel and its full-screen view switch between each other (button or F).
   onChangeView?: (view: "panel" | "full") => void;
+  // «Reproducción aleatoria»: this video is part of the random queue. It starts by itself when
+  // [autoPlay], and every end or Next moves to the queue's next video ([onRandom]/[onNext]).
+  shuffleQueue?: { label: string; autoPlay: boolean };
   variant?: "modal" | "panel" | "full";
 }) {
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
@@ -210,6 +215,17 @@ export function FileDetail({
     remotePlayNextRef.current = null;
     void startRemotePlayback(nextMode, true);
   }, [nativeRestart]);
+
+  // The random queue's videos start on their own, once each.
+  const autoPlayedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!shuffleQueue?.autoPlay || autoPlayedRef.current === file.id) return;
+    autoPlayedRef.current = file.id;
+    if (remotePlayNextRef.current || remoteSessionIdRef.current) return;
+    const timer = window.setTimeout(() => void startRemotePlayback("original"), 0);
+    return () => window.clearTimeout(timer);
+    // startRemotePlayback reads the current file; it is not a dependency of when to start.
+  }, [shuffleQueue?.autoPlay, file.id]);
 
   const nativeEventRef = useRef(handleNativeEvent);
   nativeEventRef.current = handleNativeEvent;
@@ -437,7 +453,7 @@ export function FileDetail({
         advanceRemotePlayback();
         return;
       case "ended":
-        if (remoteShuffleEnabled) void moveToRandomDetail(true);
+        if (remoteShuffleEnabled || shuffleQueue) void moveToRandomDetail(true);
         else void stopRemotePlayback("Reproducción remota finalizada.");
         return;
       case "closed":
@@ -660,7 +676,7 @@ export function FileDetail({
   }
 
   async function moveToRandomDetail(continueRemotePlayback = false) {
-    if (!companionOnline || companionMountedDiskIds.length === 0) {
+    if (!shuffleQueue && (!companionOnline || companionMountedDiskIds.length === 0)) {
       setRemoteState("error");
       closeNativePlayerAfterError();
       setRemoteMessage("No hay discos conectados disponibles para elegir otro video al azar.");
@@ -939,7 +955,7 @@ export function FileDetail({
                 }}
                 onPointerUp={handleRemoteVideoPointerUp}
                 onEnded={() => {
-                  if (remoteShuffleEnabled) {
+                  if (remoteShuffleEnabled || shuffleQueue) {
                     void moveToRandomDetail(true);
                   } else {
                     void stopRemotePlayback("Reproducción remota finalizada.");
@@ -1286,6 +1302,7 @@ export function FileDetail({
           <aside className="vc-detail-full-side">
             <div className="vc-detail-title">
               <h2>{file.filename}</h2>
+              {shuffleQueue ? <span className="vc-shuffle-chip"><Dices size={13} aria-hidden="true" />{shuffleQueue.label}</span> : null}
               <span>{file.relativePath}</span>
             </div>
             {primaryActions}
@@ -1340,6 +1357,7 @@ export function FileDetail({
         {thumbStrip}
         <div className="vc-detail-title">
           <h2>{file.filename}</h2>
+              {shuffleQueue ? <span className="vc-shuffle-chip"><Dices size={13} aria-hidden="true" />{shuffleQueue.label}</span> : null}
           <span>{file.relativePath}</span>
         </div>
         {primaryActions}
@@ -1386,6 +1404,7 @@ export function FileDetail({
           <div className="detail-title-block">
             <span>{file.disk?.name}</span>
             <h2>{file.filename}</h2>
+              {shuffleQueue ? <span className="vc-shuffle-chip"><Dices size={13} aria-hidden="true" />{shuffleQueue.label}</span> : null}
             {primaryActions}
           </div>
           <div className="detail-header-actions">

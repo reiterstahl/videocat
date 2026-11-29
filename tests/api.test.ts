@@ -1693,6 +1693,64 @@ test("folder usage can be explored folder by folder down to its videos", { skip:
   }
 });
 
+test("Carpetas and Videos privados list folders by name, protected ones only behind the PIN", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const disk = await prisma.disk.create({ data: { name: `Carpetas ${suffix}`, volumeId: `cf-${suffix}`, totalBytes: 10n, freeBytes: 10n } });
+  const cookie = await authenticatedCookie();
+  const root = `Raiz${suffix}`;
+  try {
+    await prisma.videoFile.createMany({
+      data: [
+        { diskId: disk.id, filename: "uno.mp4", extension: "mp4", absolutePath: "X:/1", relativePath: `${root}/Viajes/uno.mp4`, sizeBytes: 10n },
+        { diskId: disk.id, filename: "dos.mp4", extension: "mp4", absolutePath: "X:/2", relativePath: `${root}/Private/Fotos/dos.mp4`, sizeBytes: 20n }
+      ]
+    });
+    const get = (url: string, extra = "") => app.inject({ method: "GET", url, headers: { cookie: `${cookie}${extra}` } });
+    const plain = (await get(`/api/folders?diskIds=${disk.id}`)).json() as { folders: Array<{ path: string; count: number; diskIds: string[] }>; disks: Array<{ name: string }> };
+    assert.deepEqual(plain.folders.map((folder) => folder.path).sort(), [root, `${root}/Viajes`].sort(), "protected folders stay out without the PIN");
+    assert.deepEqual(plain.disks.map((item) => item.name), [disk.name]);
+    assert.deepEqual((await get(`/api/folders?diskIds=${disk.id}&protected=1`)).json().folders, [], "Videos privados is empty until unlocked");
+
+    const unlock = await app.inject({ method: "POST", url: "/api/protected-folder/unlock", headers: webMutationHeaders(cookie), payload: { pin: "5678" } });
+    const pinCookie = (unlock.headers["set-cookie"] as string[] | string).toString().match(/videocat_protected_folder=[^;]+/)![0];
+    const onlyProtected = (await get(`/api/folders?diskIds=${disk.id}&protected=1`, `; ${pinCookie}`)).json() as { folders: Array<{ path: string }> };
+    assert.deepEqual(onlyProtected.folders.map((folder) => folder.path).sort(), [root, `${root}/Private`, `${root}/Private/Fotos`].sort());
+    assert.ok(!onlyProtected.folders.some((folder) => folder.path.includes("Viajes")));
+  } finally {
+    await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
+  }
+});
+
+test("random playback hands out batches without repeats from what can play", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const disk = await prisma.disk.create({ data: { name: `Bucket ${suffix}`, volumeId: `sb-${suffix}`, kind: "s3", totalBytes: 10n, freeBytes: 10n } });
+  const bucket = await prisma.storageBucket.create({ data: { name: `b-${suffix}`, endpoint: "https://s3.example.com", region: "us-east-1", bucket: `b-${suffix}`, accessKeyId: "key", secretSealed: "sealed", diskId: disk.id } });
+  const cookie = await authenticatedCookie();
+  try {
+    await prisma.videoFile.createMany({
+      data: Array.from({ length: 12 }, (_, index) => ({ diskId: disk.id, filename: `v${index}.mp4`, extension: "mp4", absolutePath: `s3://${index}`, relativePath: `Videos/v${index}.mp4`, sizeBytes: 1n }))
+        .concat([{ diskId: disk.id, filename: "x.mp4", extension: "mp4", absolutePath: "s3://x", relativePath: "Private/x.mp4", sizeBytes: 1n }])
+    });
+    const mine = new Set((await prisma.videoFile.findMany({ where: { diskId: disk.id, relativePath: { startsWith: "Videos/" } }, select: { id: true } })).map((file) => file.id));
+    const first = await app.inject({ method: "POST", url: "/api/playback/shuffle", headers: webMutationHeaders(cookie), payload: { count: 10 } });
+    assert.equal(first.statusCode, 200, first.body);
+    const batch = first.json() as { ids: string[]; available: number };
+    assert.equal(batch.ids.length, 10);
+    assert.equal(new Set(batch.ids).size, 10);
+    // Other tests may leave playable videos behind; ours are in, the protected one never is.
+    const ours = batch.ids.filter((id) => mine.has(id));
+    const more = (await app.inject({ method: "POST", url: "/api/playback/shuffle", headers: webMutationHeaders(cookie), payload: { count: 100, excludeIds: batch.ids } })).json() as { ids: string[] };
+    assert.ok(more.ids.every((id) => !batch.ids.includes(id)), "a later batch never repeats the queue");
+    const seen = new Set([...ours, ...more.ids.filter((id) => mine.has(id))]);
+    assert.equal(seen.size, 12, "every one of our videos shows up once across the batches");
+    const protectedId = (await prisma.videoFile.findFirstOrThrow({ where: { diskId: disk.id, relativePath: "Private/x.mp4" } })).id;
+    assert.ok(![...batch.ids, ...more.ids].includes(protectedId), "protected videos stay out without the PIN");
+  } finally {
+    await prisma.storageBucket.delete({ where: { id: bucket.id } }).catch(() => undefined);
+    await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
+  }
+});
+
 test("after an access proxy sign-in the server sends people back to the same page of this site", async () => {
   const back = await app.inject({ method: "GET", url: "/api/session/return?to=%2Fcatalogo%3Fq%3Dboda" });
   assert.equal(back.statusCode, 303);

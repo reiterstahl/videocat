@@ -57,6 +57,7 @@
     <string name="lock_no_screen_lock">The phone no longer has a screen lock, so the app lock was turned off.</string>
     <string name="lock_use_pin">Use the phone\'s PIN</string>
     <string name="device_login_title">Sign in with your fingerprint</string>
+    <string name="protected_prompt_title">Open the protected folders</string>
     <string name="device_login_subtitle">So VideoCAT does not ask for the password for 60 days</string>
     <string name="device_login_saved">Done: your fingerprint signs you in until %s.</string>
     <string name="device_login_ended">The fingerprint sign-in ended: type the password once more.</string>

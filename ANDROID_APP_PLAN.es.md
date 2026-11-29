@@ -24,7 +24,7 @@ La app inyecta `window.VideoCatAndroid` antes de que corra la página (`@Javascr
 | Método | Devuelve | Desde |
 | --- | --- | --- |
 | `version()` | Versión del puente (entero ≥ 1) | Versión 1 |
-| `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0, `"device-login"` y `"display-mode"` desde la 1.1.0; `"cast"` más adelante. | Versión 1 |
+| `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0, `"device-login"` y `"display-mode"` desde la 1.1.0, `"protected-unlock"` desde la 1.2.0; `"cast"` más adelante. | Versión 1 |
 | `themeColor(css)` | Uso interno: un script de la propia app le pasa el `theme-color` de la página para teñir las barras del sistema. | Versión 1 |
 | `play(json)` | Reproduce en el reproductor nativo una sesión de streaming que abrió la página: `{url, title, subtitle, position, shuffle, canNext, canRandom}` (posición en segundos). Solo acepta `/api/streams/<id>/content` del servidor de la app, sin parámetros. | Versión 2 |
 | `stop()` | Cierra el reproductor nativo cuando la página detiene el video. | Versión 2 |
@@ -33,6 +33,7 @@ La app inyecta `window.VideoCatAndroid` antes de que corra la página (`@Javascr
 | `signedOut()` | Se pulsó Salir: la app olvida su acceso con huella (el servidor ya lo cerró). | Versión 4 |
 | `displayMode()` | El «Modo visualización» como JSON: `{"enabled":true,"level":0.8}` (nivel de 0,05 a 1). | Versión 5 |
 | `setDisplayMode(enabled, level)` | Lo activa o apaga con ese nivel y lo guarda en el teléfono. | Versión 5 |
+| `unlockProtected()` | La página necesita las carpetas protegidas: la app pide la huella, con ella pide una sesión nueva y contesta con `window.videocatAndroidProtectedUnlock({"result": …})`: `"unlocked"`, `"needs-pin"` (a este teléfono nunca se le dieron: hay que escribir el PIN una vez), `"cancelled"` o `"unavailable"` (sin acceso con huella). Solo con los dos últimos casos, o con `"needs-pin"`, la página muestra el PIN. | Versión 6 |
 
 Lo que la app hace de forma nativa lo anuncia en `capabilities()`, y la web solo le pasa lo que la app declara. Sin el puente, o con un puente roto, la página se comporta como en un navegador. La web lo lee en `apps/web/src/lib/android-app.ts`, y la app lo define en `apps/android/app/src/main/kotlin/app/videocat/android/WebBridge.kt`.
 
@@ -117,7 +118,7 @@ Los métodos de las fases siguientes (por ejemplo `play(json)` con la URL de la 
 - **Primera vez.** Después de escribir la contraseña (o al activar el bloqueo con la sesión abierta), la app muestra «Entrar con tu huella · Para que VideoCAT no te pida la contraseña durante 60 días». Con la huella, pide al servidor un registro para este teléfono (`POST /api/auth/devices`) y guarda el token que recibe.
 - **Cómo se guarda.** El token va cifrado (AES-GCM) con una llave del Keystore de Android que solo se abre con una huella fuerte o el PIN del teléfono, en cada uso (`DeviceLogin`). Agregar una huella nueva al teléfono destruye la llave, y entonces se vuelve a pedir la contraseña. El servidor guarda solo un hash del token.
 - **Cada desbloqueo.** El mismo aviso que desbloquea la app abre la llave, así que no hay un segundo aviso. Con el token, la app pide una sesión nueva (`POST /api/auth/device-session`), copia sus cookies al WebView y carga la página, que ya abre con sesión. Si la página ya estaba abierta, le avisa con `videocatAndroidSessionRefreshed()`. Al abrir la app en frío con un acceso guardado, la página espera al desbloqueo.
-- **Carpetas protegidas.** Se suman la primera vez que se escribe su PIN en ese teléfono: la sesión que abrió la huella lleva el teléfono, y el desbloqueo con PIN se lo anota. La contraseña sola nunca las da. Cambiar el PIN se las quita a todos los teléfonos.
+- **Carpetas protegidas.** Desde la app 1.2.0 (stack 0.2.60), una carpeta protegida pide la huella antes que el PIN (`unlockProtected()`), y «Videos privados» en el menú «Más» las junta todas detrás de la huella. Se suman la primera vez que se escribe su PIN en ese teléfono: la sesión que abrió la huella lleva el teléfono, y el desbloqueo con PIN se lo anota. La contraseña sola nunca las da. Cambiar el PIN se las quita a todos los teléfonos.
 - **Cuándo vuelve a pedir la contraseña.** A los 60 días de haberla escrito en el teléfono; al pulsar Salir en la app; al cerrar ese acceso en Perfil › Acceso con huella (también corta la sesión que tenga abierta); al cambiar `ADMIN_PASSWORD`; al desactivar el bloqueo o cambiar de servidor; y al agregar una huella nueva al teléfono. Un error de red, o una página de un proxy delante del servidor, no borra el acceso: la página carga como siempre.
 - **En Android 10 o anterior** la llave solo la abre la huella (fuerte). El aviso ofrece «Usar el PIN del teléfono», que desbloquea la app y deja la contraseña para esa vez.
 - **Origin.** Las peticiones nativas mandan las cookies del WebView y el `Origin` del servidor, como las de la página, así que pasan la comprobación de origen y un Cloudflare Access delante.

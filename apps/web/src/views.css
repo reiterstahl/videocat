@@ -3792,3 +3792,61 @@ a.vc-button {
 .vc-changelog-older {
   margin: 0;
 }
+
+/* «Videos privados» (views/PrivateView.tsx). */
+.vc-private {
+  display: grid;
+  gap: 12px;
+}
+
+.vc-private-locked {
+  justify-items: center;
+  display: grid;
+  gap: 10px;
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.vc-private-locked > svg {
+  color: var(--vc-accent);
+}
+
+.vc-private-locked h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.vc-private-locked p {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--vc-muted);
+}
+
+.vc-private-intro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+/* «Reproducción aleatoria»: where the open video is in the random queue. */
+.vc-shuffle-chip {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: var(--vc-accent-soft);
+  color: var(--vc-accent-ink);
+  padding: 2px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pin-hint {
+  margin: 0;
+  color: var(--vc-muted);
+  font-size: 0.85rem;
+  text-align: center;
+}

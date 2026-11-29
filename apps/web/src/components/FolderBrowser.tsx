@@ -29,17 +29,20 @@ export function DiskChips({ names }: { names: string[] }) {
 
 // The catalog's «Carpetas» view: every folder on the chosen disks, by name, with an instant search;
 // choosing one shows its videos (the catalog's folder filter), each with the disk it is on.
-export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen }: {
+export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen, protectedOnly = false }: {
   diskQuery: string;
   refreshKey: number;
   locale: string;
+  // «Videos privados»: only the protected folders.
+  protectedOnly?: boolean;
   onOpen: (folder: FolderEntry, diskNames: string[]) => void;
 }) {
   const [data, setData] = useState<FoldersResponse | null>(null);
   const [error, setError] = useState("");
+  const searchKey = protectedOnly ? "videocat-private-folder-search" : "videocat-folder-search";
   const [query, setQuery] = useState(() => {
     try {
-      return sessionStorage.getItem("videocat-folder-search") ?? "";
+      return sessionStorage.getItem(searchKey) ?? "";
     } catch {
       return "";
     }
@@ -50,6 +53,7 @@ export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen }: {
     setError("");
     const params = new URLSearchParams();
     if (diskQuery) params.set("diskIds", diskQuery);
+    if (protectedOnly) params.set("protected", "1");
     api<FoldersResponse>(`/api/folders?${params.toString()}`)
       .then((response) => {
         if (!cancelled) setData(response);
@@ -60,16 +64,16 @@ export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen }: {
     return () => {
       cancelled = true;
     };
-  }, [diskQuery, refreshKey]);
+  }, [diskQuery, protectedOnly, refreshKey]);
 
   // The search stays while moving between the list and a folder's videos.
   useEffect(() => {
     try {
-      sessionStorage.setItem("videocat-folder-search", query);
+      sessionStorage.setItem(searchKey, query);
     } catch {
       // Private mode: the search simply starts empty next time.
     }
-  }, [query]);
+  }, [query, searchKey]);
 
   const diskNames = useMemo(() => new Map((data?.disks ?? []).map((disk) => [disk.id, disk.name])), [data]);
   const matches = useMemo(() => matchFolders(data?.folders ?? [], query), [data, query]);
@@ -121,7 +125,7 @@ export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen }: {
           </button>
         ))}
         {data && matches.length === 0 ? (
-          <div className="empty">{query ? "Ninguna carpeta coincide con la búsqueda." : "No hay carpetas en los discos elegidos."}</div>
+          <div className="empty">{query ? "Ninguna carpeta coincide con la búsqueda." : protectedOnly ? "No hay carpetas protegidas en los discos elegidos." : "No hay carpetas en los discos elegidos."}</div>
         ) : null}
         {matches.length > shown.length ? (
           <p className="vc-folder-more">{`Se ven ${shown.length.toLocaleString(locale)} de ${matches.length.toLocaleString(locale)}: escribe para acotar.`}</p>
@@ -132,12 +136,12 @@ export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen }: {
 }
 
 // Above a folder's videos: back to the list, which folder it is, and on which disks.
-export function FolderHeader({ folder, diskNames, onBack }: { folder: { path: string; name: string; parent: string }; diskNames: string[]; onBack: () => void }) {
+export function FolderHeader({ folder, diskNames, onBack, backLabel = "Carpetas" }: { folder: { path: string; name: string; parent: string }; diskNames: string[]; onBack: () => void; backLabel?: string }) {
   return (
     <div className="vc-folder-header">
       <button className="vc-button" onClick={onBack} type="button">
         <ArrowLeft size={16} aria-hidden="true" />
-        Carpetas
+        {backLabel}
       </button>
       <span className="vc-folder-header-title">
         <strong title={folder.path}>{folder.name}</strong>

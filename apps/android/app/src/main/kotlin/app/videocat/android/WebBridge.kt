@@ -18,7 +18,8 @@ class WebBridge(
     private val onSignedIn: () -> Unit,
     private val onSignedOut: () -> Unit,
     private val readDisplayMode: () -> String,
-    private val onDisplayMode: (Boolean, Double) -> Unit
+    private val onDisplayMode: (Boolean, Double) -> Unit,
+    private val onUnlockProtected: () -> Unit
 ) {
     @JavascriptInterface
     fun version(): Int = VERSION
@@ -73,6 +74,16 @@ class WebBridge(
         onDisplayMode(enabled, level)
     }
 
+    /**
+     * The page needs the protected folders (version 6, "protected-unlock"): the fingerprint first,
+     * the PIN only if it cannot. The app answers through window.videocatAndroidProtectedUnlock(
+     * {"result": "unlocked" | "needs-pin" | "cancelled" | "unavailable"}).
+     */
+    @JavascriptInterface
+    fun unlockProtected() {
+        onUnlockProtected()
+    }
+
     /** The app's own script reports the page's theme-color here to tint the system bars. */
     @JavascriptInterface
     fun themeColor(css: String) {
@@ -80,8 +91,8 @@ class WebBridge(
     }
 
     companion object {
-        const val VERSION = 5
-        const val CAPABILITIES = "[\"play\",\"settings\",\"device-login\",\"display-mode\"]"
+        const val VERSION = 6
+        const val CAPABILITIES = "[\"play\",\"settings\",\"device-login\",\"display-mode\",\"protected-unlock\"]"
         const val NAME = "VideoCatAndroid"
 
         /**
@@ -119,6 +130,10 @@ class WebBridge(
         /** The fingerprint opened a new session while the page was open: it checks its session again. */
         const val SESSION_REFRESHED_SCRIPT =
             "(function(){try{if(window.videocatAndroidSessionRefreshed)window.videocatAndroidSessionRefreshed()}catch(e){}})()"
+
+        /** The answer to [unlockProtected]. */
+        fun protectedUnlockScript(result: String): String =
+            "(function(){try{if(window.videocatAndroidProtectedUnlock)window.videocatAndroidProtectedUnlock({\"result\":${org.json.JSONObject.quote(result)}})}catch(e){}})()"
 
         const val BACK_SCRIPT =
             "(function(){try{return window.videocatAndroidBack ? window.videocatAndroidBack() === true : false}catch(e){return false}})()"

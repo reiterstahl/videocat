@@ -626,6 +626,19 @@ const en: Record<string, string> = {
   "Acceso con huella": "Fingerprint sign-in",
   "Modo visualización": "Viewing mode",
   "Novedades": "What's new",
+  "Videos privados": "Private videos",
+  "Reproducción aleatoria": "Random playback",
+  "Usar mi huella": "Use my fingerprint",
+  "Escribir el PIN": "Type the PIN",
+  "Las carpetas protegidas se abren con tu huella (o con su PIN).": "The protected folders open with your fingerprint (or their PIN).",
+  "Las carpetas protegidas se abren con su PIN.": "The protected folders open with their PIN.",
+  "Todas las carpetas protegidas de los discos elegidos. Al abrir una, sus videos se ven en el catálogo.": "Every protected folder on the chosen drives. Opening one shows its videos in the catalog.",
+  "No hay carpetas protegidas en los discos elegidos.": "There are no protected folders on the chosen drives.",
+  "Es la primera vez en este teléfono: escribe el PIN una vez y desde entonces bastará tu huella.": "First time on this phone: type the PIN once, and from then on your fingerprint is enough.",
+  "No hay videos para reproducir en los discos disponibles.": "There are no videos to play on the available drives.",
+  "Para reproducir al azar hace falta un disco conectado al Companion (o un bucket S3).": "Random playback needs a drive connected to the Companion (or an S3 bucket).",
+  "No se pudo armar la lista aleatoria.": "The random list could not be made.",
+  "No quedan videos para reproducir en los discos disponibles.": "No videos are left to play on the available drives.",
   "Ver en GitHub": "See it on GitHub",
   "Mostrar": "Show",
   "Todo": "All",
@@ -1194,6 +1207,9 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^VideoCAT (\S+): mira lo nuevo\.$/);
   if (match) return `VideoCAT ${match[1]}: see what's new.`;
+
+  match = text.match(/^Reproducción aleatoria · ([\d.,]+) de ([\d.,]+)$/);
+  if (match) return `Random playback · ${match[1]} of ${match[2]}`;
 
   match = text.match(/^Ver ([\d.,\s]+) (discos?)$/);
   if (match) return `Show ${match[1]} ${match[2] === "disco" ? "drive" : "drives"}`;

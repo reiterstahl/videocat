@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { buildFolderIndex } from "../lib/folder-index.js";
+import { sampleIds } from "../lib/random-sample.js";
 import { filesQuerySchema, tagsFromFilename } from "@videocat/shared";
 import { isProtectedFolderUnlocked, requireWebAuth } from "../lib/auth.js";
 import { env } from "../lib/env.js";
@@ -37,6 +38,16 @@ const diskIdsQuerySchema = z.object({
 });
 const reviewNextQuerySchema = diskIdsQuerySchema.extend({
   excludeId: z.string().uuid().optional()
+});
+const foldersQuerySchema = z.object({
+  diskIds: z.string().max(4000).optional(),
+  // «Videos privados»: only the protected folders (empty until the PIN or the fingerprint unlocked them).
+  protected: z.enum(["1", "0"]).optional()
+});
+const shufflePlaybackSchema = z.object({
+  count: z.number().int().min(1).max(100).default(10),
+  // What the queue holds already: none of them comes again.
+  excludeIds: z.array(z.string().uuid()).max(2000).default([])
 });
 const randomPlaybackQuerySchema = z.object({
   excludeId: z.string().uuid().optional()
@@ -1050,13 +1061,19 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   // Every folder on the chosen disks, by name, for the catalog's «Carpetas» view: the same files
   // the catalog shows (no system folders; protected ones only once the PIN unlocked them).
   app.get("/api/folders", { preHandler: requireWebAuth }, async (request) => {
-    const query = facetsQuerySchema.parse(request.query);
+    const query = foldersQuerySchema.parse(request.query);
     const protectedUnlocked = isProtectedFolderUnlocked(request);
+    const onlyProtected = query.protected === "1";
+    if (onlyProtected && !protectedUnlocked) return { folders: [], disks: [], protectedUnlocked };
     const diskIds = commaList(query.diskIds);
     const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
     applyHiddenPathFilter(where);
     const files = await prisma.videoFile.findMany({ where, select: { diskId: true, relativePath: true, sizeBytes: true } });
-    const visible = files.filter((file) => !isHiddenSystemPath(file.relativePath) && (protectedUnlocked || !firstProtectedFolderPath(file.relativePath)));
+    const visible = files.filter((file) => {
+      if (isHiddenSystemPath(file.relativePath)) return false;
+      const protectedFolder = firstProtectedFolderPath(file.relativePath);
+      return onlyProtected ? protectedFolder !== null : protectedUnlocked || !protectedFolder;
+    });
     const folders = buildFolderIndex(visible);
     const usedDiskIds = [...new Set(folders.flatMap((folder) => folder.diskIds))];
     const disks = await prisma.disk.findMany({ where: { id: { in: usedDiskIds } }, select: { id: true, name: true } });
@@ -1308,6 +1325,26 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       totalBytes,
       total
     };
+  });
+
+  // «Reproducción aleatoria»: a batch of videos at random from what can play now (connected
+  // drives and S3 buckets), none of those the queue already holds. The page asks for 10 to
+  // start and grows the queue in the background while the first one plays.
+  app.post("/api/playback/shuffle", { preHandler: requireWebAuth }, async (request, reply) => {
+    const body = shufflePlaybackSchema.parse(request.body ?? {});
+    const presence = await companionPresence();
+    const bucketDiskIds = (await prisma.disk.findMany({ where: { kind: "s3", storageBucket: { isNot: null } }, select: { id: true } })).map((disk) => disk.id);
+    const playableDiskIds = [...(presence.online ? presence.mountedDiskIds : []), ...bucketDiskIds];
+    if (playableDiskIds.length === 0) {
+      return reply.code(409).send({ message: presence.online ? "No connected disks are available" : "Companion is offline" });
+    }
+    const where: Prisma.VideoFileWhereInput = { diskId: { in: playableDiskIds } };
+    applyHiddenPathFilter(where);
+    if (!isProtectedFolderUnlocked(request)) applyProtectedPathFilter(where);
+    const rows = await prisma.videoFile.findMany({ where, select: { id: true, relativePath: true } });
+    const excluded = new Set(body.excludeIds);
+    const candidates = rows.filter((row) => !excluded.has(row.id) && !isHiddenSystemPath(row.relativePath)).map((row) => row.id);
+    return { ids: sampleIds(candidates, body.count), available: candidates.length };
   });
 
   app.get("/api/playback/random", { preHandler: requireWebAuth }, async (request, reply) => {

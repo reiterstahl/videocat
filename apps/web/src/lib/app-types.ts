@@ -12,7 +12,7 @@ export type NavigationItem = {
   badge?: string;
 };
 
-export type ViewMode = "catalog" | "review" | "downloads" | "duplicates" | "usage" | "folders" | "transfers" | "audit" | "admin" | "profile" | "changelog";
+export type ViewMode = "catalog" | "review" | "downloads" | "duplicates" | "usage" | "folders" | "transfers" | "audit" | "admin" | "profile" | "changelog" | "private";
 
 export type BrowserPlaybackSupport = {
   result: "" | "maybe" | "probably";
@@ -358,7 +358,10 @@ export type VisibleFolder = FolderFacet & {
 export type ProtectedPinPrompt = {
   folder: string;
   action: "expand" | "select";
-  scope: "catalog" | "download";
+  // "private": «Videos privados» asks for the whole set, not for one folder.
+  scope: "catalog" | "download" | "private";
+  // The fingerprint could not open them because this phone was never given them.
+  firstTimeOnPhone?: boolean;
 };
 
 export type CompanionAction = "open-file" | "open-folder" | "delete-file";
