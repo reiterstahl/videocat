@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { androidAppSettings, closeTopLayer, listenToNativePlayer, nativePlayer, readAndroidApp, readNativePlayerEvent } from "../../apps/web/src/lib/android-app.ts";
+import { androidAppSettings, androidDeviceLogin, closeTopLayer, listenToAndroidSessionRefresh, listenToNativePlayer, nativePlayer, readAndroidApp, readNativePlayerEvent } from "../../apps/web/src/lib/android-app.ts";
 import { randomId } from "../../apps/web/src/lib/random-id.ts";
 
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -92,4 +92,34 @@ test("the app's settings are offered only when the app announces them", () => {
   assert.ok(open);
   open();
   assert.equal(opened, 1);
+});
+
+test("the page tells the app it signed in or out only when the app signs in with the fingerprint", () => {
+  const calls: string[] = [];
+  const bridge = (capabilities: string[], extra: object = {}) => ({
+    VideoCatAndroid: { version: () => 4, capabilities: () => JSON.stringify(capabilities), ...extra }
+  });
+  const methods = { signedIn: () => { calls.push("in"); }, signedOut: () => { calls.push("out"); } };
+  assert.equal(androidDeviceLogin({}), null);
+  // An app 1.0 (no "device-login") or a bridge without the methods: nothing to tell.
+  assert.equal(androidDeviceLogin(bridge(["play", "settings"], methods)), null);
+  assert.equal(androidDeviceLogin(bridge(["device-login"])), null);
+  const login = androidDeviceLogin(bridge(["play", "device-login"], methods));
+  assert.ok(login);
+  login.signedIn();
+  login.signedOut();
+  assert.deepEqual(calls, ["in", "out"]);
+  // The app went away mid-call: the page carries on.
+  const broken = androidDeviceLogin(bridge(["device-login"], { signedIn: () => { throw new Error("gone"); }, signedOut: () => undefined }));
+  assert.doesNotThrow(() => broken?.signedIn());
+});
+
+test("a session the fingerprint opened with the page open reaches the page until it stops listening", () => {
+  const scope: { videocatAndroidSessionRefreshed?: () => void } = {};
+  let refreshed = 0;
+  const stop = listenToAndroidSessionRefresh(() => { refreshed += 1; }, scope);
+  scope.videocatAndroidSessionRefreshed?.();
+  assert.equal(refreshed, 1);
+  stop();
+  assert.equal(scope.videocatAndroidSessionRefreshed, undefined);
 });

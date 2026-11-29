@@ -48,6 +48,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import java.text.DateFormat
+import java.util.Date
 
 /**
  * The person's VideoCAT in a WebView: the web is the app, served by their own server, so it is
@@ -74,6 +76,15 @@ class MainActivity : FragmentActivity() {
     private var barColor: Int = 0
     private val mainHandler = Handler(Looper.getMainLooper())
     private var updateDialog: AlertDialog? = null
+
+    // Signing in with the fingerprint (DeviceLogin): the first page waits for the unlock when a
+    // sign-in is kept, so it opens signed in.
+    private var deferredLoad: String? = null
+    // The page said it is signed in (WebBridge.signedIn), so the fingerprint can be offered.
+    private var pageSignedIn = false
+    private var enrolling = false
+    // Not now: the fingerprint sign-in is offered again the next time the app opens.
+    private var enrollDeclined = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -137,7 +148,9 @@ class MainActivity : FragmentActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         val web = createWebView()
         val state = savedInstanceState?.getBundle(STATE_WEB)
-        if (state == null || web.restoreState(state) == null) web.loadUrl("$origin/")
+        if (state == null || web.restoreState(state) == null) {
+            if (AppLock.isEnabled(this) && DeviceLogin.stored(this, origin) != null) deferredLoad = "$origin/" else web.loadUrl("$origin/")
+        }
 
         onBackPressedDispatcher.addCallback(this, backCallback)
         publishShortcuts()
@@ -155,7 +168,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (AppLock.needsUnlock(this)) lock() else if (locked) unlock()
+        if (AppLock.needsUnlock(this)) lock() else if (locked) unlock() else signInWithFingerprint()
     }
 
     override fun onResume() {
@@ -164,6 +177,9 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!AppLock.isEnabled(this))
         if (locked && autoPrompt) promptUnlock()
         checkForUpdate()
+        // Back from turning the lock on in the settings, already signed in. Posted: during
+        // onResume the screen does not count as resumed yet.
+        mainHandler.post { maybeOfferFingerprintSignIn() }
     }
 
     // Back from the phone's own lock screen, which cancels a prompt shown behind it: ask again
@@ -182,7 +198,72 @@ class MainActivity : FragmentActivity() {
     private fun unlock() {
         locked = false
         lockPanel.visibility = View.GONE
+        signInWithFingerprint()
         offerUpdate()
+    }
+
+    // The unlock opened the kept token: a fresh session from it, then the page (or, with the page
+    // already open, it checks its session again). Without one, the page as it is.
+    private fun signInWithFingerprint() {
+        val opened = DeviceLogin.take()
+        if (opened == null) {
+            loadDeferred()
+            return
+        }
+        val (id, token) = opened
+        val context = applicationContext
+        Thread {
+            val result = DeviceLogin.signIn(origin, id, token)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (result is DeviceLogin.SignIn.Rejected) {
+                    DeviceLogin.forget(context)
+                    Toast.makeText(this, R.string.device_login_ended, Toast.LENGTH_LONG).show()
+                }
+                if (deferredLoad != null) loadDeferred()
+                else if (result is DeviceLogin.SignIn.Ok) webView?.evaluateJavascript(WebBridge.SESSION_REFRESHED_SCRIPT, null)
+            }
+        }.start()
+    }
+
+    private fun loadDeferred() {
+        val url = deferredLoad ?: return
+        deferredLoad = null
+        (webView ?: createWebView()).loadUrl(url)
+    }
+
+    // Signed in with the password and with the lock on: the fingerprint signs in from now on.
+    // The prompt opens a new key for the token the server hands over.
+    private fun maybeOfferFingerprintSignIn() {
+        if (!pageSignedIn || enrolling || enrollDeclined || locked || !AppLock.isEnabled(this)) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        if (DeviceLogin.stored(this, origin) != null || !DeviceLogin.canUse(this)) return
+        val cipher = DeviceLogin.encryptCipher() ?: return
+        enrolling = true
+        val subtitle = getString(R.string.device_login_subtitle)
+        AppLock.authenticate(this, getString(R.string.device_login_title), subtitle, DeviceLogin.authenticators, cipher) { confirmed, _, ready ->
+            if (!confirmed || ready == null) {
+                enrolling = false
+                enrollDeclined = true
+                return@authenticate
+            }
+            val replaces = DeviceLogin.lastId(this)
+            val context = applicationContext
+            val server = origin
+            Thread {
+                val enrollment = DeviceLogin.enroll(server, DeviceLogin.deviceName(), replaces)
+                val saved = enrollment != null && DeviceLogin.save(context, server, enrollment, ready)
+                runOnUiThread {
+                    enrolling = false
+                    if (saved && enrollment != null) {
+                        val until = DateFormat.getDateInstance(DateFormat.LONG).format(Date(enrollment.expiresAtMs))
+                        Toast.makeText(this, getString(R.string.device_login_saved, until), Toast.LENGTH_LONG).show()
+                    } else {
+                        enrollDeclined = true
+                    }
+                }
+            }.start()
+        }
     }
 
     // A new version on GitHub: offered once per version, never forced. With the app closed, the
@@ -269,7 +350,25 @@ class MainActivity : FragmentActivity() {
             onThemeColor = { color -> runOnUiThread { applyBarColor(color) } },
             onPlay = { json -> runOnUiThread { playFromPage(json) } },
             onStop = { runOnUiThread { nativePlayer.close(notifyPage = false) } },
-            onOpenSettings = { runOnUiThread { startActivity(SettingsActivity.intent(this)) } }
+            onOpenSettings = { runOnUiThread { startActivity(SettingsActivity.intent(this)) } },
+            onSignedIn = {
+                runOnUiThread {
+                    if (!isServer(webView?.url)) return@runOnUiThread
+                    pageSignedIn = true
+                    maybeOfferFingerprintSignIn()
+                }
+            },
+            onSignedOut = {
+                runOnUiThread {
+                    if (!isServer(webView?.url)) return@runOnUiThread
+                    // Salir: the server closed this phone's sign-in too; the password is next.
+                    pageSignedIn = false
+                    DeviceLogin.forget(this)
+                    // The cookies it cleared, on disk now: the WebView writes them only now and
+                    // then, and a process killed before that would bring back the PIN's unlock.
+                    CookieManager.getInstance().flush()
+                }
+            }
         )
         web.addJavascriptInterface(bridge, WebBridge.NAME)
         web.webViewClient = PageClient()
@@ -309,6 +408,7 @@ class MainActivity : FragmentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            pageSignedIn = false
             if (isServer(url)) errorPanel.visibility = View.GONE
             // A new page load (a reload, an update of the web) drops the page that drove the
             // player: nobody would answer its Next or close its stream session.

@@ -4,6 +4,7 @@
 //   window.VideoCatAndroid.version(): number       the bridge's version
 //   window.VideoCatAndroid.capabilities(): string  a JSON list of what the app does natively
 //   window.VideoCatAndroid.play(json) / stop()     with "play": the native player (version 2)
+//   window.VideoCatAndroid.signedIn() / signedOut() with "device-login": the fingerprint signs in (version 4)
 // Without the bridge the page is in a browser and does everything itself.
 
 type AndroidBridge = {
@@ -14,6 +15,9 @@ type AndroidBridge = {
   stop?: () => void;
   // Version 3, with "settings": the app's own settings screen.
   openSettings?: () => void;
+  // Version 4, with "device-login": the page is signed in, or Salir was used.
+  signedIn?: () => void;
+  signedOut?: () => void;
 };
 
 export type AndroidApp = {
@@ -174,5 +178,40 @@ export function androidAppSettings(scope?: { VideoCatAndroid?: unknown }): (() =
     } catch {
       // The app went away.
     }
+  };
+}
+
+export type AndroidDeviceLogin = {
+  signedIn: () => void;
+  signedOut: () => void;
+};
+
+// The app's fingerprint sign-in (version 4, "device-login"): once the page is signed in, with the
+// app's lock on, the fingerprint signs in from then on without the password; Salir ends it.
+export function androidDeviceLogin(scope?: { VideoCatAndroid?: unknown }): AndroidDeviceLogin | null {
+  if (scope === undefined && typeof window === "undefined") return null;
+  const target = scope ?? (window as never as { VideoCatAndroid?: unknown });
+  const app = scope === undefined ? androidApp() : readAndroidApp(target);
+  const bridge = target.VideoCatAndroid as Partial<AndroidBridge> | undefined;
+  if (!app?.capabilities.has("device-login") || typeof bridge?.signedIn !== "function" || typeof bridge.signedOut !== "function") return null;
+  const call = (method: () => void) => () => {
+    try {
+      method.call(bridge);
+    } catch {
+      // The app went away.
+    }
+  };
+  return { signedIn: call(bridge.signedIn), signedOut: call(bridge.signedOut) };
+}
+
+// The fingerprint opened a new session while the page was open (the app calls
+// window.videocatAndroidSessionRefreshed()): the page checks its session again.
+export function listenToAndroidSessionRefresh(
+  handler: () => void,
+  scope: { videocatAndroidSessionRefreshed?: () => void } = window as never
+): () => void {
+  scope.videocatAndroidSessionRefreshed = handler;
+  return () => {
+    if (scope.videocatAndroidSessionRefreshed === handler) delete scope.videocatAndroidSessionRefreshed;
   };
 }

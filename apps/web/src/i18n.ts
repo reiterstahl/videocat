@@ -623,6 +623,14 @@ const en: Record<string, string> = {
   "Se guarda en este navegador. «Sistema» sigue la preferencia del dispositivo.": "Saved in this browser. “System” follows your device preference.",
   "Discos para descargar": "Drives to download from",
   "Elegir": "Choose",
+  "Acceso con huella": "Fingerprint sign-in",
+  "Este teléfono": "This phone",
+  "Con carpetas protegidas": "With protected folders",
+  "Sin carpetas protegidas": "Without protected folders",
+  "¿Cerrar el acceso?": "Sign it out?",
+  "Cerrar el acceso con huella": "Sign out the fingerprint sign-in",
+  "No se pudo cerrar el acceso.": "The sign-in could not be closed.",
+  "Activa «Pedir mi huella para abrir VideoCAT» en Ajustes de la app: después de escribir la contraseña, la huella te deja entrar sin ella.": "Turn on «Ask for my fingerprint to open VideoCAT» in App settings: after you type the password, the fingerprint signs you in without it.",
   "Elegir discos": "Choose drives",
   "Elegir discos para descargar": "Choose drives to download from",
   "Cerrar discos": "Close drives",
@@ -1139,6 +1147,15 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^(\d+) de (\d+)$/);
   if (match) return `${match[1]} of ${match[2]}`;
+
+  match = text.match(/^Teléfonos donde la app de Android entra con la huella, sin contraseña, durante (\d+) días\. Las carpetas protegidas se suman después de escribir su PIN una vez en ese teléfono\.$/);
+  if (match) return `Phones where the Android app signs in with the fingerprint, without the password, for ${match[1]} days. The protected folders come along once their PIN is typed on that phone.`;
+
+  match = text.match(/^Pide la contraseña de nuevo el (.+?)(?: · usado (.+))?$/);
+  if (match) return `Asks for the password again on ${match[1]}${match[2] ? ` · used ${match[2]}` : ""}`;
+
+  match = text.match(/^Cerrar el acceso con huella de (.+)$/);
+  if (match) return `Sign out the fingerprint sign-in of ${match[1]}`;
 
   match = text.match(/^Ver ([\d.,\s]+) (discos?)$/);
   if (match) return `Show ${match[1]} ${match[2] === "disco" ? "drive" : "drives"}`;

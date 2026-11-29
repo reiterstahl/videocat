@@ -42,6 +42,7 @@ import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useThemePreferences } from "./hooks/useThemePreferences";
 import { type Language, languageLabel, normalizeLanguage, observeLocalization } from "./i18n";
 import { api, thumbnailSrc } from "./lib/api";
+import { androidDeviceLogin, listenToAndroidSessionRefresh } from "./lib/android-app";
 import {
   defaultCategoryColor,
   maxFilterWidth,
@@ -497,6 +498,21 @@ export function App() {
       .finally(() => setSessionChecked(true));
   }, []);
 
+  // Inside the Android app: signed in, so the app can offer to sign in with the fingerprint.
+  useEffect(() => {
+    if (authenticated) androidDeviceLogin()?.signedIn();
+  }, [authenticated]);
+
+  // The app's fingerprint opened a new session (and maybe the protected folders) with the page open.
+  useEffect(() => listenToAndroidSessionRefresh(() => {
+    api("/api/auth/me")
+      .then(() => {
+        setAuthenticated(true);
+        setProtectedUnlockVersion((value) => value + 1);
+      })
+      .catch(() => undefined);
+  }), []);
+
   useEffect(() => {
     if (!authenticated) {
       setAvailableUpdate(null);
@@ -932,6 +948,7 @@ export function App() {
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    androidDeviceLogin()?.signedOut();
     setAuthenticated(false);
     setPassword("");
   }
@@ -2526,6 +2543,7 @@ export function App() {
           onThemeChange={updateThemePreferences}
           language={language}
           onLanguageChange={setLanguage}
+          locale={locale}
         />
       ) : null}
 

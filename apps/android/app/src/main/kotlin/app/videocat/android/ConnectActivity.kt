@@ -115,6 +115,8 @@ class ConnectActivity : ComponentActivity() {
     }
 
     private fun open(origin: String) {
+        // Another server: the fingerprint sign-in belonged to the previous one.
+        if (ServerStore.get(this) != origin) DeviceLogin.forgetAndRevoke(this)
         ServerStore.set(this, origin)
         startActivity(
             Intent(this, MainActivity::class.java)

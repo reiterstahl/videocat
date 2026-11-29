@@ -289,7 +289,7 @@ The app only stores its own code (interface, styles and icons) on the device so 
 On Android you can also use the native app (Android 8.0 or later). It opens your own VideoCAT server, with a few things a browser cannot do:
 
 - **Native video player**: MKV, MP4, WebM, AVI and TS, HEVC when the phone supports it, AC3, E-AC3, DTS and TrueHD audio, picture in picture, playback with the screen off, and swiping across the lower half of the screen to move through the video.
-- **Fingerprint lock** (optional, in **App settings**): the app asks for your fingerprint, face or phone PIN when it opens, when the phone locks, and after 0, 1, 5 or 15 minutes away.
+- **Fingerprint lock** (optional, in **App settings**): the app asks for your fingerprint, face or phone PIN when it opens, when the phone locks, and after 0, 1, 5 or 15 minutes away. From app 1.1.0 and stack 0.2.58 the fingerprint also signs you in without the password for 60 days, and opens the protected folders once you type their PIN on that phone. **Profile › Fingerprint sign-in** lists those phones and signs any of them out.
 - **Updates from GitHub**: the app checks for new versions and offers them, without forcing them. Each download is checked (size, SHA-256 and signing certificate) before Android's installer opens.
 
 To install it:

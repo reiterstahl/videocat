@@ -78,6 +78,118 @@ test("Salir closes the session for good, not only in this browser", { skip: proc
   assert.equal((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: other } })).statusCode, 200);
 });
 
+// The Android app's fingerprint sign-in (app-devices.ts): a token the phone keeps behind its
+// fingerprint opens fresh sessions for 60 days, and the protected folders once the PIN was typed.
+function cookieFrom(response: { headers: Record<string, unknown> }, name: string): string | null {
+  const raw = response.headers["set-cookie"];
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+  const match = list.find((value: string) => value.startsWith(`${name}=`) && !value.startsWith(`${name}=;`));
+  return match ? match.split(";", 1)[0] : null;
+}
+
+test("the app's fingerprint signs in without the password, and Salir ends it", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const origin = "http://localhost:5173";
+  const ids: string[] = [];
+  try {
+    assert.equal((await app.inject({ method: "POST", url: "/api/auth/devices", headers: { origin }, payload: { name: "Pixel" } })).statusCode, 401);
+
+    // Signed in with the password only: the phone signs in, the protected folders stay closed.
+    const password = await authenticatedCookie();
+    const enroll = await app.inject({ method: "POST", url: "/api/auth/devices", headers: webMutationHeaders(password), payload: { name: "Pixel 8" } });
+    assert.equal(enroll.statusCode, 200, enroll.body);
+    const device = enroll.json() as { id: string; token: string; expiresAt: string; protectedFolders: boolean; days: number };
+    ids.push(device.id);
+    assert.equal(device.protectedFolders, false);
+    assert.equal(device.days, 60);
+    const days = (new Date(device.expiresAt).getTime() - Date.now()) / 86_400_000;
+    assert.ok(days > 59.9 && days <= 60, String(days));
+    assert.ok(cookieFrom(enroll, "videocat_session"));
+    const stored = await prisma.appDevice.findUniqueOrThrow({ where: { id: device.id } });
+    assert.notEqual(stored.tokenHash, device.token);
+
+    // The fingerprint opened the token: a new session, without the password.
+    const signIn = await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: { id: device.id, token: device.token } });
+    assert.equal(signIn.statusCode, 200, signIn.body);
+    assert.equal(signIn.json().protectedFolders, false);
+    const session = cookieFrom(signIn, "videocat_session")!;
+    assert.ok(session);
+    assert.equal(cookieFrom(signIn, "videocat_protected_folder"), null);
+    assert.equal((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: session } })).statusCode, 200);
+
+    const wrong = await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: { id: device.id, token: `${device.token.slice(0, -2)}xx` } });
+    assert.equal(wrong.statusCode, 401);
+    assert.equal(wrong.json().reason, "invalid");
+
+    // The PIN typed in the app's session: the fingerprint opens the protected folders from now on.
+    const unlock = await app.inject({ method: "POST", url: "/api/protected-folder/unlock", headers: webMutationHeaders(session), payload: { pin: "5678" } });
+    assert.equal(unlock.statusCode, 200);
+    const again = await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: { id: device.id, token: device.token } });
+    assert.equal(again.json().protectedFolders, true);
+    const protectedCookie = cookieFrom(again, "videocat_protected_folder");
+    assert.ok(protectedCookie);
+    const againSession = cookieFrom(again, "videocat_session")!;
+    const status = await app.inject({ method: "GET", url: "/api/protected-folder/status", headers: { cookie: `${againSession}; ${protectedCookie}` } });
+    assert.equal(status.json().unlocked, true);
+
+    const list = await app.inject({ method: "GET", url: "/api/auth/devices", headers: { cookie: againSession } });
+    const listed = list.json() as { devices: Array<{ id: string; name: string; protectedFolders: boolean }>; current: string };
+    assert.equal(listed.current, device.id);
+    const mine = listed.devices.find((item) => item.id === device.id);
+    assert.equal(mine?.name, "Pixel 8");
+    assert.equal(mine?.protectedFolders, true);
+
+    // Salir in the app: that session and the fingerprint sign-in both end.
+    const logout = await app.inject({ method: "POST", url: "/api/auth/logout", headers: webMutationHeaders(againSession) });
+    assert.equal(logout.statusCode, 200);
+    assert.equal((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: session } })).statusCode, 401);
+    const afterLogout = await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: { id: device.id, token: device.token } });
+    assert.equal(afterLogout.statusCode, 401);
+    assert.equal(afterLogout.json().reason, "revoked");
+    // Salir in a browser (no phone behind the session) leaves the phones alone.
+    assert.equal((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: password } })).statusCode, 200);
+  } finally {
+    if (ids.length) await prisma.appDevice.deleteMany({ where: { id: { in: ids } } });
+  }
+});
+
+test("a phone signed in with the PIN typed gets the protected folders, and loses them after 60 days or when revoked", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const origin = "http://localhost:5173";
+  const ids: string[] = [];
+  try {
+    const password = await authenticatedCookie();
+    const unlock = await app.inject({ method: "POST", url: "/api/protected-folder/unlock", headers: webMutationHeaders(password), payload: { pin: "5678" } });
+    const pinCookie = cookieFrom(unlock, "videocat_protected_folder")!;
+    const enroll = await app.inject({ method: "POST", url: "/api/auth/devices", headers: webMutationHeaders(`${password}; ${pinCookie}`), payload: { name: "Galaxy" } });
+    const first = enroll.json() as { id: string; token: string; protectedFolders: boolean };
+    ids.push(first.id);
+    assert.equal(first.protectedFolders, true);
+
+    // The phone registers again (after a new fingerprint, say): its old registration closes.
+    const renewed = await app.inject({ method: "POST", url: "/api/auth/devices", headers: webMutationHeaders(password), payload: { name: "Galaxy", replaces: first.id } });
+    const second = renewed.json() as { id: string; token: string };
+    ids.push(second.id);
+    assert.equal((await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: first })).json().reason, "revoked");
+
+    // Revoked from Perfil in another session: the phone's open session stops working too.
+    const signIn = await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: { id: second.id, token: second.token } });
+    const phoneSession = cookieFrom(signIn, "videocat_session")!;
+    assert.equal((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: phoneSession } })).statusCode, 200);
+    const removed = await app.inject({ method: "DELETE", url: `/api/auth/devices/${second.id}`, headers: webMutationHeaders(password) });
+    assert.equal(removed.json().revoked, true);
+    assert.equal((await app.inject({ method: "GET", url: "/api/auth/me", headers: { cookie: phoneSession } })).statusCode, 401);
+
+    // Past its 60 days the password is needed again.
+    const third = (await app.inject({ method: "POST", url: "/api/auth/devices", headers: webMutationHeaders(password), payload: { name: "Galaxy" } })).json() as { id: string; token: string };
+    ids.push(third.id);
+    await prisma.appDevice.update({ where: { id: third.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    const expired = await app.inject({ method: "POST", url: "/api/auth/device-session", headers: { origin }, payload: { id: third.id, token: third.token } });
+    assert.equal(expired.statusCode, 401);
+    assert.equal(expired.json().reason, "expired");
+  } finally {
+    if (ids.length) await prisma.appDevice.deleteMany({ where: { id: { in: ids } } });
+  }
+});
+
 test("foreign origins are rejected for state-changing web requests", async () => {
   const response = await app.inject({
     method: "POST",

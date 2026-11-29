@@ -6,6 +6,7 @@ import { prisma } from "./prisma.js";
 import { clearRateLimit, rateLimit } from "./security.js";
 import { constantTimeHashEqual, hashAgentSecret } from "./agent-credentials.js";
 import { isSessionRevoked, revokeSession } from "./session-revocation.js";
+import { isDeviceRevoked } from "./app-devices.js";
 
 const cookieName = "videocat_session";
 const protectedFolderCookieName = "videocat_protected_folder";
@@ -50,12 +51,14 @@ export function isValidAdminLogin(username: string, password: string): boolean {
 
 // Ties a session to the admin password it was opened with: changing ADMIN_PASSWORD closes every
 // open session. Derived with JWT_SECRET, so the token does not reveal anything about the password.
-function passwordFingerprint(): string {
+export function passwordFingerprint(): string {
   return crypto.createHmac("sha256", env.JWT_SECRET).update(`${env.ADMIN_USER}\n${env.ADMIN_PASSWORD}`).digest("base64url").slice(0, 22);
 }
 
-export function signSession(username: string): string {
-  return jwt.sign({ role: "admin", pw: passwordFingerprint() }, env.JWT_SECRET, {
+// [deviceId]: the phone whose fingerprint opened this session (app-devices.ts). Revoking the phone
+// closes it, and so does Salir in the app.
+export function signSession(username: string, deviceId?: string): string {
+  return jwt.sign({ role: "admin", pw: passwordFingerprint(), ...(deviceId ? { dev: deviceId } : {}) }, env.JWT_SECRET, {
     subject: username,
     issuer: jwtIssuer,
     audience: webAudience,
@@ -81,8 +84,10 @@ export function isValidProtectedFolderPin(pin: string): boolean {
   return constantTimeEqual(pin, env.PROTECTED_FOLDER_PIN);
 }
 
-export function signProtectedFolderUnlock(): string {
-  return jwt.sign({ scope: "protected-folder" }, env.JWT_SECRET, {
+// [pinKey] (protectedPinKey()) records which PIN was typed, so a phone is given the protected
+// folders only for the current one.
+export function signProtectedFolderUnlock(pinKey?: string): string {
+  return jwt.sign({ scope: "protected-folder", ...(pinKey ? { pk: pinKey } : {}) }, env.JWT_SECRET, {
     issuer: jwtIssuer,
     audience: protectedAudience,
     algorithm: "HS256",
@@ -113,6 +118,18 @@ export function authenticatedCastStreamUsername(token: string | undefined, sessi
   }
 }
 
+/** The PIN key of this browser's protected-folder unlock, or null without a current unlock. */
+export function protectedFolderUnlockKey(request: FastifyRequest): string | null {
+  const token = request.cookies[protectedFolderCookieName];
+  if (!token) return null;
+  try {
+    const payload = verifyJwt(token, protectedAudience);
+    return payload.scope === "protected-folder" && typeof payload.pk === "string" ? payload.pk : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isProtectedFolderUnlocked(request: FastifyRequest): boolean {
   const token = request.cookies[protectedFolderCookieName];
   if (!token) return false;
@@ -131,17 +148,28 @@ export async function requireWebAuth(request: FastifyRequest, reply: FastifyRepl
   }
 }
 
-export function authenticatedWebUsername(request: FastifyRequest): string | null {
+function webSession(request: FastifyRequest): JwtPayload | null {
   const token = request.cookies[cookieName] ?? request.headers.authorization?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
   try {
     const payload = verifyJwt(token, webAudience);
     if (payload.role !== "admin" || payload.sub !== env.ADMIN_USER) return null;
     if (payload.pw !== passwordFingerprint() || isSessionRevoked(payload.jti)) return null;
-    return payload.sub;
+    if (typeof payload.dev === "string" && isDeviceRevoked(payload.dev)) return null;
+    return payload;
   } catch {
     return null;
   }
+}
+
+export function authenticatedWebUsername(request: FastifyRequest): string | null {
+  return webSession(request)?.sub ?? null;
+}
+
+/** The phone whose fingerprint opened this session, when one did. */
+export function webSessionDevice(request: FastifyRequest): string | null {
+  const device = webSession(request)?.dev;
+  return typeof device === "string" ? device : null;
 }
 
 export async function requireAgentAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -245,6 +273,20 @@ export async function enforceLoginRateLimit(request: FastifyRequest, reply: Fast
       .header("Retry-After", String(current.retryAfterSeconds))
       .send({ message: "Too many login attempts. Try again later." });
   }
+}
+
+export async function enforceDeviceLoginRateLimit(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const current = rateLimit(clientKey(request, "device-login"), 20, 15 * 60 * 1000);
+  if (!current.allowed) {
+    await reply
+      .code(429)
+      .header("Retry-After", String(current.retryAfterSeconds))
+      .send({ message: "Too many sign-in attempts. Try again later." });
+  }
+}
+
+export function clearDeviceLoginRateLimit(request: FastifyRequest): void {
+  clearRateLimit(clientKey(request, "device-login"));
 }
 
 export function clearLoginRateLimit(request: FastifyRequest): void {

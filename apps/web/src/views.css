@@ -732,6 +732,10 @@ a.vc-button {
   padding: 10px 12px;
 }
 
+.vc-device-icon {
+  color: var(--vc-accent);
+}
+
 .vc-companion-identity {
   min-width: 0;
   display: grid;

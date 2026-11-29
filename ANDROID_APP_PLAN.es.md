@@ -24,11 +24,13 @@ La app inyecta `window.VideoCatAndroid` antes de que corra la página (`@Javascr
 | Método | Devuelve | Desde |
 | --- | --- | --- |
 | `version()` | Versión del puente (entero ≥ 1) | Versión 1 |
-| `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0; `"cast"` más adelante. | Versión 1 |
+| `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0, `"device-login"` desde la 1.1.0; `"cast"` más adelante. | Versión 1 |
 | `themeColor(css)` | Uso interno: un script de la propia app le pasa el `theme-color` de la página para teñir las barras del sistema. | Versión 1 |
 | `play(json)` | Reproduce en el reproductor nativo una sesión de streaming que abrió la página: `{url, title, subtitle, position, shuffle, canNext, canRandom}` (posición en segundos). Solo acepta `/api/streams/<id>/content` del servidor de la app, sin parámetros. | Versión 2 |
 | `stop()` | Cierra el reproductor nativo cuando la página detiene el video. | Versión 2 |
 | `openSettings()` | Abre los ajustes de la app (bloqueo con huella, servidor). La web lo ofrece en el menú «Más», en la barra lateral y en Perfil cuando la app anuncia `"settings"`. | Versión 3 |
+| `signedIn()` | La página tiene sesión. Con el bloqueo activado, la app ofrece entrar con la huella desde entonces (ver «Entrar con la huella, sin contraseña»). | Versión 4 |
+| `signedOut()` | Se pulsó Salir: la app olvida su acceso con huella (el servidor ya lo cerró). | Versión 4 |
 
 Lo que la app hace de forma nativa lo anuncia en `capabilities()`, y la web solo le pasa lo que la app declara. Sin el puente, o con un puente roto, la página se comporta como en un navegador. La web lo lee en `apps/web/src/lib/android-app.ts`, y la app lo define en `apps/android/app/src/main/kotlin/app/videocat/android/WebBridge.kt`.
 
@@ -37,6 +39,7 @@ En sentido contrario, la página expone una función a la app:
 | Función de la página | La app la llama | Devuelve |
 | --- | --- | --- |
 | `window.videocatAndroidBack()` | Con el botón atrás de Android | `true` si cerró lo que estaba abierto encima (el detalle de un video, un diálogo, un menú); `false` si no había nada. Con `false`, o con un servidor anterior al 0.2.54 que no la tiene, la app vuelve a la sección anterior o sale. |
+| `window.videocatAndroidSessionRefreshed()` | Cuando la huella abrió una sesión nueva con la página ya abierta | Nada: la página vuelve a comprobar su sesión y las carpetas protegidas (stack 0.2.58). |
 
 El reproductor nativo le avisa a la página con `window.videocatAndroidPlayer(evento)` y espera su respuesta (`play()` con la sesión siguiente, o `stop()`):
 
@@ -107,6 +110,15 @@ Los métodos de las fases siguientes (por ejemplo `play(json)` con la URL de la 
 - Con el bloqueo activado, la vista de apps recientes no muestra el catálogo (Android 13+).
 - Si el teléfono se queda sin bloqueo de pantalla, la app lo desactiva y avisa.
 - Es un bloqueo de privacidad: la sesión sigue en el teléfono como antes.
+
+**Entrar con la huella, sin contraseña** (app 1.1.0, stack 0.2.58). Con el bloqueo activado, la huella también reemplaza a la contraseña de VideoCAT durante 60 días y abre las carpetas protegidas:
+- **Primera vez.** Después de escribir la contraseña (o al activar el bloqueo con la sesión abierta), la app muestra «Entrar con tu huella · Para que VideoCAT no te pida la contraseña durante 60 días». Con la huella, pide al servidor un registro para este teléfono (`POST /api/auth/devices`) y guarda el token que recibe.
+- **Cómo se guarda.** El token va cifrado (AES-GCM) con una llave del Keystore de Android que solo se abre con una huella fuerte o el PIN del teléfono, en cada uso (`DeviceLogin`). Agregar una huella nueva al teléfono destruye la llave, y entonces se vuelve a pedir la contraseña. El servidor guarda solo un hash del token.
+- **Cada desbloqueo.** El mismo aviso que desbloquea la app abre la llave, así que no hay un segundo aviso. Con el token, la app pide una sesión nueva (`POST /api/auth/device-session`), copia sus cookies al WebView y carga la página, que ya abre con sesión. Si la página ya estaba abierta, le avisa con `videocatAndroidSessionRefreshed()`. Al abrir la app en frío con un acceso guardado, la página espera al desbloqueo.
+- **Carpetas protegidas.** Se suman la primera vez que se escribe su PIN en ese teléfono: la sesión que abrió la huella lleva el teléfono, y el desbloqueo con PIN se lo anota. La contraseña sola nunca las da. Cambiar el PIN se las quita a todos los teléfonos.
+- **Cuándo vuelve a pedir la contraseña.** A los 60 días de haberla escrito en el teléfono; al pulsar Salir en la app; al cerrar ese acceso en Perfil › Acceso con huella (también corta la sesión que tenga abierta); al cambiar `ADMIN_PASSWORD`; al desactivar el bloqueo o cambiar de servidor; y al agregar una huella nueva al teléfono. Un error de red, o una página de un proxy delante del servidor, no borra el acceso: la página carga como siempre.
+- **En Android 10 o anterior** la llave solo la abre la huella (fuerte). El aviso ofrece «Usar el PIN del teléfono», que desbloquea la app y deja la contraseña para esa vez.
+- **Origin.** Las peticiones nativas mandan las cookies del WebView y el `Origin` del servidor, como las de la página, así que pasan la comprobación de origen y un Cloudflare Access delante.
 
 **Actualizaciones desde GitHub** (app 0.5.0), para el APK instalado a mano. Mismo enfoque que la app de Conjoint, pero leyendo GitHub Releases y sin obligar:
 - **Dónde busca.** En la lista de versiones del repositorio (`api.github.com/repos/reiterstahl/videocat/releases`), la `android-vX.Y.Z` más nueva que traiga `VideoCAT-Android-X.Y.Z.apk` y su `.sha256`, descargables solo desde `github.com/reiterstahl/videocat/releases/download/`. Las versiones del Companion se ignoran.

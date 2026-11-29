@@ -274,6 +274,25 @@ model RevokedSession {
   @@index([expiresAt])
 }
 
+// Phones with the Android app whose fingerprint lock signs in without the password, until expiresAt.
+// The app keeps the token encrypted with a key only the fingerprint opens; here only its hash.
+model AppDevice {
+  id              String    @id @db.Uuid
+  name            String
+  tokenHash       String    @unique
+  // The admin password it was granted under: a new password signs every phone out.
+  passwordKey     String
+  // The protected-folder PIN it was granted under, once the PIN was typed on the phone; a new PIN
+  // takes the protected folders away from every phone.
+  protectedPinKey String?
+  createdAt       DateTime  @default(now())
+  lastUsedAt      DateTime?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+
+  @@index([expiresAt])
+}
+
 model AppSetting {
   key       String   @id
   value     String

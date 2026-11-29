@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Cast, KeyRound, Lock, Palette, Shield } from "lucide-react";
 import { remoteStreamBufferDefaultMb, remoteStreamBufferOptionsMb } from "@videocat/shared";
+import { AppDevicesPanel } from "../components/AppDevices";
 import { InstallAppPanel } from "../components/InstallApp";
 import { ThemeControls } from "../components/ThemeControls";
 import type { Language } from "../i18n";
@@ -16,6 +17,7 @@ type ProfileViewProps = {
   onThemeChange: (changes: Partial<ThemePreferences>) => void;
   language: Language;
   onLanguageChange: (language: Language) => void;
+  locale: string;
 };
 
 const companionTokenKey = "videocat-companion-token";
@@ -50,7 +52,8 @@ export function ProfileView({
   resolvedAppearance,
   onThemeChange,
   language,
-  onLanguageChange
+  onLanguageChange,
+  locale
 }: ProfileViewProps) {
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -242,6 +245,8 @@ export function ProfileView({
         </section>
 
         <InstallAppPanel />
+
+        <AppDevicesPanel locale={locale} />
 
         <section className="vc-panel" aria-labelledby="profile-appearance-title">
           <div className="vc-panel-head">

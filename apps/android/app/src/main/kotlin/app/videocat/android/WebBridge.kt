@@ -14,7 +14,9 @@ class WebBridge(
     private val onThemeColor: (Int) -> Unit,
     private val onPlay: (String) -> Unit,
     private val onStop: () -> Unit,
-    private val onOpenSettings: () -> Unit
+    private val onOpenSettings: () -> Unit,
+    private val onSignedIn: () -> Unit,
+    private val onSignedOut: () -> Unit
 ) {
     @JavascriptInterface
     fun version(): Int = VERSION
@@ -44,6 +46,21 @@ class WebBridge(
         onOpenSettings()
     }
 
+    /**
+     * The page is signed in (version 4, "device-login"): with the lock on, the app offers to sign
+     * in with the fingerprint from now on. Only from a page of the server.
+     */
+    @JavascriptInterface
+    fun signedIn() {
+        onSignedIn()
+    }
+
+    /** Salir: the app forgets its fingerprint sign-in (the server already closed it). */
+    @JavascriptInterface
+    fun signedOut() {
+        onSignedOut()
+    }
+
     /** The app's own script reports the page's theme-color here to tint the system bars. */
     @JavascriptInterface
     fun themeColor(css: String) {
@@ -51,8 +68,8 @@ class WebBridge(
     }
 
     companion object {
-        const val VERSION = 3
-        const val CAPABILITIES = "[\"play\",\"settings\"]"
+        const val VERSION = 4
+        const val CAPABILITIES = "[\"play\",\"settings\",\"device-login\"]"
         const val NAME = "VideoCatAndroid"
 
         /**
@@ -87,6 +104,10 @@ class WebBridge(
          * Asks the page to close what is open on top (a video's detail, a dialog, a menu) when
          * Back is pressed. True when it did; otherwise Back goes to the previous section.
          */
+        /** The fingerprint opened a new session while the page was open: it checks its session again. */
+        const val SESSION_REFRESHED_SCRIPT =
+            "(function(){try{if(window.videocatAndroidSessionRefreshed)window.videocatAndroidSessionRefreshed()}catch(e){}})()"
+
         const val BACK_SCRIPT =
             "(function(){try{return window.videocatAndroidBack ? window.videocatAndroidBack() === true : false}catch(e){return false}})()"
     }

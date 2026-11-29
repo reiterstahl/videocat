@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import { env } from "./lib/env.js";
 import { trustProxySetting } from "./lib/trust-proxy.js";
 import { loadRevokedSessions } from "./lib/session-revocation.js";
+import { loadRevokedDevices } from "./lib/app-devices.js";
 import { applySecurityHeaders, redactUrlSecrets, requireTrustedOrigin } from "./lib/security.js";
 import { agentRoutes } from "./routes/agent.js";
 import { authRoutes } from "./routes/auth.js";
@@ -75,6 +76,12 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
     await loadRevokedSessions();
   } catch (error) {
     app.log.warn({ err: error }, "Closed sessions could not be loaded; sessions closed before this start stay valid until they expire");
+  }
+
+  try {
+    await loadRevokedDevices();
+  } catch (error) {
+    app.log.warn({ err: error }, "Revoked phones could not be loaded; their open sessions stay valid until they expire");
   }
 
   installCompanionControlTunnel(app);

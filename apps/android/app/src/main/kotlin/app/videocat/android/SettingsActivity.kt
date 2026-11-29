@@ -91,6 +91,8 @@ class SettingsActivity : FragmentActivity() {
                     AppLock.setEnabled(this, checked)
                     // Just confirmed: turning the lock on does not ask again on the way back.
                     AppLock.markUnlocked()
+                    // Without the lock there is no fingerprint to sign in with.
+                    if (!checked) DeviceLogin.forgetAndRevoke(this)
                 }
                 showState()
             }

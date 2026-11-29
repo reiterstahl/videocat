@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { accentColors, isAccentKey, remoteStreamBufferDefaultMb, remoteStreamBufferOptionsMb, type AccentKey } from "@videocat/shared";
 import { env } from "./env.js";
@@ -92,6 +93,14 @@ export async function isValidProtectedFolderPin(pin: string): Promise<boolean> {
   const storedHash = await getSetting(pinHashKey);
   if (storedHash) return verifyHashedPin(pin, storedHash);
   return constantTimeStringEqual(pin, env.PROTECTED_FOLDER_PIN);
+}
+
+// Stands for the current PIN without revealing it: it changes when the PIN does. An unlock (and a
+// phone given the protected folders) carries it, and stops counting once the PIN changes.
+export async function protectedPinKey(): Promise<string> {
+  const storedHash = await getSetting(pinHashKey);
+  const source = storedHash ? `hash\n${storedHash}` : `env\n${env.PROTECTED_FOLDER_PIN}`;
+  return crypto.createHmac("sha256", env.JWT_SECRET).update(`protected-pin\n${source}`).digest("base64url").slice(0, 22);
 }
 
 export async function chromecastStreamingEnabled(): Promise<boolean> {

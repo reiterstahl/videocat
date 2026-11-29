@@ -287,7 +287,7 @@ La app guarda en el dispositivo solo su propio código (interfaz, estilos e íco
 En Android también puedes usar la app nativa (Android 8.0 o posterior). Abre tu propio servidor de VideoCAT, con algunas cosas que un navegador no puede hacer:
 
 - **Reproductor de video nativo**: MKV, MP4, WebM, AVI y TS, HEVC cuando el teléfono lo admite, audio AC3, E-AC3, DTS y TrueHD, imagen en imagen, reproducción con la pantalla apagada, y deslizar por la mitad inferior de la pantalla para avanzar o retroceder.
-- **Bloqueo con huella** (opcional, en **Ajustes de la app**): la app pide tu huella, rostro o PIN del teléfono al abrirla, al bloquear el teléfono y después de 0, 1, 5 o 15 minutos fuera.
+- **Bloqueo con huella** (opcional, en **Ajustes de la app**): la app pide tu huella, rostro o PIN del teléfono al abrirla, al bloquear el teléfono y después de 0, 1, 5 o 15 minutos fuera. Desde la app 1.1.0 y el stack 0.2.58, la huella además te deja entrar sin contraseña durante 60 días y abre las carpetas protegidas después de escribir su PIN una vez en ese teléfono. En **Perfil › Acceso con huella** ves esos teléfonos y puedes cerrar el acceso de cualquiera.
 - **Actualizaciones desde GitHub**: la app busca versiones nuevas y las ofrece, sin obligar. Cada descarga se comprueba (tamaño, SHA-256 y certificado de firma) antes de abrir el instalador de Android.
 
 Para instalarla:
