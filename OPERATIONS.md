@@ -17,6 +17,11 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.61
+
+- **Anterior / Siguiente** take the catalog up to the first video of the new page (on a phone the buttons sit below the whole page).
+- No migration and no new settings. The Android app (1.2.0) and the Windows Companion are unchanged.
+
 ## Upgrading to 0.2.60
 
 - **Videos privados** (More menu and sidebar, `/privados`): every protected folder in one place, behind the PIN, or the fingerprint inside Android app 1.2.0.
