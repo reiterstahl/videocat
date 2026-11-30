@@ -26,6 +26,14 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.61",
+    date: "2026-11-30",
+    items: [
+      { es: "Al pasar de página con **Anterior** o **Siguiente**, la lista sube sola hasta el primer video de la página nueva.", en: "Moving with **Previous** or **Next** takes the list up to the first video of the new page." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.60",
     date: "2026-11-29",
     items: [

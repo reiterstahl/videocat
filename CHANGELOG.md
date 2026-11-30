@@ -2,6 +2,10 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.61 · 2026-11-30
+
+- Moving with **Previous** or **Next** takes the list up to the first video of the new page.
+
 ## Server and web 0.2.60 · 2026-11-29
 
 - **Private videos** in the More menu: every protected folder in one place, with a search. It opens with the fingerprint in Android app 1.2.0, or with the PIN.

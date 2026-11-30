@@ -1464,3 +1464,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Where Anterior / Siguiente scroll back to (views/CatalogView.tsx): takes no room, and its
+   negative margin gives back the grid gap its row would add. */
+.vc-results-top {
+  height: 0;
+  margin-bottom: -12px;
+}

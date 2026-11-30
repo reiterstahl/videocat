@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type Dispatch, type FormEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type FormEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import { ChevronDown, ChevronRight, Download, Filter, Folder, FolderOpen, FolderSearch, Image, LayoutGrid, List, Lock, Maximize2, PanelRight, Search, Trash2, X } from "lucide-react";
 import { formatBytes, formatDuration } from "@videocat/shared";
 import { CatalogCard } from "../components/CatalogCard";
@@ -140,6 +140,23 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
     setOpenedFolder({ path: folder.path, diskNames });
     setSelectedFolders([folder.path]);
     setPage(1);
+  }
+
+  // Anterior / Siguiente: the new page starts at its first video, not where the old one ended
+  // (on a phone the buttons sit below the whole page). Only upwards, below the sticky header.
+  const resultsTopRef = useRef<HTMLDivElement | null>(null);
+  function goToPage(next: number) {
+    const target = Math.min(pageCount, Math.max(1, next));
+    if (target === page) return;
+    setPage(target);
+    const top = resultsTopRef.current;
+    if (!top) return;
+    const header = document.querySelector<HTMLElement>(".vc-header");
+    const offset = (header ? Math.max(0, header.getBoundingClientRect().bottom) : 0) + 8;
+    const y = window.scrollY + top.getBoundingClientRect().top - offset;
+    if (y >= window.scrollY) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: Math.max(0, y), behavior: reduceMotion ? "auto" : "smooth" });
   }
 
   function backToFolders() {
@@ -507,6 +524,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
         {bulkMessage ? <div className="bulk-message">{bulkMessage}</div> : null}
 
 
+        <div ref={resultsTopRef} className="vc-results-top" aria-hidden="true" />
         {browsingFolders ? (
           <FolderBrowser diskQuery={folderDiskQuery} refreshKey={folderRefreshKey} locale={locale} onOpen={openFolder} />
         ) : catalogView === "grid" || folderMode ? (
@@ -611,7 +629,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
         )}
 
         <div className="pagination">
-          <button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
+          <button disabled={page <= 1} onClick={() => goToPage(page - 1)}>
             Anterior
           </button>
           <label className="page-jump">
@@ -625,7 +643,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
             />
             <span>{`de ${pageCount} · ${total} archivos`}</span>
           </label>
-          <button disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>
+          <button disabled={page >= pageCount} onClick={() => goToPage(page + 1)}>
             Siguiente
           </button>
         </div>

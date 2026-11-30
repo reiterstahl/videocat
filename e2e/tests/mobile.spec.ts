@@ -361,3 +361,31 @@ test("random playback explains when no drive can play", async ({ page }) => {
   await page.getByRole("dialog", { name: "Más secciones" }).getByRole("button", { name: "Reproducción aleatoria" }).click();
   await expect(page.getByText(/hace falta un disco conectado al Companion|No hay videos para reproducir/)).toBeVisible();
 });
+
+// Siguiente sits below the whole page on a phone: the next page starts at its first video.
+test("the next page starts at its first video on a phone", async ({ page }) => {
+  await openView(page, "/catalogo");
+  const firstCard = page.locator(".vc-card").first();
+  await expect(firstCard).toBeVisible();
+  const before = await firstCard.boundingBox();
+  await page.getByRole("button", { name: "Siguiente" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByRole("spinbutton")).toHaveValue("2");
+  // Wait for the smooth scroll to finish before measuring (CLAUDE.md: never mid-transition).
+  await expect.poll(async () => {
+    const a = await page.evaluate(() => window.scrollY);
+    await page.waitForTimeout(150);
+    return a === (await page.evaluate(() => window.scrollY));
+  }).toBe(true);
+  const header = await page.locator(".vc-header").boundingBox();
+  const card = await page.locator(".vc-card").first().boundingBox();
+  expect(card!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+  expect(card!.y).toBeLessThan(header!.y + header!.height + 80);
+  // The same layout as before: no gap added above the cards.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("button", { name: "Anterior" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Anterior" }).click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(Math.round((await page.locator(".vc-card").first().boundingBox())!.y)).toBe(Math.round(before!.y));
+  await page.screenshot({ path: "e2e/.results/next-page.png" });
+});
