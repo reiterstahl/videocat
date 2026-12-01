@@ -1,0 +1,28 @@
+VideoCAT es un catálogo privado de los videos que guardas en discos duros externos, aunque no estén conectados. Esta app abre tu propio servidor de VideoCAT: tu colección no pasa por ningún servicio en la nube.
+
+<b>Importante:</b> la app necesita un servidor de VideoCAT, que instalas tú (es software libre, con Docker) y el Companion de Windows en la PC donde conectas los discos. Instrucciones en github.com/reiterstahl/videocat
+
+<b>Tu catálogo, en el teléfono</b>
+• Busca por nombre o ruta en todos tus discos, incluidos los que están guardados en un cajón.
+• Cada video con 15 fotogramas, duración, resolución, códec, tamaño y en qué disco y carpeta está.
+• Vista Carpetas: todas tus carpetas por nombre, con búsqueda instantánea y el disco donde está cada una.
+• Filtros por disco, carpeta, extensión, etiquetas y duplicados.
+
+<b>Ordena y libera espacio</b>
+• Duplicados probables por huella visual, aunque cambie la resolución o el formato, para que decidas cuál conservar.
+• Review: revisa tu colección video por video y marca qué conservar o borrar.
+• El borrado se hace en la PC, con el disco conectado y después de comprobar que es el mismo archivo.
+
+<b>Míralos desde el teléfono</b>
+• Reproductor nativo con el disco conectado al Companion: MKV y MP4, HEVC si tu teléfono lo admite, audio AC3, E-AC3, DTS y TrueHD.
+• Imagen en imagen, reproducción con la pantalla apagada y deslizar en la mitad inferior para avanzar o retroceder.
+• Reproducción aleatoria: una lista al azar de lo que puedes ver ahora, sin repetir.
+• Modo visualización: el brillo que elijas mientras VideoCAT está abierta.
+
+<b>Privado de verdad</b>
+• Bloqueo con huella (o el PIN del teléfono) que funciona como la contraseña de la app.
+• Entra con tu huella sin escribir la contraseña durante 60 días.
+• Carpetas protegidas con PIN, que la huella abre en tu teléfono, y la sección Videos privados con todas ellas.
+• La app no recopila datos ni tiene anuncios: solo habla con tu servidor.
+
+VideoCAT es software libre (AGPL-3.0). Código, instalación y documentación: github.com/reiterstahl/videocat · Sitio: videocat.centeran.com

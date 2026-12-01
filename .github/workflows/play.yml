@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "status: tracks, releases and listings (changes nothing)"
+        description: "status: tracks, releases and listings (changes nothing) · listing: upload the store listing in apps/android/play"
         type: choice
-        options: [status]
+        options: [status, listing]
         default: status
 
 permissions:

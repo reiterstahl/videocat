@@ -1,0 +1,28 @@
+VideoCAT is a private catalog of the videos you keep on external hard drives, even when they are not plugged in. This app opens your own VideoCAT server: your collection goes through no cloud service.
+
+<b>Important:</b> the app needs a VideoCAT server, which you install yourself (it is free software, with Docker), and the Windows Companion on the PC where you plug in your drives. Instructions at github.com/reiterstahl/videocat
+
+<b>Your catalog, on your phone</b>
+• Search by name or path across all your drives, including the ones sitting in a drawer.
+• Every video with 15 frames, duration, resolution, codec, size, and the drive and folder it is on.
+• Folders view: all your folders by name, with an instant search and the drive each one is on.
+• Filters by drive, folder, extension, tags and duplicates.
+
+<b>Tidy up and free space</b>
+• Probable duplicates by visual fingerprint, even across resolutions or formats, so you decide which one to keep.
+• Review: go through your collection video by video and mark what to keep or delete.
+• Deletion happens on the PC, with the drive connected and after checking it is the same file.
+
+<b>Watch from your phone</b>
+• Native player with the drive connected to the Companion: MKV and MP4, HEVC if your phone supports it, AC3, E-AC3, DTS and TrueHD audio.
+• Picture in picture, playback with the screen off, and swiping across the lower half to seek.
+• Random playback: a random list of what you can watch now, without repeats.
+• Viewing mode: the brightness you choose while VideoCAT is open.
+
+<b>Truly private</b>
+• Fingerprint lock (or your phone's PIN) that works as the app's password.
+• Sign in with your fingerprint, without typing the password, for 60 days.
+• PIN-protected folders that your fingerprint opens on your phone, and a Private videos section with all of them.
+• The app collects no data and has no ads: it only talks to your server.
+
+VideoCAT is free software (AGPL-3.0). Code, setup and docs: github.com/reiterstahl/videocat · Website: videocat.centeran.com
