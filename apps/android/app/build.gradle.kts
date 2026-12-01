@@ -21,9 +21,9 @@ android {
         (findProperty("videocatVersionCode") as String?)?.let { versionCode = it.toInt() }
         (findProperty("videocatVersionName") as String?)?.let { versionName = it }
 
-        // Updates from GitHub Releases for the APK installed by hand. A build for Google Play
-        // passes -PvideocatSelfUpdate=false: Play updates its own copy and forbids apps that do.
-        buildConfigField("boolean", "SELF_UPDATE", ((findProperty("videocatSelfUpdate") as String?) != "false").toString())
+        // Updates from GitHub Releases for the APK installed by hand. The "play" build turns them
+        // off: Play updates its own copy and forbids apps that install updates themselves.
+        buildConfigField("boolean", "SELF_UPDATE", "true")
         buildConfigField("String", "UPDATES_URL", "\"https://api.github.com/repos/reiterstahl/videocat/releases?per_page=30\"")
         buildConfigField("String", "UPDATES_ASSET_PREFIX", "\"https://github.com/reiterstahl/videocat/releases/download/android-v\"")
         // The FFmpeg decoder ships native code: phones (ARM) and x86_64 emulators and Chromebooks.
@@ -49,6 +49,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+        }
+        // For Google Play: the release build without the updates from GitHub and their two
+        // permissions (installing apps, starting with the phone), which src/play/AndroidManifest.xml
+        // removes. Same package and signing key as the APK on GitHub Releases: one app for Android.
+        create("play") {
+            initWith(getByName("release"))
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            matchingFallbacks += listOf("release")
         }
         debug {
             // Installs next to the release build instead of replacing it.

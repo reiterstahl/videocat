@@ -86,7 +86,7 @@ jobs:
           VIDEOCAT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VIDEOCAT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           VIDEOCAT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease bundleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest lintRelease lintPlay assembleRelease bundlePlay
 
       - name: Check the signature and name the files
         env:
@@ -96,7 +96,8 @@ jobs:
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/VideoCAT-Android-$VERSION.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "dist/VideoCAT-Android-$VERSION.aab"
+          # The bundle for Google Play: without the updates from GitHub (the "play" build type).
+          cp app/build/outputs/bundle/play/app-play.aab "dist/VideoCAT-Android-$VERSION.aab"
           "$apksigner" verify --print-certs "dist/VideoCAT-Android-$VERSION.apk" | tee dist/signature.txt
           grep -q "SHA-256 digest" dist/signature.txt
           cd dist
