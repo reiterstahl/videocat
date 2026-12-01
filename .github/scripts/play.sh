@@ -4,7 +4,8 @@
 #   play.sh status   tracks and their releases, and the store listing languages (changes nothing)
 #   play.sh listing  the store listing from apps/android/play: for each listings/<language>/,
 #                    title.txt, short-description.txt and full-description.txt, and from images/,
-#                    icon.png and <language>/feature.png and phone-N.png (replacing what was there)
+#                    icon.png and <language>/feature.png and phone-N.png (replacing what was there),
+#                    and details.json (default language, contact email and website)
 set -euo pipefail
 PACKAGE="${PLAY_PACKAGE:-app.videocat.android}"
 API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PACKAGE"
@@ -100,6 +101,8 @@ case "${1:-status}" in
         upload_image "$edit" "$language" phoneScreenshots "$shot"
       done
     done
+    send PUT "$API/edits/$edit/details" json "$(jq -c . "$PLAY_DIR/details.json")" >/dev/null
+    echo "Details: $(jq -r '"\(.contactEmail) · \(.contactWebsite) · default \(.defaultLanguage)"' "$PLAY_DIR/details.json")"
     call POST "/edits/$edit:commit" >/dev/null
     committed=1
     echo "Committed."
