@@ -1,0 +1,25 @@
+# Google Play through its API, with the service account in PLAY_SERVICE_ACCOUNT_JSON
+# (.github/scripts/play.sh). Run by hand.
+name: Google Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "status: tracks, releases and listings (changes nothing)"
+        type: choice
+        options: [status]
+        default: status
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: .github/scripts/play.sh "${{ inputs.command }}"
