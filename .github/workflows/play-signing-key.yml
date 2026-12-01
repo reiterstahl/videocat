@@ -1,0 +1,57 @@
+# Hands the app's own signing key to Google Play (Play App Signing, «Exportar y subir una clave
+# del almacén de claves de Java»), so the Play app and the APK on GitHub Releases are signed with
+# the same key and are the same app for Android. Run by hand once, with the public encryption key
+# Play Console shows in that screen. The output is encrypted for Google: only Play can open it.
+name: Play signing key
+
+on:
+  workflow_dispatch:
+    inputs:
+      encryption_public_key:
+        description: "Play's public encryption key (encryption_public_key.pem, the whole text)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Export the key with PEPK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ENCRYPTION_KEY: ${{ inputs.encryption_public_key }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/pepk"
+          mkdir -p "$work" out
+          trap 'rm -f "$work/release.jks"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$work/release.jks"
+          printf '%s\n' "$ENCRYPTION_KEY" > "$work/encryption_public_key.pem"
+          grep -q -- "-----BEGIN PUBLIC KEY-----" "$work/encryption_public_key.pem" || { echo "::error::That is not a PEM public key"; exit 1; }
+          # Google's tool, checked against the copy reviewed when this workflow was written.
+          curl -fsSL -o "$work/pepk.jar" https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+          echo "aaccc0774b240aa5304bdad2a49865e92f229ca73209ecb6eaafe75dc858e24e  $work/pepk.jar" | sha256sum -c -
+          # The certificate it carries (public): it must be the one of the APK on GitHub Releases.
+          keytool -list -v -keystore "$work/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | grep -E "SHA256:" | sed 's/^/Certificate /'
+          java -jar "$work/pepk.jar" --keystore="$work/release.jks" --alias="$KEY_ALIAS" \
+            --keystore-pass="$KEYSTORE_PASSWORD" --key-pass="$KEY_PASSWORD" \
+            --output=out/encrypted_private_key.zip --include-cert \
+            --rsa-aes-encryption --encryption-key-path="$work/encryption_public_key.pem"
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: play-encrypted-private-key
+          path: out/encrypted_private_key.zip
+          retention-days: 1
