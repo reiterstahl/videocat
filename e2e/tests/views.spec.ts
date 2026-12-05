@@ -485,8 +485,11 @@ test("a tag rule sends tagged videos to a starred folder and can be removed", as
 
 test("a drive can be renamed for everyone and keeps that name", async ({ page }) => {
   await openView(page, "/administracion");
-  const card = page.locator(".vc-admin-disk").first();
+  // A drive of the demo catalog (other tests add their own drives, and may leave one behind).
+  const names = (await page.locator(".vc-admin-disk header strong").allTextContents()).map((name) => name.trim());
+  const card = page.locator(".vc-admin-disk").nth(names.indexOf("WD Elements"));
   const original = (await card.locator("header strong").textContent())!.trim();
+  expect(original).toBe("WD Elements");
   // The pencil sits right after the name, on the same line.
   const nameBox = (await card.locator(".vc-admin-disk-name span").boundingBox())!;
   const pencilBox = (await card.locator(".vc-admin-rename-button").boundingBox())!;
@@ -495,14 +498,16 @@ test("a drive can be renamed for everyone and keeps that name", async ({ page })
   await card.getByRole("button", { name: `Cambiar el nombre de ${original}` }).click();
   await card.getByRole("textbox", { name: "Nombre del disco" }).fill("Disco del cliente");
   await card.getByRole("button", { name: "Guardar" }).click();
-  await expect(card.locator("header strong")).toHaveText("Disco del cliente");
-  await expect(card).toContainText("nombre elegido");
+  // The list goes by name: the renamed card may move.
+  const renamed = page.locator(".vc-admin-disk", { has: page.locator("header strong", { hasText: /^Disco del cliente$/ }) }).first();
+  await expect(renamed).toBeVisible();
+  await expect(renamed).toContainText("nombre elegido");
   // The new name is what the rest of VideoCAT shows.
   await openView(page, "/catalogo");
   await expect(page.locator(".vc-disk-chip", { hasText: "Disco del cliente" }).first()).toBeVisible();
 
   await openView(page, "/administracion");
-  await page.getByRole("button", { name: "Cambiar el nombre de Disco del cliente" }).click();
+  await page.getByRole("button", { name: "Cambiar el nombre de Disco del cliente" }).first().click();
   const editing = page.locator(".vc-admin-rename");
   await editing.getByRole("textbox", { name: "Nombre del disco" }).fill(original);
   await editing.getByRole("button", { name: "Guardar" }).click();

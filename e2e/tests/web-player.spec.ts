@@ -5,7 +5,7 @@ import { withWebPlayback } from "./web-player.helpers";
 test("the browser's player keeps the picture's size, loads over it and has the app's controls", async ({ page }) => {
   await withWebPlayback(page, 1500);
   await openView(page, "/catalogo");
-  await page.locator(".vc-card", { hasText: ".mp4" }).first().locator(".vc-card-open").click();
+  await page.locator(".vc-card", { hasText: ".mp4", has: page.locator(".vc-card-thumb img") }).first().locator(".vc-card-open").click();
   const detail = page.locator(".vc-detail");
   const title = (await detail.locator(".vc-detail-title h2").textContent()) ?? "";
   const hero = await detail.locator(".vc-detail-hero").boundingBox();
@@ -25,7 +25,18 @@ test("the browser's player keeps the picture's size, loads over it and has the a
   await expect(player.locator(".remote-player-title strong")).toHaveText(title);
 
   const video = player.locator("video");
-  await player.locator("video").click();
+  // The mouse over the video shows the controls, and leaving it hides them while it plays.
+  await page.mouse.move(10, 10);
+  await expect(player).not.toHaveClass(/is-controls-visible/, { timeout: 5_000 });
+  await video.hover();
+  await expect(player).toHaveClass(/is-controls-visible/);
+  await page.mouse.move(10, 10);
+  await expect(player).not.toHaveClass(/is-controls-visible/);
+  // A click keeps them (a tap on a phone toggles them).
+  await video.hover();
+  await video.click();
+  await page.waitForTimeout(450);
+  await expect(player).toHaveClass(/is-controls-visible/);
   await player.getByRole("button", { name: "Pausar" }).click();
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true);
   await expect(player.getByRole("button", { name: "Reanudar" })).toBeVisible();

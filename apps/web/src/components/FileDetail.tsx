@@ -646,12 +646,17 @@ export function FileDetail({
     remoteSeekFeedbackTimerRef.current = window.setTimeout(() => setRemoteSeekFeedback(null), 650);
   }
 
-  function scheduleRemoteControlsHide() {
+  function scheduleRemoteControlsHide(delay = 3200) {
     if (remoteControlsTimerRef.current != null) window.clearTimeout(remoteControlsTimerRef.current);
     remoteControlsTimerRef.current = window.setTimeout(() => {
       const video = remoteVideoRef.current;
+      // The mouse resting on the bars keeps them.
+      if (remotePlayerRef.current?.querySelector(".remote-player-top:hover, .remote-player-bottom:hover")) {
+        scheduleRemoteControlsHide();
+        return;
+      }
       if (video && !video.paused) setRemoteControlsVisible(false);
-    }, 3200);
+    }, delay);
   }
 
   function toggleRemoteControls() {
@@ -846,9 +851,12 @@ export function FileDetail({
     if (!previousTap || previousTap.side !== side || now - previousTap.at > 320) {
       remoteTapRef.current = { side, at: now };
       if (remoteSingleTapTimerRef.current != null) window.clearTimeout(remoteSingleTapTimerRef.current);
+      // With a mouse the controls already show while it moves: a click keeps them, a tap toggles them.
+      const mouse = event.pointerType === "mouse";
       remoteSingleTapTimerRef.current = window.setTimeout(() => {
         remoteTapRef.current = null;
-        toggleRemoteControls();
+        if (mouse) revealRemoteControls();
+        else toggleRemoteControls();
       }, 320);
       return;
     }
@@ -1023,6 +1031,12 @@ export function FileDetail({
           className={`remote-player ${remoteControlsVisible || remoteState === "paused" ? "is-controls-visible" : ""}`}
           aria-label="Reproducción remota"
           ref={remotePlayerRef}
+          onPointerMove={(event) => {
+            if (event.pointerType === "mouse") revealRemoteControls();
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") scheduleRemoteControlsHide(700);
+          }}
         >
           {remotePoster && !remoteFrameReady ? <img className="remote-player-poster" src={remotePoster} alt="" /> : null}
           {remoteUrl ? (

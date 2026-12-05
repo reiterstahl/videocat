@@ -1875,6 +1875,11 @@ tbody tr.curation-row {
   background: #000;
 }
 
+/* Playing with the controls away, the mouse pointer goes too. */
+.remote-player:not(.is-controls-visible) video.is-ready {
+  cursor: none;
+}
+
 .remote-player video.is-fit-contain {
   object-fit: contain;
 }

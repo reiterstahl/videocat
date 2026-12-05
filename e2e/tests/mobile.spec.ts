@@ -435,7 +435,7 @@ test("the next page starts at its first video on a phone", async ({ page }) => {
 test("on a phone the browser's player keeps the picture's size and its controls fit", async ({ page }) => {
   await withWebPlayback(page, 1200);
   await openView(page, "/catalogo");
-  await page.locator(".vc-card", { hasText: ".mp4" }).first().locator(".vc-card-open").click();
+  await page.locator(".vc-card", { hasText: ".mp4", has: page.locator(".vc-card-thumb img") }).first().locator(".vc-card-open").click();
   const detail = page.locator(".vc-detail");
   const hero = await detail.locator(".vc-detail-hero").boundingBox();
   await detail.locator(".vc-detail-play").click();
