@@ -2,6 +2,15 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.63 · 2026-12-05
+
+- **Tamaño de las capturas** (Administración → Capturas): 480, 640 (el de siempre), 960, 1280 (720p), 1920 (1080p) o 3840 px (2160p · 4K), en general o por disco. Antes de guardar dice cuánto ocuparían frente al espacio libre del servidor y avisa si no alcanza.
+- Las capturas se rehacen al conectar cada disco (un bucket, en su siguiente escaneo); las de antes quedan hasta tener su reemplazo, y un video más angosto nunca se agranda. Hace falta el Companion 0.2.27.
+
+## Companion de Windows 0.2.27-beta.1 (versión de prueba) · 2026-12-05
+
+- Hace las capturas al tamaño que pide el servidor y rehace las de otro tamaño al conectar el disco.
+
 ## Servidor y web 0.2.62 · 2026-12-05
 
 - **Zoom en el visor de capturas** (detalle y Review): la rueda acerca y aleja donde está el puntero, con zoom se arrastra la imagen, el doble clic alterna 2,5×, y las teclas `+`, `-` y `0` también sirven. En el teléfono, pellizcar con dos dedos.

@@ -26,6 +26,24 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.63",
+    date: "2026-12-05",
+    items: [
+      { es: "**Tamaño de las capturas** (Administración → Capturas): 480, 640 (el de siempre), 960, 1280 (720p), 1920 (1080p) o 3840 px (2160p · 4K), en general o por disco. Antes de guardar dice cuánto ocuparían frente al espacio libre del servidor y avisa si no alcanza.", en: "**Frame size** (Administration → Captures): 480, 640 (the usual one), 960, 1280 (720p), 1920 (1080p) or 3840 px (2160p · 4K), in general or per disk. Before saving it tells how much they would take against the server's free space, and warns when it would not fit." },
+      { es: "Las capturas se rehacen al conectar cada disco (un bucket, en su siguiente escaneo); las de antes quedan hasta tener su reemplazo, y un video más angosto nunca se agranda. Hace falta el Companion 0.2.27.", en: "Frames are made again when each disk connects (a bucket, on its next scan); the old ones stay until replaced, and a narrower video is never enlarged. Needs Companion 0.2.27." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.27-beta.1",
+    date: "2026-12-05",
+    prerelease: true,
+    items: [
+      { es: "Hace las capturas al tamaño que pide el servidor y rehace las de otro tamaño al conectar el disco.", en: "Makes frames at the size the server asks for, and makes again the ones of another size when the disk connects." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.62",
     date: "2026-12-05",
     items: [

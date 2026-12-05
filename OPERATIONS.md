@@ -17,6 +17,19 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.63
+
+- **Frame size** (Administration → Captures): the width frames are stored at, in general or per disk: 480, 640 (the default, as before), 960, 1280, 1920 or 3840 px. Before saving, the page estimates what the frames would take against the free space of the volume behind `THUMBNAILS_DIR`, and asks for a confirmation when they would not fit. A video narrower than the chosen width keeps its own width.
+- Nothing is made again at once: each disk's frames are redone the next time it connects (a bucket, on its next scan), and every old frame stays until its replacement arrives. Going back to a smaller size frees the space the same way, disk by disk.
+- **Migration 0034** (applied on start) only adds columns. After the upgrade the server measures the frames it already has in the background (size and width read from each file, 200 at a time), so on a large catalog the page shows that progress for a while and its estimates are extrapolated until it ends.
+- **Windows Companion 0.2.27 is needed** to make frames at another width; older Companions keep making 640 px frames, and the page lists them. S3 buckets need nothing else.
+- The Android app (1.2.0) is unchanged.
+
+## Windows Companion 0.2.27 (beta)
+
+- Makes frames at the width the server asks for, and at the start of each scan also redoes the ones stored at another width.
+- Includes everything in 0.2.26 (beta) and 0.2.25 (beta), below.
+
 ## Upgrading to 0.2.62
 
 - **Zoom in the frame viewer** (detail and Review): wheel, drag, double click, `+`/`-`/`0` and pinch on phones.

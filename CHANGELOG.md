@@ -2,6 +2,15 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.63 · 2026-12-05
+
+- **Frame size** (Administration → Captures): 480, 640 (the usual one), 960, 1280 (720p), 1920 (1080p) or 3840 px (2160p · 4K), in general or per disk. Before saving it tells how much they would take against the server's free space, and warns when it would not fit.
+- Frames are made again when each disk connects (a bucket, on its next scan); the old ones stay until replaced, and a narrower video is never enlarged. Needs Companion 0.2.27.
+
+## Windows Companion 0.2.27-beta.1 (test release) · 2026-12-05
+
+- Makes frames at the size the server asks for, and makes again the ones of another size when the disk connects.
+
 ## Server and web 0.2.62 · 2026-12-05
 
 - **Zoom in the frame viewer** (detail and Review): the wheel zooms in and out where the pointer is, a zoomed image can be dragged, a double click toggles 2.5×, and the `+`, `-` and `0` keys work too. On a phone, pinch with two fingers.
