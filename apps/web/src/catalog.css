@@ -984,12 +984,14 @@
 }
 
 :root .vc-detail-full .remote-player {
-  min-height: 0;
+  width: min(100%, calc(64dvh * 16 / 9));
+  margin-inline: auto;
   border-radius: 14px;
 }
 
-:root .vc-detail-full .remote-player video {
-  max-height: 64dvh;
+:root .vc-detail-full .remote-player:fullscreen {
+  width: 100vw;
+  border-radius: 0;
 }
 
 :root .vc-detail-full .thumb-strip {

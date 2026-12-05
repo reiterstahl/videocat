@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectNoHorizontalScroll, openView } from "./helpers";
+import { withWebPlayback } from "./web-player.helpers";
 
 const views = ["catalogo", "review", "a-descargar", "duplicados", "esquema-de-uso", "uso-por-carpeta", "traslados", "auditoria", "administracion", "perfil"];
 
@@ -429,4 +430,27 @@ test("the next page starts at its first video on a phone", async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   expect(Math.round((await page.locator(".vc-card").first().boundingBox())!.y)).toBe(Math.round(before!.y));
   await page.screenshot({ path: "e2e/.results/next-page.png" });
+});
+
+test("on a phone the browser's player keeps the picture's size and its controls fit", async ({ page }) => {
+  await withWebPlayback(page, 1200);
+  await openView(page, "/catalogo");
+  await page.locator(".vc-card", { hasText: ".mp4" }).first().locator(".vc-card-open").click();
+  const detail = page.locator(".vc-detail");
+  const hero = await detail.locator(".vc-detail-hero").boundingBox();
+  await detail.locator(".vc-detail-play").click();
+  const player = detail.locator(".remote-player");
+  await expect(player.locator(".remote-loading-overlay")).toBeVisible();
+  expect(await player.boundingBox()).toEqual(hero);
+  await expect(player.locator("video.is-ready")).toHaveCount(1, { timeout: 10_000 });
+  expect(await player.boundingBox()).toEqual(hero);
+  await player.locator("video").tap();
+  const controls = player.locator(".remote-player-bottom button:visible");
+  const box = await player.boundingBox();
+  for (const button of await controls.all()) {
+    const rect = await button.boundingBox();
+    expect(rect!.x).toBeGreaterThanOrEqual(box!.x);
+    expect(rect!.x + rect!.width).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
+  }
+  await expectNoHorizontalScroll(page);
 });

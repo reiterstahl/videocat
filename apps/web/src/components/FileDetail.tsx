@@ -2,6 +2,7 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } f
 import { flushSync } from "react-dom";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRightLeft,
   Cast,
   ChevronLeft,
@@ -11,15 +12,20 @@ import {
   Image,
   Maximize,
   Maximize2,
+  Minimize,
   MonitorPlay,
   PanelRight,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
-  RotateCw,
+  Ratio,
   Shuffle,
+  SkipBack,
   SkipForward,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
   Dices
 } from "lucide-react";
@@ -52,6 +58,16 @@ import type {
 import { castVideo } from "../lib/chromecast";
 import type { VideoFile } from "../types";
 import { transferStateLabels } from "../lib/transfers";
+
+// The player's fit, as in the Android app: the whole picture, the screen filled (edges cropped), or stretched.
+const remoteFitModes = [
+  { fit: "contain", label: "Ajustar a la pantalla" },
+  { fit: "cover", label: "Llenar la pantalla" },
+  { fit: "fill", label: "Estirar" }
+] as const;
+
+// Picture in picture where the browser has it (not in Firefox, nor inside the Android app's WebView).
+const remotePictureInPicture = typeof document !== "undefined" && document.pictureInPictureEnabled === true;
 
 export function FileDetail({
   file,
@@ -118,6 +134,14 @@ export function FileDetail({
   const [remoteCurrentTime, setRemoteCurrentTime] = useState(0);
   const [remoteDuration, setRemoteDuration] = useState(0);
   const [remoteControlsVisible, setRemoteControlsVisible] = useState(false);
+  // The player as in the Android app: sound, fit (contain, cover, fill), a frame ready to show
+  // instead of the poster, the browser's fullscreen, and a short notice in the middle.
+  const [remoteMuted, setRemoteMuted] = useState(false);
+  const [remoteFit, setRemoteFit] = useState(0);
+  const [remoteFrameReady, setRemoteFrameReady] = useState(false);
+  const [remoteFullscreen, setRemoteFullscreen] = useState(false);
+  const [remoteNotice, setRemoteNotice] = useState("");
+  const remoteNoticeTimerRef = useRef<number | null>(null);
   const [remoteShuffleEnabled, setRemoteShuffleEnabled] = useState(
     () => localStorage.getItem("videocat-remote-shuffle") !== "false"
   );
@@ -164,15 +188,6 @@ export function FileDetail({
           ? "El formato original no es compatible con este navegador. Usa el botón MP4 para preparar una copia temporal compatible."
           : "Este navegador no puede reproducir el formato original de este video."
         : "";
-  const remoteStatusLabel = remoteState === "playing"
-    ? "Reproduciendo remotamente"
-    : remoteState === "paused"
-      ? "Reproducción pausada"
-      : remoteState === "buffering"
-        ? "Cargando video"
-        : remoteMode === "remux"
-          ? "Preparando MP4 temporal"
-          : "Preparando reproducción segura";
   const remoteTransitioning = remoteTransitioningRef.current;
   const remoteLoadingLabel = remoteTransitioning ? "" : (remoteMessage || "Cargando video...");
 
@@ -230,11 +245,22 @@ export function FileDetail({
     // startRemotePlayback reads the current file; it is not a dependency of when to start.
   }, [shuffleQueue?.autoPlay, file.id]);
 
-  // The videos played in the app's player since it opened, oldest first, for its «Anterior».
-  const nativeHistoryRef = useRef<string[]>([]);
+  // The videos played since the player opened (this page's or the app's), oldest first, for «Anterior».
+  const playedHistoryRef = useRef<string[]>([]);
   const nativeEventRef = useRef(handleNativeEvent);
   nativeEventRef.current = handleNativeEvent;
   useEffect(() => (native ? listenToNativePlayer((event) => nativeEventRef.current(event)) : undefined), [native]);
+
+  useEffect(() => {
+    const update = () => setRemoteFullscreen(Boolean(document.fullscreenElement) && document.fullscreenElement === remotePlayerRef.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  // A new video (or the same one again) shows its poster until its first frame arrives.
+  useEffect(() => {
+    setRemoteFrameReady(false);
+  }, [remoteUrl]);
 
 
   function moveGallery(offset: -1 | 1) {
@@ -393,6 +419,7 @@ export function FileDetail({
         body: JSON.stringify({ fileId: file.id, mode, ...(replaceSessionId ? { replaceSessionId } : {}) })
       });
       setRemoteSessionId(response.session.id);
+      rememberPlayed();
       if (native) {
         playInNativePlayer(response.session.id);
         return;
@@ -414,12 +441,18 @@ export function FileDetail({
     }
   }
 
+  function rememberPlayed() {
+    const history = playedHistoryRef.current;
+    if (history[history.length - 1] !== file.id) history.push(file.id);
+    if (history.length > 200) history.splice(0, history.length - 200);
+  }
+
   // The app's player waits for the page after Next, the end of a video or a failure: when the
   // page cannot go on (no next video, the Companion went away), it closes the player.
   function closeNativePlayerAfterError() {
     if (!nativeActiveRef.current) return;
     nativeActiveRef.current = false;
-    nativeHistoryRef.current = [];
+    playedHistoryRef.current = [];
     native?.stop();
   }
 
@@ -432,9 +465,7 @@ export function FileDetail({
     setRemoteUrl(null);
     setRemoteState("playing");
     setRemoteMessage("Reproduciendo en el reproductor de la app.");
-    const history = nativeHistoryRef.current;
-    if (history[history.length - 1] !== file.id) history.push(file.id);
-    if (history.length > 200) history.splice(0, history.length - 200);
+    const history = playedHistoryRef.current;
     native.play({
       url: new URL(`/api/streams/${sessionId}/content`, window.location.origin).toString(),
       title: file.filename,
@@ -467,10 +498,13 @@ export function FileDetail({
         return;
       case "ended":
         if (remoteShuffleEnabled || shuffleQueue) void moveToRandomDetail(true);
-        else void stopRemotePlayback("Reproducción remota finalizada.");
+        else {
+          playedHistoryRef.current = [];
+          void stopRemotePlayback("Reproducción remota finalizada.");
+        }
         return;
       case "closed":
-        nativeHistoryRef.current = [];
+        playedHistoryRef.current = [];
         void stopRemotePlayback("", true, false);
         return;
       case "error": {
@@ -656,6 +690,59 @@ export function FileDetail({
     }
   }
 
+  function showRemoteNotice(text: string) {
+    setRemoteNotice(text);
+    if (remoteNoticeTimerRef.current != null) window.clearTimeout(remoteNoticeTimerRef.current);
+    remoteNoticeTimerRef.current = window.setTimeout(() => setRemoteNotice(""), 900);
+  }
+
+  function toggleRemoteMuted() {
+    const video = remoteVideoRef.current;
+    const next = !remoteMuted;
+    if (video) video.muted = next;
+    setRemoteMuted(next);
+    revealRemoteControls();
+  }
+
+  function cycleRemoteFit() {
+    const next = (remoteFit + 1) % remoteFitModes.length;
+    setRemoteFit(next);
+    showRemoteNotice(remoteFitModes[next].label);
+    revealRemoteControls();
+  }
+
+  async function toggleRemotePictureInPicture() {
+    const video = remoteVideoRef.current;
+    if (!video) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await video.requestPictureInPicture();
+    } catch {
+      // The browser refused (no gesture, or picture in picture turned off): nothing changes.
+    }
+  }
+
+  async function toggleRemoteFullscreen() {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    await requestRemoteFullscreen();
+  }
+
+  // «Anterior», as in most players: back to the start, or within the first 3 seconds the video
+  // played before (when there is one).
+  function restartOrPlayPrevious() {
+    const video = remoteVideoRef.current;
+    if (!video) return;
+    if (video.currentTime <= 3 && playedHistoryRef.current.length > 1) {
+      void moveToPlayedDetail();
+      return;
+    }
+    video.currentTime = 0;
+    revealRemoteControls();
+  }
+
   function prepareRemoteTransition() {
     remoteTransitioningRef.current = true;
     remoteVideoRef.current?.pause();
@@ -718,7 +805,7 @@ export function FileDetail({
 
   // «Anterior» in the app's player: the video played before this one, which plays from the start.
   async function moveToPlayedDetail() {
-    const history = nativeHistoryRef.current;
+    const history = playedHistoryRef.current;
     const previousId = history[history.length - 2];
     if (!previousId) return;
     // Both come off: the previous one goes back on when it plays.
@@ -926,175 +1013,210 @@ export function FileDetail({
 
     </>
   );
+  const remotePoster = mainThumbnail(file);
+  const remoteLoading = remoteState === "preparing" || remoteState === "buffering";
+  const remoteNextDisabled = remoteShuffleEnabled ? !objectStorage && (!companionOnline || companionMountedDiskIds.length === 0) : !canOpenNext;
   const remotePlayer = (
     <>
       {remoteUrl || remoteState === "preparing" ? (
-        <section className={`remote-player ${remoteControlsVisible ? "is-controls-visible" : ""}`} aria-label="Reproducción remota" ref={remotePlayerRef}>
-          <header className="remote-player-header">
-            <div>
-              <span className={`remote-player-status is-${remoteState}`} />
-              {!remoteTransitioning ? <strong>{remoteStatusLabel}</strong> : null}
-            </div>
-            <button className="remote-stop-button" onClick={() => void stopRemotePlayback("Reproducción remota detenida.")} type="button">
-              Detener
-            </button>
-          </header>
+        <section
+          className={`remote-player ${remoteControlsVisible || remoteState === "paused" ? "is-controls-visible" : ""}`}
+          aria-label="Reproducción remota"
+          ref={remotePlayerRef}
+        >
+          {remotePoster && !remoteFrameReady ? <img className="remote-player-poster" src={remotePoster} alt="" /> : null}
           {remoteUrl ? (
-            <>
-              <video
-                autoPlay
-                playsInline
-                preload="metadata"
-                ref={remoteVideoRef}
-                src={remoteUrl}
-                onLoadedMetadata={(event) => {
-                  const video = event.currentTarget;
-                  finishRemoteTransition();
-                  setRemoteDuration(Number.isFinite(video.duration) ? video.duration : 0);
-                  if (remoteResumeTimeRef.current > 0) {
-                    video.currentTime = Math.min(remoteResumeTimeRef.current, video.duration || remoteResumeTimeRef.current);
-                    remoteResumeTimeRef.current = 0;
-                  }
-                  void requestRemoteFullscreen(true);
-                }}
-                onDurationChange={(event) => setRemoteDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
-                onTimeUpdate={(event) => setRemoteCurrentTime(event.currentTarget.currentTime)}
-                onPlaying={() => {
-                  remoteTransitioningRef.current = false;
-                  setRemoteState("playing");
-                  setRemoteMessage("");
-                  scheduleRemoteControlsHide();
-                }}
-                onPause={(event) => {
-                  if (!remoteTransitioningRef.current && !event.currentTarget.ended && event.currentTarget.readyState > 0) {
-                    setRemoteState("paused");
-                  }
-                }}
-                onWaiting={() => {
+            <video
+              autoPlay
+              playsInline
+              preload="metadata"
+              ref={remoteVideoRef}
+              src={remoteUrl}
+              muted={remoteMuted}
+              className={`is-fit-${remoteFitModes[remoteFit].fit} ${remoteFrameReady ? "is-ready" : ""}`}
+              onLoadedData={() => setRemoteFrameReady(true)}
+              onLoadedMetadata={(event) => {
+                const video = event.currentTarget;
+                finishRemoteTransition();
+                setRemoteDuration(Number.isFinite(video.duration) ? video.duration : 0);
+                if (remoteResumeTimeRef.current > 0) {
+                  video.currentTime = Math.min(remoteResumeTimeRef.current, video.duration || remoteResumeTimeRef.current);
+                  remoteResumeTimeRef.current = 0;
+                }
+                void requestRemoteFullscreen(true);
+              }}
+              onDurationChange={(event) => setRemoteDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+              onTimeUpdate={(event) => setRemoteCurrentTime(event.currentTarget.currentTime)}
+              onPlaying={() => {
+                remoteTransitioningRef.current = false;
+                setRemoteState("playing");
+                setRemoteMessage("");
+                scheduleRemoteControlsHide();
+              }}
+              onPause={(event) => {
+                if (!remoteTransitioningRef.current && !event.currentTarget.ended && event.currentTarget.readyState > 0) {
+                  setRemoteState("paused");
+                }
+              }}
+              onWaiting={() => {
+                setRemoteState("buffering");
+              }}
+              onSeeking={() => {
+                setRemoteState("buffering");
+                setRemoteMessage("Buscando la nueva posición...");
+              }}
+              onSeeked={(event) => {
+                setRemoteState(event.currentTarget.paused ? "paused" : "playing");
+                setRemoteMessage("");
+              }}
+              onCanPlay={() => {
+                setRemoteState((current) => current === "preparing" ? "buffering" : current);
+                void requestRemoteFullscreen(true);
+              }}
+              onPointerUp={handleRemoteVideoPointerUp}
+              onEnded={() => {
+                if (remoteShuffleEnabled || shuffleQueue) {
+                  void moveToRandomDetail(true);
+                } else {
+                  playedHistoryRef.current = [];
+                  void stopRemotePlayback("Reproducción remota finalizada.");
+                }
+              }}
+              onError={(event) => {
+                const video = event.currentTarget;
+                if (remoteSessionId && (companionOnline || objectStorage) && remoteRecoveryAttemptsRef.current < 1) {
+                  remoteRecoveryAttemptsRef.current += 1;
+                  remoteResumeTimeRef.current = video.currentTime;
                   setRemoteState("buffering");
-                }}
-                onSeeking={() => {
-                  setRemoteState("buffering");
-                  setRemoteMessage("Buscando la nueva posición...");
-                }}
-                onSeeked={(event) => {
-                  setRemoteState(event.currentTarget.paused ? "paused" : "playing");
-                  setRemoteMessage("");
-                }}
-                onCanPlay={() => {
-                  setRemoteState((current) => current === "preparing" ? "buffering" : current);
-                  void requestRemoteFullscreen(true);
-                }}
-                onPointerUp={handleRemoteVideoPointerUp}
-                onEnded={() => {
-                  if (remoteShuffleEnabled || shuffleQueue) {
-                    void moveToRandomDetail(true);
-                  } else {
-                    void stopRemotePlayback("Reproducción remota finalizada.");
-                  }
-                }}
-                onError={(event) => {
-                  const video = event.currentTarget;
-                  if (remoteSessionId && (companionOnline || objectStorage) && remoteRecoveryAttemptsRef.current < 1) {
-                    remoteRecoveryAttemptsRef.current += 1;
-                    remoteResumeTimeRef.current = video.currentTime;
-                    setRemoteState("buffering");
-                    setRemoteMessage("Reconectando el segmento de video...");
-                    remoteRecoveryTimerRef.current = window.setTimeout(() => {
-                      setRemoteUrl(`/api/streams/${remoteSessionId}/content?retry=${Date.now()}`);
-                    }, 450);
-                    return;
-                  }
-                  const sessionId = remoteSessionId;
-                  const mediaCode = video.error?.code;
-                  finishRemoteTransition();
-                  remoteTransitioningRef.current = false;
-                  setRemoteUrl(null);
-                  setRemoteSessionId(null);
-                  setRemoteState("error");
-                  setRemoteMessage(mediaCode === MediaError.MEDIA_ERR_DECODE
-                    ? "El navegador no pudo decodificar este formato de video. Prueba la opción MP4 cuando esté disponible."
-                    : "La reproducción remota se interrumpió después del reintento. Verifica el Companion y vuelve a iniciar el video.");
-                  if (sessionId) {
-                    void api(`/api/stream-sessions/${sessionId}`, { method: "DELETE" }).catch(() => undefined);
-                  }
-                }}
-              />
-              {remoteState === "buffering" || remoteState === "preparing" ? (
-                <div className="remote-loading-overlay" aria-live="polite">
-                  <span className="remote-loading-spinner" />
-                  {remoteLoadingLabel ? <strong>{remoteLoadingLabel}</strong> : null}
-                </div>
-              ) : null}
-              <div className="remote-quick-controls" aria-label="Controles rápidos del reproductor" onPointerDown={revealRemoteControls}>
-                <button type="button" onClick={() => seekRemoteBy(-10)} title="Retroceder 10 segundos" aria-label="Retroceder 10 segundos">
-                  <RotateCcw size={20} /><span>10</span>
-                </button>
-                <button className="is-primary" type="button" onClick={() => void toggleRemotePlayback()} title={remoteState === "paused" ? "Reanudar" : "Pausar"} aria-label={remoteState === "paused" ? "Reanudar" : "Pausar"}>
-                  {remoteState === "paused" ? <Play size={22} /> : <Pause size={22} />}
-                </button>
-                <button type="button" onClick={() => seekRemoteBy(10)} title="Adelantar 10 segundos" aria-label="Adelantar 10 segundos">
-                  <RotateCw size={20} /><span>10</span>
-                </button>
-                <label className="remote-timeline">
-                  <span>{formatDuration(remoteCurrentTime)} / {formatDuration(remoteDuration)}</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max={Math.max(remoteDuration, 0)}
-                    step="0.1"
-                    value={Math.min(remoteCurrentTime, remoteDuration || 0)}
-                    onChange={(event) => {
-                      const video = remoteVideoRef.current;
-                      if (video) video.currentTime = Number(event.target.value);
-                    }}
-                    aria-label="Posición del video"
-                  />
-                </label>
-                <button type="button" onClick={() => void requestRemoteFullscreen()} title="Pantalla completa" aria-label="Pantalla completa">
-                  <Maximize size={21} />
-                </button>
-                <button
-                  className={remoteShuffleEnabled ? "is-toggle-active" : ""}
-                  type="button"
-                  onClick={toggleRemoteShuffle}
-                  title={remoteShuffleEnabled ? "Desactivar reproducción aleatoria" : "Activar reproducción aleatoria"}
-                  aria-label={remoteShuffleEnabled ? "Desactivar reproducción aleatoria" : "Activar reproducción aleatoria"}
-                  aria-pressed={remoteShuffleEnabled}
-                >
-                  <Shuffle size={21} />
-                </button>
-                <button
-                  type="button"
-                  disabled={remoteShuffleEnabled ? !objectStorage && (!companionOnline || companionMountedDiskIds.length === 0) : !canOpenNext}
-                  onClick={advanceRemotePlayback}
-                  title={remoteShuffleEnabled ? "Reproducir otro video al azar" : "Reproducir el siguiente video"}
-                  aria-label={remoteShuffleEnabled ? "Reproducir otro video al azar" : "Reproducir el siguiente video"}
-                >
-                  <SkipForward size={22} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="remote-preparing" aria-live="polite">
-              <span className="remote-loading-spinner" />
-              {!remoteTransitioning ? (
-                <div>
-                  <strong>{remoteMode === "remux" ? "Preparando video compatible" : "Conectando con tu Companion"}</strong>
-                  <span>{file.filename}</span>
-                  <small>{remoteMessage || "Esto puede tardar unos segundos."}</small>
-                </div>
-              ) : null}
+                  setRemoteMessage("Reconectando el segmento de video...");
+                  remoteRecoveryTimerRef.current = window.setTimeout(() => {
+                    setRemoteUrl(`/api/streams/${remoteSessionId}/content?retry=${Date.now()}`);
+                  }, 450);
+                  return;
+                }
+                const sessionId = remoteSessionId;
+                const mediaCode = video.error?.code;
+                finishRemoteTransition();
+                remoteTransitioningRef.current = false;
+                setRemoteUrl(null);
+                setRemoteSessionId(null);
+                setRemoteState("error");
+                setRemoteMessage(mediaCode === MediaError.MEDIA_ERR_DECODE
+                  ? "El navegador no pudo decodificar este formato de video. Prueba la opción MP4 cuando esté disponible."
+                  : "La reproducción remota se interrumpió después del reintento. Verifica el Companion y vuelve a iniciar el video.");
+                if (sessionId) {
+                  void api(`/api/stream-sessions/${sessionId}`, { method: "DELETE" }).catch(() => undefined);
+                }
+              }}
+            />
+          ) : null}
+          {remoteLoading ? (
+            <div className="remote-loading-overlay" role="status" aria-live="polite">
+              <span className="remote-loading-spinner" aria-hidden="true" />
+              {remoteTransitioning ? null : (
+                <strong>
+                  {remoteState === "preparing"
+                    ? remoteMode === "remux" ? "Preparando video compatible" : "Conectando con tu Companion"
+                    : remoteLoadingLabel}
+                </strong>
+              )}
             </div>
-          )}
+          ) : null}
+
+          <div className="remote-player-top" onPointerDown={revealRemoteControls}>
+            <button
+              type="button"
+              onClick={() => {
+                playedHistoryRef.current = [];
+                void stopRemotePlayback("Reproducción remota detenida.");
+              }}
+              title="Detener"
+              aria-label="Detener"
+            >
+              <ArrowLeft size={22} />
+            </button>
+            <div className="remote-player-title">
+              <strong>{file.filename}</strong>
+              {file.disk?.name ? <span>{file.disk.name}</span> : null}
+            </div>
+            <button
+              className={remoteShuffleEnabled ? "is-active" : ""}
+              type="button"
+              onClick={toggleRemoteShuffle}
+              title={remoteShuffleEnabled ? "Desactivar reproducción aleatoria" : "Activar reproducción aleatoria"}
+              aria-label={remoteShuffleEnabled ? "Desactivar reproducción aleatoria" : "Activar reproducción aleatoria"}
+              aria-pressed={remoteShuffleEnabled}
+            >
+              <Shuffle size={21} />
+            </button>
+          </div>
+
+          {remoteUrl ? (
+            <div className="remote-player-bottom" aria-label="Controles del reproductor" onPointerDown={revealRemoteControls}>
+              <div className="remote-player-timeline">
+                <span>{formatDuration(remoteCurrentTime)}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max={Math.max(remoteDuration, 0)}
+                  step="0.1"
+                  value={Math.min(remoteCurrentTime, remoteDuration || 0)}
+                  onChange={(event) => {
+                    const video = remoteVideoRef.current;
+                    if (video) video.currentTime = Number(event.target.value);
+                  }}
+                  aria-label="Posición del video"
+                />
+                <span>{formatDuration(remoteDuration)}</span>
+              </div>
+              <div className="remote-player-buttons">
+                <div className="is-start">
+                  <button type="button" onClick={toggleRemoteMuted} title={remoteMuted ? "Activar el sonido" : "Silenciar"} aria-label={remoteMuted ? "Activar el sonido" : "Silenciar"}>
+                    {remoteMuted ? <VolumeX size={21} /> : <Volume2 size={21} />}
+                  </button>
+                </div>
+                <div className="is-center">
+                  <button type="button" onClick={restartOrPlayPrevious} title="Anterior" aria-label="Anterior">
+                    <SkipBack size={22} fill="currentColor" />
+                  </button>
+                  <button className="is-primary" type="button" onClick={() => void toggleRemotePlayback()} title={remoteState === "paused" ? "Reanudar" : "Pausar"} aria-label={remoteState === "paused" ? "Reanudar" : "Pausar"}>
+                    {remoteState === "paused" ? <Play size={30} fill="currentColor" /> : <Pause size={30} fill="currentColor" />}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={remoteNextDisabled}
+                    onClick={advanceRemotePlayback}
+                    title={remoteShuffleEnabled ? "Reproducir otro video al azar" : "Reproducir el siguiente video"}
+                    aria-label={remoteShuffleEnabled ? "Reproducir otro video al azar" : "Reproducir el siguiente video"}
+                  >
+                    <SkipForward size={22} fill="currentColor" />
+                  </button>
+                </div>
+                <div className="is-end">
+                  <button type="button" onClick={cycleRemoteFit} title={remoteFitModes[remoteFit].label} aria-label={`Ajuste: ${remoteFitModes[remoteFit].label}`}>
+                    <Ratio size={21} />
+                  </button>
+                  {remotePictureInPicture ? (
+                    <button className="is-pip" type="button" onClick={() => void toggleRemotePictureInPicture()} title="Imagen en imagen" aria-label="Imagen en imagen">
+                      <PictureInPicture2 size={21} />
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => void toggleRemoteFullscreen()} title={remoteFullscreen ? "Salir de pantalla completa" : "Pantalla completa"} aria-label={remoteFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}>
+                    {remoteFullscreen ? <Minimize size={21} /> : <Maximize size={21} />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {remoteSeekFeedback ? (
             <span className={`remote-seek-feedback is-${remoteSeekFeedback}`} aria-live="polite">
               {remoteSeekFeedback === "back" ? "-10 s" : "+10 s"}
             </span>
           ) : null}
+          {remoteNotice ? <span className="remote-player-notice" aria-live="polite">{remoteNotice}</span> : null}
         </section>
       ) : null}
-
     </>
   );
   const hasRemotePlayer = Boolean(remoteUrl) || remoteState === "preparing";

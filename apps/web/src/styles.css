@@ -1833,120 +1833,58 @@ tbody tr.curation-row {
   flex: 0 0 auto;
 }
 
+/* The remote player, laid out as the Android app's: the same box as the detail's picture (the
+   picture stays as the poster, with the loading circle, until the first frame), the title on top
+   and the time bar with previous · play · next below, over gradients. Always dark: it shows video. */
 .remote-player {
   position: relative;
-  min-height: 250px;
-  margin: 14px 18px 2px;
+  container-type: inline-size;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid #34444d;
-  border-radius: 8px;
-  background: #0b1014;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  background: #000;
+  color: #fff;
+  font-size: 0.86rem;
 }
 
-.remote-player-header {
+.modal-backdrop .remote-player {
+  margin: 14px 18px 2px;
+}
+
+.remote-player-poster,
+.remote-player video {
   position: absolute;
-  z-index: 4;
-  inset: 0 0 auto;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px 8px 13px;
-  background: #172026;
-  color: #e8f0f3;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-100%);
-  transition: opacity 180ms ease, transform 180ms ease;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
-.remote-player-header > div {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 0.84rem;
-}
-
-.remote-player-status {
-  width: 9px;
-  height: 9px;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: #8899a3;
-}
-
-.remote-player-status.is-playing {
-  background: #20a464;
-  box-shadow: 0 0 0 4px rgba(32, 164, 100, 0.17);
-  animation: agent-pulse 1.45s ease-in-out infinite;
-}
-
-.remote-player-status.is-paused {
-  background: #8fa2ad;
-}
-
-.remote-player-status.is-buffering,
-.remote-player-status.is-preparing {
-  background: var(--matrix-primary);
-  animation: agent-pulse 1.15s ease-in-out infinite;
-}
-
-.remote-player-status.is-error {
-  background: #d94538;
+.remote-player-poster {
+  object-fit: cover;
+  filter: brightness(0.55);
 }
 
 .remote-player video {
   display: block;
-  width: 100%;
-  min-height: 250px;
-  max-height: min(52dvh, 620px);
-  background: #050708;
-  object-fit: contain;
+  background: transparent;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.remote-preparing {
-  min-height: 250px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  padding: 32px;
-  color: #e8f0f3;
-  text-align: left;
+.remote-player video.is-ready {
+  background: #000;
 }
 
-.remote-preparing > div {
-  min-width: 0;
-  display: grid;
-  gap: 4px;
+.remote-player video.is-fit-contain {
+  object-fit: contain;
 }
 
-.remote-preparing strong {
-  font-size: 1rem;
+.remote-player video.is-fit-cover {
+  object-fit: cover;
 }
 
-.remote-preparing span,
-.remote-preparing small {
-  max-width: min(560px, 70vw);
-  overflow: hidden;
-  color: #9eb0ba;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.remote-loading-spinner {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  border: 3px solid color-mix(in srgb, var(--vc-accent) 22%, transparent);
-  border-top-color: var(--matrix-primary);
-  border-radius: 50%;
-  animation: remote-loading-spin 720ms linear infinite;
+.remote-player video.is-fit-fill {
+  object-fit: fill;
 }
 
 .remote-loading-overlay {
@@ -1954,106 +1892,33 @@ tbody tr.curation-row {
   z-index: 2;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
   padding: 20px;
-  background: rgba(5, 7, 8, 0.52);
-  color: #fff;
-  font-size: 0.86rem;
+  text-align: center;
   pointer-events: none;
 }
 
-.remote-quick-controls {
-  position: absolute;
-  z-index: 4;
-  inset: auto 0 0;
-  min-height: 58px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 9px;
-  border-top: 1px solid #263740;
-  background: rgba(17, 25, 30, 0.9);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(100%);
-  transition: opacity 180ms ease, transform 180ms ease;
-  backdrop-filter: blur(12px);
-}
-
-.remote-player.is-controls-visible .remote-player-header,
-.remote-player.is-controls-visible .remote-quick-controls {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-.remote-quick-controls > button {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #344852;
-  border-radius: 6px;
-  background: #17242b;
-  color: #eaf2f5;
-  cursor: pointer;
-}
-
-.remote-quick-controls > button:hover:not(:disabled) {
-  border-color: var(--matrix-primary);
-  color: var(--matrix-primary);
-}
-
-.remote-quick-controls > button.is-primary {
-  border-color: #16975c;
-  background: #16975c;
-  color: #fff;
-}
-
-.remote-quick-controls > button.is-toggle-active {
-  border-color: var(--matrix-primary);
-  background: color-mix(in srgb, var(--vc-accent) 20%, transparent);
-  color: var(--matrix-primary);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vc-accent) 22%, transparent);
-}
-
-.remote-quick-controls > button:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.remote-quick-controls > button span {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding-top: 2px;
-  font-size: 0.58rem;
-  font-weight: 1000;
-}
-
-.remote-timeline {
-  min-width: 160px;
-  flex: 1 1 auto;
-  display: grid;
-  gap: 3px;
-  color: #a9bac3;
-  font-size: 0.69rem;
+.remote-loading-overlay strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.84rem;
   font-weight: 600;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
 }
 
-.remote-timeline span {
-  text-align: right;
-}
-
-.remote-timeline input {
-  width: 100%;
-  accent-color: var(--matrix-primary);
-  cursor: pointer;
+.remote-loading-spinner {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--vc-accent);
+  border-radius: 50%;
+  animation: remote-loading-spin 720ms linear infinite;
 }
 
 @keyframes remote-loading-spin {
@@ -2062,37 +1927,198 @@ tbody tr.curation-row {
   }
 }
 
+.remote-player-top,
+.remote-player-bottom {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.remote-player.is-controls-visible .remote-player-top,
+.remote-player.is-controls-visible .remote-player-bottom {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* While it connects, the title bar stays: it holds the way back. */
+.remote-player:has(.remote-loading-overlay):not(:has(video)) .remote-player-top {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.remote-player-top {
+  top: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 26px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+}
+
+.remote-player-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 1px;
+}
+
+.remote-player-title strong,
+.remote-player-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-player-title strong {
+  font-size: 0.95rem;
+}
+
+.remote-player-title span {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.76rem;
+}
+
+.remote-player-bottom {
+  bottom: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 26px 10px 6px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
+}
+
+.remote-player-timeline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-player-timeline span {
+  min-width: 38px;
+}
+
+.remote-player-timeline span:last-child {
+  text-align: right;
+}
+
+.remote-player-timeline input {
+  min-width: 0;
+  flex: 1 1 auto;
+  accent-color: var(--vc-accent);
+  cursor: pointer;
+}
+
+.remote-player-buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.remote-player-buttons > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.remote-player-buttons .is-center {
+  gap: 18px;
+}
+
+.remote-player-buttons .is-end {
+  justify-content: flex-end;
+}
+
+.remote-player button {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.remote-player button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.remote-player button:focus-visible {
+  outline: 2px solid var(--vc-accent);
+  outline-offset: 2px;
+}
+
+.remote-player button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.remote-player button.is-primary {
+  width: 56px;
+  height: 56px;
+}
+
+.remote-player button.is-active {
+  color: var(--vc-accent);
+}
+
+.remote-player-notice {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  font-weight: 700;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+/* A narrow box (the side panel, a phone): smaller buttons, and no picture in picture. */
+@container (max-width: 440px) {
+  .remote-player button {
+    width: 38px;
+    height: 38px;
+  }
+
+  .remote-player button.is-primary {
+    width: 46px;
+    height: 46px;
+  }
+
+  .remote-player-buttons .is-center {
+    gap: 6px;
+  }
+
+  .remote-player button.is-pip {
+    display: none;
+  }
+
+  .remote-player-top {
+    padding-bottom: 16px;
+  }
+
+  .remote-player-bottom {
+    padding: 16px 6px 2px;
+  }
+}
+
 .remote-player:fullscreen {
   width: 100vw;
   height: 100dvh;
-  margin: 0;
-  border: 0;
+  aspect-ratio: auto;
   border-radius: 0;
-  background: #050708;
-}
-
-.remote-player:fullscreen .remote-player-header {
-  min-height: 40px;
-  background: rgba(11, 16, 20, 0.76);
-}
-
-.remote-player:fullscreen .remote-quick-controls {
-  background: rgba(11, 16, 20, 0.82);
-}
-
-.remote-player:fullscreen .remote-loading-overlay {
-  inset: 0;
-}
-
-.remote-player:fullscreen video {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  object-fit: contain;
-}
-
-.remote-player:fullscreen .remote-preparing {
-  min-height: 100dvh;
 }
 
 .remote-seek-feedback {
@@ -2185,22 +2211,6 @@ tbody tr.curation-row {
   border-color: #836419;
   background: #31280f;
   color: #f0d48b;
-}
-
-.remote-stop-button {
-  min-height: 30px;
-  border: 1px solid #51616a;
-  border-radius: 5px;
-  background: #24323a;
-  color: #f4f7f8;
-  font-size: 0.76rem;
-  font-weight: 650;
-  padding: 0 10px;
-}
-
-.remote-stop-button:hover {
-  border-color: var(--matrix-primary-bright);
-  background: #3a2a22;
 }
 
 .thumb-button {
@@ -3032,60 +3042,6 @@ tbody tr.curation-row {
 
   .detail-primary-action {
     flex: 0 0 58px;
-  }
-
-  .remote-player {
-    min-height: 210px;
-    margin: 12px 14px 2px;
-  }
-
-  .remote-player-header {
-    min-height: 40px;
-  }
-
-  .remote-player-header strong {
-    font-size: 0.78rem;
-  }
-
-  .remote-preparing {
-    min-height: 210px;
-    padding: 24px 18px;
-  }
-
-  .remote-quick-controls {
-    flex-wrap: wrap;
-  }
-
-  .remote-quick-controls > button {
-    flex: 1 1 44px;
-  }
-
-  .remote-timeline {
-    order: -1;
-    flex: 1 0 100%;
-    min-width: 100%;
-    padding: 2px 4px 4px;
-  }
-
-  .remote-loading-overlay {
-    inset: 0;
-  }
-
-  .remote-player:fullscreen .remote-quick-controls {
-    flex-wrap: nowrap;
-  }
-
-  .remote-player:fullscreen .remote-timeline {
-    position: absolute;
-    inset: auto 6px 52px;
-    min-width: 0;
-    padding: 5px 8px;
-    border-radius: 5px;
-    background: rgba(11, 16, 20, 0.78);
-  }
-
-  .remote-player:fullscreen .remote-loading-overlay {
-    inset: 0;
   }
 
   .remote-playback-hint,
