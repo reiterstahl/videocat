@@ -19,6 +19,7 @@ import { streamRoutes } from "./routes/streams.js";
 import { versionRoutes } from "./routes/version.js";
 import { storageRoutes } from "./routes/storage.js";
 import { diskHealthRoutes } from "./routes/disk-health.js";
+import { thumbnailSizeRoutes } from "./routes/thumbnail-size.js";
 import { installCompanionControlTunnel } from "./lib/companion-control-tunnel.js";
 
 export async function buildApp(options: { logger?: boolean } = {}): Promise<FastifyInstance> {
@@ -102,6 +103,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await app.register(versionRoutes);
   await app.register(storageRoutes);
   await app.register(diskHealthRoutes);
+  await app.register(thumbnailSizeRoutes);
 
   return app;
 }

@@ -217,3 +217,4 @@ export function tagsFromFilename(filename: string): string[] {
 
   return [...new Set(tags)].slice(0, 12);
 }
+export * from "./thumbnail-widths.js";

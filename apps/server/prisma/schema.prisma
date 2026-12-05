@@ -33,6 +33,8 @@ model Disk {
   folderFavorites      FolderFavorite[]
   storageBucket        StorageBucket?
   health               DiskHealth?
+  // Width of this disk's frames when it differs from the general one (AppSetting thumbnail_width).
+  thumbnailWidth       Int?
 
   @@index([name])
   @@index([volumeId])
@@ -362,6 +364,14 @@ model Thumbnail {
   kind             String
   timestampSeconds Float?
   relativePath     String
+  // The width setting it was made with (lib/thumbnail-size.ts): another one makes the next scan
+  // redo it. Frames made before the setting existed were 640.
+  targetWidth      Int       @default(640)
+  // The JPEG as stored: its real size (a source narrower than the setting is never enlarged) and
+  // bytes. Null until measured (uploads measure it; older frames are measured in the background).
+  width            Int?
+  height           Int?
+  sizeBytes        Int?
   createdAt        DateTime  @default(now())
   videoFile        VideoFile @relation(fields: [videoFileId], references: [id], onDelete: Cascade)
 

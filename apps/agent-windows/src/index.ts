@@ -16,6 +16,8 @@ import {
   companionDefaultPort,
   riskyMediaMessage,
   companionPortCandidates,
+  defaultThumbnailWidth,
+  isThumbnailWidth,
   formatBytes,
   isVideoExtension,
   streamMimeType,
@@ -91,6 +93,8 @@ type ThumbResult = {
   kind: string;
   timestampSeconds: number;
   filePath: string;
+  // The width it was made at (the server's setting for the disk, from thumbnail-repair-queue).
+  targetWidth: number;
 };
 
 type ProcessedFile = {
@@ -185,6 +189,8 @@ type DownloadQueueResponse = {
 };
 
 type ThumbnailRepairQueueResponse = {
+  // Servers from 0.2.63 on: the width frames of this disk are made at.
+  thumbnailWidth?: number;
   files: Array<{
     relativePath: string;
     missingKinds: string[];
@@ -237,7 +243,7 @@ const skippedDirectoryNames = new Set(["$recycle.bin", "system volume informatio
 const loadedEnvFiles: string[] = [];
 const envSources = new Map<string, string>();
 const companionAppName = "videocat-companion";
-const companionVersion = 26;
+const companionVersion = 27;
 let downloadProcessingRunning = false;
 // Downloads come before transfers; see work-priority.ts.
 const downloadPriority = new DownloadPriority();
@@ -2438,6 +2444,7 @@ async function processFile(
   createFingerprint: boolean,
   folderSizeCache: Map<string, number | null>,
   errors: PendingAgentError[],
+  thumbnailWidth: number,
   signal?: AbortSignal
 ): Promise<ProcessedFile> {
   const stats = await fs.stat(filePath);
@@ -2460,6 +2467,7 @@ async function processFile(
     label: compactFileLabel(filePath),
     createThumbnails,
     createFingerprint,
+    thumbnailWidth,
     thumbnailPath: (kind) => path.join(agentStateRoot(), "temporary-thumbnails", scanId, thumbnailTempName(rel, kind)),
     rawPath: (kind) => path.join(agentStateRoot(), "temporary-thumbnails", scanId, fingerprintTempName(rel, kind)),
     signal,
@@ -2475,7 +2483,7 @@ async function processFile(
       fingerprintVersion: analyzed.fingerprintVersion,
       metadata: analyzed.metadata
     },
-    thumbnails: analyzed.thumbnails
+    thumbnails: analyzed.thumbnails.map((thumbnail) => ({ ...thumbnail, targetWidth: thumbnailWidth }))
   };
 }
 
@@ -2548,16 +2556,21 @@ async function uploadSeenPaths(scanId: string, paths: string[]): Promise<number>
   return reactivated;
 }
 
-async function thumbnailRepairPaths(diskId: string): Promise<Set<string>> {
+// Videos whose frames are missing or were made at another width, and the width to make them at
+// (640 with servers before 0.2.63, which neither ask for another one nor queue for it).
+async function thumbnailRepairPaths(diskId: string): Promise<{ paths: Set<string>; width: number }> {
   try {
-    const response = await api<ThumbnailRepairQueueResponse>(`/api/agent/disks/${diskId}/thumbnail-repair-queue`, {
+    const response = await api<ThumbnailRepairQueueResponse>(`/api/agent/disks/${diskId}/thumbnail-repair-queue?widths=1`, {
       method: "GET",
       headers: authHeaders()
     });
-    return new Set(response.files.map((file) => file.relativePath));
+    return {
+      paths: new Set(response.files.map((file) => file.relativePath)),
+      width: isThumbnailWidth(response.thumbnailWidth) ? response.thumbnailWidth : defaultThumbnailWidth
+    };
   } catch (error) {
     console.warn(tl("No se pudo consultar la reparacion de miniaturas; el escaneo normal continuara: {error}", { error: error instanceof Error ? error.message : String(error) }));
-    return new Set();
+    return { paths: new Set(), width: defaultThumbnailWidth };
   }
 }
 
@@ -2619,6 +2632,7 @@ async function uploadThumbnail(diskId: string, relativePathValue: string, thumb:
   form.set("relativePath", relativePathValue);
   form.set("kind", thumb.kind);
   form.set("timestampSeconds", String(thumb.timestampSeconds));
+  form.set("targetWidth", String(thumb.targetWidth));
   const buffer = await fs.readFile(thumb.filePath);
   form.set("file", new Blob([buffer], { type: "image/jpeg" }), path.basename(thumb.filePath));
 
@@ -2777,14 +2791,15 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     await saveState(statePath, state);
     console.log(tl("Estado de escaneo reconstruido desde el servidor: {restoredStateEntries} archivo(s).", { restoredStateEntries }));
   }
-  const repairPaths = args.thumbnails && args.repairThumbnails !== false
-    ? await thumbnailRepairPaths(disk.id)
-    : new Set<string>();
+  // Asked even without repairs: new and changed videos also get frames at the disk's width.
+  const thumbnailRepair = args.thumbnails ? await thumbnailRepairPaths(disk.id) : { paths: new Set<string>(), width: defaultThumbnailWidth };
+  const repairPaths = args.repairThumbnails !== false ? thumbnailRepair.paths : new Set<string>();
+  const thumbnailWidth = thumbnailRepair.width;
   const fingerprintPaths = await fingerprintRepairPaths(disk.id);
   const processingPaths = new Set([...repairPaths, ...fingerprintPaths]);
 
   if (repairPaths.size > 0) {
-    console.log(tl("Reparacion automatica: {size} video(s) tienen miniaturas faltantes y se volveran a procesar.", { size: repairPaths.size }));
+    console.log(tl("Reparacion automatica: {size} video(s) tienen miniaturas faltantes o de otro tamaño ({width} px) y se volveran a procesar.", { size: repairPaths.size, width: thumbnailWidth }));
   }
   if (fingerprintPaths.size > 0) {
     console.log(tl("Analisis de duplicados: {size} video(s) necesitan una huella visual.", { size: fingerprintPaths.size }));
@@ -2857,6 +2872,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
         item.createFingerprint,
         folderSizeCache,
         auditErrors,
+        thumbnailWidth,
         signal
       ), fileTimeoutMs);
     } catch (error) {

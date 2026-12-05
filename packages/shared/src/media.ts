@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { boundedErrorMessage } from "./bounded-text.js";
 import { damagedMediaMessage, damagedMediaReason } from "./damaged-media.js";
 import { encodeVisualFingerprint, perceptualHashFromGray9x8, visualFingerprintVersion, type VisualFingerprintFrame } from "./perceptual-fingerprint.js";
+import { defaultThumbnailWidth, isThumbnailWidth } from "./thumbnail-widths.js";
 
 // Reading a video with ffprobe and ffmpeg: metadata, the 15 frames and the visual fingerprint.
 // Shared by the Windows Companion (files on a drive) and the server's scanner (S3 objects
@@ -169,7 +170,14 @@ export async function probeMedia(
   };
 }
 
-// One frame as a 9×8 grey image for the perceptual hash and, when asked, as a 640 px JPEG.
+// The frame scaled to [width], never wider than the video itself (a 720p video stays at 1280 px
+// even at 3840); the height keeps the proportion and stays even.
+export function thumbnailScaleFilter(width: number): string {
+  const safe = isThumbnailWidth(width) ? width : defaultThumbnailWidth;
+  return `scale='min(${safe},iw)':-2`;
+}
+
+// One frame as a 9×8 grey image for the perceptual hash and, when asked, as a JPEG [thumbnailWidth] wide.
 export async function extractVisualHash(
   source: string,
   tools: MediaTools,
@@ -177,7 +185,8 @@ export async function extractVisualHash(
   seconds: number,
   thumbnailDestination?: string,
   signal?: AbortSignal,
-  log: MediaLog = consoleLog
+  log: MediaLog = consoleLog,
+  thumbnailWidth: number = defaultThumbnailWidth
 ): Promise<{ hash: string; timestampSeconds: number }> {
   await fs.mkdir(path.dirname(rawDestination), { recursive: true });
   if (thumbnailDestination) await fs.mkdir(path.dirname(thumbnailDestination), { recursive: true });
@@ -193,7 +202,7 @@ export async function extractVisualHash(
     if (thumbnailDestination) {
       args.push(
         "-filter_complex",
-        "[0:v:0]split=2[thumbsrc][hashsrc];[thumbsrc]scale=640:-1[thumb];[hashsrc]scale=9:8,format=gray[hash]",
+        `[0:v:0]split=2[thumbsrc][hashsrc];[thumbsrc]${thumbnailScaleFilter(thumbnailWidth)}[thumb];[hashsrc]scale=9:8,format=gray[hash]`,
         "-map", "[thumb]", "-frames:v", "1", "-update", "1", "-q:v", "3", thumbnailDestination,
         "-map", "[hash]", "-frames:v", "1", "-f", "rawvideo", rawDestination
       );
@@ -246,6 +255,8 @@ export async function analyzeMedia(source: string, options: {
   label: string;
   createThumbnails: boolean;
   createFingerprint: boolean;
+  // Width of the frames (thumbnailWidths); 640 when not given.
+  thumbnailWidth?: number;
   thumbnailPath: (kind: string) => string;
   rawPath: (kind: string) => string;
   signal?: AbortSignal;
@@ -269,7 +280,7 @@ export async function analyzeMedia(source: string, options: {
         const timestampSeconds = Math.max(0.1, metadata.durationSeconds * percent);
         const destination = options.thumbnailPath(kind);
         try {
-          const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log);
+          const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log, options.thumbnailWidth);
           fingerprintFrames.push({ index: Number(kind.slice(-2)), hash: extracted.hash });
           if (createThumbnails) thumbnails.push({ kind, timestampSeconds: extracted.timestampSeconds, filePath: destination });
         } catch (error) {

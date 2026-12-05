@@ -402,7 +402,7 @@ export const trayEnglish: Record<string, string> = {
   "Omitiendo {root}; no se indico nombre.": "Skipping {root}; no name was given.",
   "Marcador creado en {value}": "Marker created at {value}",
   "Estado de escaneo reconstruido desde el servidor: {restoredStateEntries} archivo(s).": "Scan state rebuilt from the server: {restoredStateEntries} file(s).",
-  "Reparacion automatica: {size} video(s) tienen miniaturas faltantes y se volveran a procesar.": "Automatic repair: {size} video(s) have missing thumbnails and will be processed again.",
+  "Reparacion automatica: {size} video(s) tienen miniaturas faltantes o de otro tamaño ({width} px) y se volveran a procesar.": "Automatic repair: {size} video(s) have missing thumbnails or thumbnails of another size ({width} px) and will be processed again.",
   "Analisis de duplicados: {size} video(s) necesitan una huella visual.": "Duplicate analysis: {size} video(s) need a visual fingerprint.",
   "Escaneo iniciado: {id}": "Scan started: {id}",
   "Raiz del disco: {diskRoot}": "Drive root: {diskRoot}",

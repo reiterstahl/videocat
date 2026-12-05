@@ -59,9 +59,16 @@ const palettes: Array<[[number, number, number], [number, number, number]]> = [
   [[140, 116, 51], [33, 27, 9]], [[86, 112, 154], [17, 26, 39]]
 ];
 
+// 640 px wide, like the frames a Companion made before their width was configurable. The same
+// palette and frame give the same image, so each is drawn once.
+const frameImages = new Map<string, Buffer>();
+
 function frameImage(palette: (typeof palettes)[number], frame: number): Buffer {
-  const width = 320;
-  const height = 180;
+  const key = `${palettes.indexOf(palette)}:${frame}`;
+  const cached = frameImages.get(key);
+  if (cached) return cached;
+  const width = 640;
+  const height = 360;
   const data = Buffer.alloc(width * height * 4);
   const [top, bottom] = palette;
   const horizon = Math.round(height * (0.5 + 0.12 * Math.sin(frame / 2)));
@@ -71,8 +78,8 @@ function frameImage(palette: (typeof palettes)[number], frame: number): Buffer {
       const t = y / height;
       let color = top.map((value, index) => Math.round(value * (1 - t) + bottom[index] * t));
       if (y > horizon) color = color.map((value) => Math.round(value * 0.45));
-      const dx = (x - sunX) / 34;
-      const dy = (y - horizon) / 18;
+      const dx = (x - sunX) / 68;
+      const dy = (y - horizon) / 36;
       if (dx * dx + dy * dy < 1) color = color.map((value) => Math.min(255, value + 70));
       const offset = (y * width + x) * 4;
       data[offset] = color[0];
@@ -81,7 +88,9 @@ function frameImage(palette: (typeof palettes)[number], frame: number): Buffer {
       data[offset + 3] = 255;
     }
   }
-  return jpeg.encode({ data, width, height }, 75).data;
+  const image = jpeg.encode({ data, width, height }, 75).data;
+  frameImages.set(key, image);
+  return image;
 }
 
 async function writeFrames(diskId: string, fileId: string, palette: (typeof palettes)[number], durationSeconds: number) {

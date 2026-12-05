@@ -2347,6 +2347,20 @@ test("the S3 scanner catalogs a bucket, plays and downloads it through the serve
     // Unchanged objects are not read again.
     assert.deepEqual(await scanBucket(bucketId, options), { listed: 2, unchanged: 2, processed: 0, failed: 0, relocated: 0, markedAbsent: 0 });
 
+    // Capturas: the 320 px videos keep 320 px frames (never enlarged) at the default 640 setting.
+    const frameSizes = async () => [...new Set((await prisma.thumbnail.findMany({ where: { videoFile: { diskId } } })).map((frame) => `${frame.targetWidth}:${frame.width}x${frame.height}`))];
+    assert.deepEqual(await frameSizes(), ["640:320x180"]);
+    // Another width for this bucket: unchanged objects are read again on the next scan, once.
+    const own = await app.inject({ method: "PUT", url: `/api/admin/disks/${diskId}/thumbnail-width`, headers: webMutationHeaders(cookie), payload: { width: 480 } });
+    assert.equal(own.statusCode, 200, own.body);
+    assert.deepEqual(await scanBucket(bucketId, options), { listed: 2, unchanged: 0, processed: 2, failed: 0, relocated: 0, markedAbsent: 0 });
+    assert.deepEqual(await frameSizes(), ["480:320x180"]);
+    assert.equal(await prisma.thumbnail.count({ where: { videoFile: { diskId } } }), 30, "replaced, not added");
+    assert.deepEqual(await scanBucket(bucketId, options), { listed: 2, unchanged: 2, processed: 0, failed: 0, relocated: 0, markedAbsent: 0 });
+    await app.inject({ method: "PUT", url: `/api/admin/disks/${diskId}/thumbnail-width`, headers: webMutationHeaders(cookie), payload: { width: null } });
+    assert.deepEqual(await scanBucket(bucketId, options), { listed: 2, unchanged: 0, processed: 2, failed: 0, relocated: 0, markedAbsent: 0 });
+    assert.deepEqual(await frameSizes(), ["640:320x180"]);
+
     // Remote playback: the server reads the bucket by ranges, no Companion involved.
     const original = await fs.readFile(path.join(work, "uno.mp4"));
     const opened = await app.inject({ method: "POST", url: "/api/stream-sessions", headers: webMutationHeaders(cookie), payload: { fileId: uno.id } });
@@ -2432,5 +2446,135 @@ test("the S3 scanner catalogs a bucket, plays and downloads it through the serve
     if (diskId) await prisma.disk.deleteMany({ where: { id: diskId } });
     await prisma.actionAudit.deleteMany({ where: { action: { startsWith: "storage.bucket." } } });
     await fs.rm(work, { recursive: true, force: true });
+  }
+});
+
+// A JPEG with only its frame header (SOF0): enough for the upload check and the size reading.
+function tinyJpeg(width: number, height: number, padding = 0): Buffer {
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]),
+    Buffer.alloc(padding),
+    Buffer.from([0xff, 0xd9])
+  ]);
+}
+
+async function uploadFrame(diskId: string, relativePath: string, kind: string, image: Buffer, targetWidth?: number) {
+  const boundary = `----videocat${crypto.randomUUID()}`;
+  const fields: Array<[string, string]> = [["diskId", diskId], ["relativePath", relativePath], ["kind", kind], ["timestampSeconds", "1"]];
+  if (targetWidth !== undefined) fields.push(["targetWidth", String(targetWidth)]);
+  const parts = fields.map(([name, value]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
+  parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${kind}.jpg"\r\nContent-Type: image/jpeg\r\n\r\n`), image, Buffer.from(`\r\n--${boundary}--\r\n`));
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/agent/thumbnails/upload",
+    headers: { ...agentHeaders, "content-type": `multipart/form-data; boundary=${boundary}` },
+    payload: Buffer.concat(parts)
+  });
+  assert.equal(response.statusCode, 200, response.body);
+}
+
+test("frames made at another width are queued for Companions that ask with widths, and Capturas estimates the change", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const disk = await prisma.disk.create({ data: { name: `Frames ${suffix}`, volumeId: `frames-${suffix}` } });
+  const previousGeneral = await prisma.appSetting.findUnique({ where: { key: "thumbnail_width" } });
+  try {
+    const cookie = await authenticatedCookie();
+    await prisma.videoFile.createMany({
+      data: ["old.mp4", "new.mp4"].map((name) => ({
+        diskId: disk.id, filename: name, extension: ".mp4", absolutePath: `D:\\${name}`, relativePath: name, sizeBytes: 10n, width: 1920, height: 1080
+      }))
+    });
+    const kinds = Array.from({ length: 15 }, (_value, index) => `frame_${String(index + 1).padStart(2, "0")}`);
+    for (const kind of kinds) {
+      // An older Companion sends no width: its frames are 640.
+      await uploadFrame(disk.id, "old.mp4", kind, tinyJpeg(640, 360, 998));
+      await uploadFrame(disk.id, "new.mp4", kind, tinyJpeg(1280, 720, 3998), 1280);
+    }
+    const stored = await prisma.thumbnail.findFirst({ where: { videoFile: { diskId: disk.id, relativePath: "new.mp4" } } });
+    assert.deepEqual([stored?.targetWidth, stored?.width, stored?.height, stored?.sizeBytes], [1280, 1280, 720, 4021]);
+
+    const queue = async (widths: boolean) => (await app.inject({
+      method: "GET",
+      url: `/api/agent/disks/${disk.id}/thumbnail-repair-queue${widths ? "?widths=1" : ""}`,
+      headers: agentHeaders
+    })).json() as { thumbnailWidth: number; files: Array<{ relativePath: string }> };
+    const paths = (response: { files: Array<{ relativePath: string }> }) => response.files.map((file) => file.relativePath);
+
+    await prisma.appSetting.deleteMany({ where: { key: "thumbnail_width" } });
+    assert.deepEqual(paths(await queue(false)), [], "an older Companion only gets missing frames");
+    const atDefault = await queue(true);
+    assert.equal(atDefault.thumbnailWidth, 640);
+    assert.deepEqual(paths(atDefault), ["new.mp4"]);
+
+    const general = await app.inject({ method: "PUT", url: "/api/admin/thumbnail-size", headers: webMutationHeaders(cookie), payload: { width: 1280 } });
+    assert.equal(general.statusCode, 200, general.body);
+    assert.equal((await app.inject({ method: "PUT", url: "/api/admin/thumbnail-size", headers: webMutationHeaders(cookie), payload: { width: 1000 } })).statusCode, 400, "only the fixed widths");
+    const atGeneral = await queue(true);
+    assert.equal(atGeneral.thumbnailWidth, 1280);
+    assert.deepEqual(paths(atGeneral), ["old.mp4"]);
+
+    const own = await app.inject({ method: "PUT", url: `/api/admin/disks/${disk.id}/thumbnail-width`, headers: webMutationHeaders(cookie), payload: { width: 3840 } });
+    assert.equal(own.statusCode, 200, own.body);
+    const atOwn = await queue(true);
+    assert.equal(atOwn.thumbnailWidth, 3840);
+    assert.deepEqual(paths(atOwn), ["new.mp4", "old.mp4"]);
+
+    const panel = await app.inject({ method: "GET", url: "/api/admin/thumbnail-size", headers: { cookie } });
+    assert.equal(panel.statusCode, 200, panel.body);
+    const body = panel.json();
+    assert.equal(body.general, 1280);
+    assert.deepEqual(body.widths, [480, 640, 960, 1280, 1920, 3840]);
+    const row = body.disks.find((item: { id: string }) => item.id === disk.id);
+    assert.equal(row.override, 3840);
+    assert.equal(row.width, 3840);
+    assert.equal(row.frames, 30);
+    assert.equal(row.measuredFrames, 30);
+    assert.equal(row.bytes, 15 * 1021 + 15 * 4021);
+    assert.equal(row.videos, 2);
+    assert.equal(row.videosAtWidth, 0);
+    // At 640 the 1280 px frames take a quarter; at 3840 both stop at the video's 1920 px.
+    assert.equal(row.estimates["640"], 15 * 1021 + Math.round(15 * 4021 / 4));
+    assert.equal(row.estimates["1920"], Math.round(15 * 1021 * 9 + 15 * 4021 * 2.25));
+    assert.equal(row.estimates["3840"], row.estimates["1920"], "never wider than the video");
+
+    const back = await app.inject({ method: "PUT", url: `/api/admin/disks/${disk.id}/thumbnail-width`, headers: webMutationHeaders(cookie), payload: { width: null } });
+    assert.equal(back.statusCode, 200, back.body);
+    assert.equal((await queue(true)).thumbnailWidth, 1280, "back to the general width");
+  } finally {
+    if (previousGeneral) await prisma.appSetting.upsert({ where: { key: "thumbnail_width" }, create: previousGeneral, update: { value: previousGeneral.value } });
+    else await prisma.appSetting.deleteMany({ where: { key: "thumbnail_width" } });
+    await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
+  }
+});
+
+test("frames stored before their sizes were recorded are measured in the background", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const fs = await import("node:fs/promises");
+  const path = await import("node:path");
+  const { measureStoredThumbnails } = await import("../apps/server/src/lib/thumbnail-size.ts");
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const disk = await prisma.disk.create({ data: { name: `Measure ${suffix}`, volumeId: `measure-${suffix}` } });
+  try {
+    const file = await prisma.videoFile.create({
+      data: { diskId: disk.id, filename: "a.mp4", extension: ".mp4", absolutePath: "D:\\a.mp4", relativePath: "a.mp4", sizeBytes: 10n }
+    });
+    const relativePath = `${disk.id}/${file.id}/frame_01.jpg`;
+    const absolute = path.join(process.env.THUMBNAILS_DIR!, relativePath);
+    await fs.mkdir(path.dirname(absolute), { recursive: true });
+    await fs.writeFile(absolute, tinyJpeg(640, 480, 100));
+    await prisma.thumbnail.createMany({
+      data: [
+        { videoFileId: file.id, kind: "frame_01", relativePath },
+        { videoFileId: file.id, kind: "frame_02", relativePath: `${disk.id}/${file.id}/frame_02.jpg` }
+      ]
+    });
+    await measureStoredThumbnails({ info: () => undefined, warn: () => undefined });
+    const rows = await prisma.thumbnail.findMany({ where: { videoFileId: file.id }, orderBy: { kind: "asc" } });
+    assert.deepEqual(rows.map((row) => [row.kind, row.targetWidth, row.width, row.height, row.sizeBytes]), [
+      ["frame_01", 640, 640, 480, 123],
+      // Missing on disk: measured with no size (the repair queue asks for it again).
+      ["frame_02", 640, null, null, 0]
+    ]);
+  } finally {
+    await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
   }
 });

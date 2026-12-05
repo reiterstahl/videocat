@@ -22,6 +22,7 @@ import { finalizeDeletion, recordDeletionFailure } from "../lib/deletion-history
 import { profileAccentColor, protectedFolderPatterns } from "../lib/protected-settings.js";
 import { serializeDisk } from "../lib/serialize.js";
 import { thumbnailStorageHint } from "../lib/thumbnail-storage.js";
+import { effectiveThumbnailWidth, generalThumbnailWidth } from "../lib/thumbnail-size.js";
 import { agentDiskIdentifierSchema, disksByAgentIdentifiers, isUuid } from "../lib/disk-identifiers.js";
 import { inTransitStates, unfinishedStates } from "../lib/transfer-states.js";
 import { companionStagingKey } from "../lib/transfer-summary.js";
@@ -380,8 +381,12 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/api/agent/disks/:id/thumbnail-repair-queue", { preHandler: requireAgentAuth }, async (request, reply) => {
     const { id } = z.object({ id: agentDiskIdentifierSchema }).parse(request.params);
+    // Companion 0.2.27+ asks with widths=1: it makes frames at the width given back, so frames made
+    // at another width are queued too. Older ones only get the missing frames.
+    const { widths } = z.object({ widths: z.literal("1").optional() }).parse(request.query);
     const disk = await diskByAgentIdentifier(id);
     if (!disk) return reply.code(404).send({ message: "Disk not found" });
+    const thumbnailWidth = effectiveThumbnailWidth(disk.thumbnailWidth, await generalThumbnailWidth());
 
     const files = await prisma.videoFile.findMany({
       // A damaged file cannot give thumbnails: it is only read again when it changes (the Companion
@@ -396,7 +401,7 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       },
       select: {
         relativePath: true,
-        thumbnails: { select: { kind: true, relativePath: true } }
+        thumbnails: { select: { kind: true, relativePath: true, targetWidth: true } }
       },
       orderBy: { relativePath: "asc" }
     });
@@ -407,14 +412,18 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       const batch = files.slice(index, index + thumbnailRepairConcurrency);
       const checked = await Promise.all(batch.map(async (file) => ({
         relativePath: file.relativePath,
-        missingKinds: await missingThumbnailKindsOnDisk(file.thumbnails, thumbnailsBaseDir)
+        missingKinds: await missingThumbnailKindsOnDisk(file.thumbnails, thumbnailsBaseDir),
+        resize: widths === "1" && file.thumbnails.some((thumbnail) => thumbnail.targetWidth !== thumbnailWidth)
       })));
-      repairFiles.push(...checked.filter((file) => file.missingKinds.length > 0));
+      repairFiles.push(...checked
+        .filter((file) => file.missingKinds.length > 0 || file.resize)
+        .map(({ relativePath, missingKinds }) => ({ relativePath, missingKinds })));
     }
 
     return {
       disk: { id: disk.id, name: disk.name },
       expectedThumbnailCount: expectedThumbnailKinds.length,
+      thumbnailWidth,
       files: repairFiles
     };
   });
@@ -778,12 +787,15 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       diskId: z.string().uuid(),
       relativePath: z.string().trim().min(1).max(4000),
       kind: thumbnailKindSchema,
-      timestampSeconds: z.coerce.number().finite().nonnegative()
+      timestampSeconds: z.coerce.number().finite().nonnegative(),
+      // Companion 0.2.27+: the width it made the frame at (thumbnail-repair-queue told it which).
+      targetWidth: z.coerce.number().int().positive().optional()
     }).parse({
       diskId: String(fields.diskId?.value ?? ""),
       relativePath: String(fields.relativePath?.value ?? ""),
       kind: String(fields.kind?.value ?? ""),
-      timestampSeconds: fields.timestampSeconds?.value ?? 0
+      timestampSeconds: fields.timestampSeconds?.value ?? 0,
+      targetWidth: fields.targetWidth?.value === undefined ? undefined : fields.targetWidth.value
     });
 
     try {

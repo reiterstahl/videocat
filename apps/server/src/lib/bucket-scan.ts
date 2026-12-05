@@ -8,6 +8,7 @@ import { prisma } from "./prisma.js";
 import { openSecret } from "./secret-box.js";
 import { listAllObjects, presignedGetUrl, S3RequestError, scrubSignedUrls, type S3Location, type S3Object } from "./s3.js";
 import { finishScan, markSeen, relocateFiles, renewScanLease, startScan, storeThumbnail, writeScannedFiles } from "./catalog-scan.js";
+import { diskThumbnailWidth } from "./thumbnail-size.js";
 
 // One scan of an S3 bucket by the server's scanner (src/scanner.ts), written to the catalog the
 // same way a Companion writes a drive: unchanged objects are only marked as seen, objects copied
@@ -130,13 +131,21 @@ export async function scanBucket(
       select: { id: true, relativePath: true, sizeBytes: true, modifiedAt: true, storageEtag: true }
     });
     const byPath = new Map(rows.map((row) => [row.relativePath, row]));
+    // Unchanged objects whose frames were made at another width (Administración → Capturas) are
+    // read again; their old frames stay until the new ones replace them.
+    const thumbnailWidth = await diskThumbnailWidth(diskId);
+    const resize = new Set((await prisma.thumbnail.findMany({
+      where: { videoFile: { diskId }, targetWidth: { not: thumbnailWidth } },
+      select: { videoFileId: true },
+      distinct: ["videoFileId"]
+    })).map((thumbnail) => thumbnail.videoFileId));
     const moves = findMoves(objects, rows, bucket.prefix);
     const seenPaths: string[] = [];
     const pending: S3Object[] = [];
     for (const object of objects) {
       const relative = relativeKey(object.key, bucket.prefix);
       const row = byPath.get(relative);
-      if (row && unchanged(row, object)) seenPaths.push(relative);
+      if (row && unchanged(row, object) && !resize.has(row.id)) seenPaths.push(relative);
       else if (!row && moves.has(relative)) continue;
       else pending.push(object);
     }
@@ -181,6 +190,7 @@ export async function scanBucket(
         label: relative,
         createThumbnails: true,
         createFingerprint: true,
+        thumbnailWidth,
         thumbnailPath: (kind) => path.join(scanDir, `${stem}-${kind}.jpg`),
         rawPath: (kind) => path.join(scanDir, `${stem}-${kind}.gray`),
         signal: options.signal,
@@ -211,7 +221,7 @@ export async function scanBucket(
         data: { storageEtag: object.etag }
       });
       for (const thumbnail of analyzed.thumbnails) {
-        await storeThumbnail({ diskId, relativePath: relative, kind: thumbnail.kind, timestampSeconds: thumbnail.timestampSeconds, image: await fs.readFile(thumbnail.filePath) });
+        await storeThumbnail({ diskId, relativePath: relative, kind: thumbnail.kind, timestampSeconds: thumbnail.timestampSeconds, image: await fs.readFile(thumbnail.filePath), targetWidth: thumbnailWidth });
         await fs.rm(thumbnail.filePath, { force: true });
       }
       return analyzed.status !== "scanned";

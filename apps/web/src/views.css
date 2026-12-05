@@ -3850,3 +3850,155 @@ a.vc-button {
   font-size: 0.85rem;
   text-align: center;
 }
+
+/* Administración → Capturas (components/ThumbnailSizePanel.tsx). */
+.vc-thumb-size .vc-panel-body {
+  display: grid;
+  gap: 16px;
+}
+
+.vc-thumb-summary {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.vc-thumb-summary span {
+  color: var(--vc-muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.vc-thumb-general,
+.vc-thumb-disks {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vc-thumb-widths {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  border: 1px solid var(--vc-border);
+  border-radius: 10px;
+  background: var(--vc-sunken);
+  padding: 4px;
+}
+
+.vc-thumb-widths button {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--vc-muted);
+  cursor: pointer;
+  padding: 6px 4px;
+  line-height: 1.2;
+}
+
+.vc-thumb-widths button strong {
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-thumb-widths button span {
+  overflow: hidden;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-thumb-widths button[aria-pressed="true"] {
+  background: var(--vc-segment-on);
+  box-shadow: var(--vc-segment-shadow);
+  color: var(--vc-text);
+}
+
+.vc-thumb-widths button:focus-visible {
+  outline: 2px solid var(--matrix-focus);
+  outline-offset: 1px;
+}
+
+.vc-thumb-estimate {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vc-thumb-estimate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vc-thumb-disk {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid var(--vc-border);
+  border-radius: var(--vc-radius);
+  padding: 12px 14px;
+}
+
+.vc-thumb-disk-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 210px);
+  align-items: center;
+  gap: 12px;
+}
+
+.vc-thumb-disk-icon {
+  color: var(--vc-muted);
+}
+
+.vc-thumb-disk-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vc-thumb-disk-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-thumb-disk-main > span:not(.vc-thumb-progress) {
+  color: var(--vc-text-soft);
+  font-size: 0.84rem;
+}
+
+.vc-thumb-progress {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--vc-sunken);
+}
+
+.vc-thumb-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--vc-accent);
+}
+
+@media (max-width: 640px) {
+  .vc-thumb-widths {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .vc-thumb-disk-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .vc-thumb-disk-row select {
+    grid-column: 1 / -1;
+  }
+}

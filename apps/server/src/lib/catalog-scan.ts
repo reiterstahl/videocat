@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Prisma, type Scan, type Thumbnail } from "@prisma/client";
-import { damagedMediaReason, isDamagedMediaMessage, isRiskyMediaMessage, type AgentFileInput } from "@videocat/shared";
+import { damagedMediaReason, defaultThumbnailWidth, isDamagedMediaMessage, isRiskyMediaMessage, isThumbnailWidth, type AgentFileInput } from "@videocat/shared";
 import { prisma } from "./prisma.js";
 import { env } from "./env.js";
 import { recordAction } from "./action-audit.js";
 import { catalogFileIdentityChanged } from "./catalog-file-identity.js";
 import { isStoragePermissionError } from "./thumbnail-storage.js";
+import { jpegDimensions } from "./jpeg-dimensions.js";
 import { inTransitStates, unfinishedStates } from "./transfer-states.js";
 import { cancelVanishedTransfers } from "../routes/transfers.js";
 
@@ -332,7 +333,8 @@ export class ThumbnailStoreError extends Error {
   }
 }
 
-export async function storeThumbnail(input: { diskId: string; relativePath: string; kind: string; timestampSeconds: number; image: Buffer }): Promise<Thumbnail> {
+// [targetWidth]: the width setting the frame was made with (older Companions send none: 640).
+export async function storeThumbnail(input: { diskId: string; relativePath: string; kind: string; timestampSeconds: number; image: Buffer; targetWidth?: number }): Promise<Thumbnail> {
   const videoFile = await prisma.videoFile.findUnique({
     where: { diskId_relativePath: { diskId: input.diskId, relativePath: input.relativePath } }
   });
@@ -357,6 +359,13 @@ export async function storeThumbnail(input: { diskId: string; relativePath: stri
     throw new ThumbnailStoreError("not_writable", { cause: error });
   }
 
+  const dimensions = jpegDimensions(image);
+  const measured = {
+    targetWidth: isThumbnailWidth(input.targetWidth) ? input.targetWidth : defaultThumbnailWidth,
+    width: dimensions?.width ?? null,
+    height: dimensions?.height ?? null,
+    sizeBytes: image.length
+  };
   return prisma.thumbnail.upsert({
     where: {
       videoFileId_kind: {
@@ -368,11 +377,13 @@ export async function storeThumbnail(input: { diskId: string; relativePath: stri
       videoFileId: videoFile.id,
       kind: input.kind,
       timestampSeconds: input.timestampSeconds,
-      relativePath: thumbnailRelativePath
+      relativePath: thumbnailRelativePath,
+      ...measured
     },
     update: {
       timestampSeconds: input.timestampSeconds,
       relativePath: thumbnailRelativePath,
+      ...measured,
       createdAt: new Date()
     }
   });

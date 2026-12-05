@@ -6,6 +6,7 @@ import { dateLabel, formatCount } from "../lib/app-helpers";
 import type { AdminDiskOverview, AdminPurgeResponse, DiskHealthSummary, AdminRemoveDiskResponse, CompanionAdminItem, CompanionPairingCode } from "../lib/app-types";
 import type { Disk } from "../types";
 import { StorageBucketsSection } from "../components/StorageBucketsSection";
+import { ThumbnailSizePanel } from "../components/ThumbnailSizePanel";
 import { copyText } from "../lib/clipboard";
 import { LoadingState } from "../components/Skeleton";
 
@@ -497,6 +498,8 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
       </section>
 
       <StorageBucketsSection locale={locale} refreshKey={refreshKey} />
+
+      <ThumbnailSizePanel refreshKey={refreshKey} />
 
       <section className="vc-panel" aria-labelledby="admin-maintenance-title">
         <div className="vc-panel-head">

@@ -624,6 +624,23 @@ const en: Record<string, string> = {
   "Discos para descargar": "Drives to download from",
   "Elegir": "Choose",
   "Acceso con huella": "Fingerprint sign-in",
+  "Ancho al que el servidor guarda las 15 capturas de cada video. Un cambio se aplica al conectar cada disco (en un bucket, en su siguiente escaneo); hasta entonces quedan las capturas actuales. Nunca se agranda un video más angosto que el tamaño elegido.": "Width at which the server keeps the 15 frames of each video. A change applies when each drive is connected (a bucket, on its next scan); until then the current frames stay. A video narrower than the chosen size is never enlarged.",
+  "Tamaño general": "General size",
+  "Por disco": "Per drive",
+  "Predeterminado": "Default",
+  "Todavía no hay discos.": "No drives yet.",
+  "Guardar igual": "Save anyway",
+  "Entiendo que el servidor se puede quedar sin espacio mientras se rehacen.": "I understand the server may run out of space while they are remade.",
+  "Marca la casilla de arriba para guardar aunque no alcance el espacio": "Tick the box above to save even though the space is not enough",
+  "Ningún video cambia": "No video changes",
+  "Sus capturas ya están en ese tamaño.": "Their frames are already at that size.",
+  "Todavía no se puede estimar el espacio": "The space cannot be estimated yet",
+  "No alcanza el espacio del servidor": "The server does not have enough space",
+  "El espacio casi no cambia": "The space hardly changes",
+  " guarda las capturas siempre a 640 px: con él, los discos no cambian de tamaño.": " always keeps the frames at 640 px: with it, drives do not change size.",
+  " guardan las capturas siempre a 640 px: con ellos, los discos no cambian de tamaño.": " always keep the frames at 640 px: with them, drives do not change size.",
+  "No se pudo cargar el tamaño de las capturas.": "Could not load the frame size.",
+  "No se pudo guardar el tamaño.": "Could not save the size.",
   "Modo visualización": "Viewing mode",
   "Novedades": "What's new",
   "Videos privados": "Private videos",
@@ -1192,6 +1209,66 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^Cerrar el acceso con huella de (.+)$/);
   if (match) return `Sign out the fingerprint sign-in of ${match[1]}`;
+
+  // Administración → Capturas (components/ThumbnailSizePanel.tsx).
+  match = text.match(/^Ocupan (.+?) en el servidor(?: · (.+) libres)?$/);
+  if (match) return `They take ${match[1]} on the server${match[2] ? ` · ${match[2]} free` : ""}`;
+
+  match = text.match(/^Midiendo las capturas guardadas antes: (\d+) %$/);
+  if (match) return `Measuring the frames stored before: ${match[1]} %`;
+
+  match = text.match(/^Actualiza el Companion a (.+)$/);
+  if (match) return `Update the Companion to ${match[1]}`;
+
+  match = text.match(/^(.+) de (.+) videos en (\d+) px · (.+)$/);
+  if (match) return `${match[1]} of ${match[2]} videos at ${match[3]} px · ${match[4]}`;
+
+  match = text.match(/^Tamaño de las capturas de (.+)$/);
+  if (match) return `Frame size of ${match[1]}`;
+
+  match = text.match(/^General \((\d+) px\)$/);
+  if (match) return `General (${match[1]} px)`;
+
+  match = text.match(/^Tamaño general: (\d+) px\. Las capturas se rehacen al conectar cada disco\.$/);
+  if (match) return `General size: ${match[1]} px. The frames are remade when each drive is connected.`;
+
+  match = text.match(/^(.+): vuelve al tamaño general\. Sus capturas se rehacen cuando se conecte\.$/);
+  if (match) return `${match[1]}: back to the general size. Its frames are remade when it is connected.`;
+
+  match = text.match(/^(.+): (\d+) px\. Sus capturas se rehacen cuando se conecte\.$/);
+  if (match) return `${match[1]}: ${match[2]} px. Its frames are remade when it is connected.`;
+
+  match = text.match(/^Liberaría unos (.+)$/);
+  if (match) return `It would free about ${match[1]}`;
+
+  match = text.match(/^Ocuparía unos (.+) más: más de la mitad del espacio libre$/);
+  if (match) return `It would take about ${match[1]} more: over half of the free space`;
+
+  match = text.match(/^Ocuparía unos (.+) más$/);
+  if (match) return `It would take about ${match[1]} more`;
+
+  {
+    // The estimate's detail: its sentences, each translated.
+    const sentences: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+      [/^Harían falta unos (.+?) más\. /, (m) => `About ${m[1]} more would be needed. `],
+      [/^De (.+?) a unos (.+?)(?:, con (.+?) libres en el servidor)?\. /, (m) => `From ${m[1]} to about ${m[2]}${m[3] ? `, with ${m[3]} free on the server` : ""}. `],
+      [/^Faltan capturas medidas para calcularlo\. /, () => "There are no measured frames to work it out yet. "],
+      [/^Libera espacio o elige un tamaño menor\. /, () => "Free some space or choose a smaller size. "],
+      [/^Se rehacen las capturas de (.+?) videos al conectar cada disco: es como volver a leer cada video, en un disco grande lleva horas\.(?: |$)/, (m) => `The frames of ${m[1]} videos are remade when each drive is connected: it is like reading each video again, hours on a big drive.`],
+      [/^Estimación con parte de las capturas medidas\.$/, () => " Estimate with part of the frames measured."]
+    ];
+    let rest = text;
+    let out = "";
+    let matchedAny = false;
+    while (rest) {
+      const found = sentences.map(([pattern, render]) => ({ m: rest.match(pattern), render })).find((item) => item.m);
+      if (!found?.m) break;
+      out += found.render(found.m);
+      rest = rest.slice(found.m[0].length);
+      matchedAny = true;
+    }
+    if (matchedAny && !rest) return out.replace(/\s+$/, "");
+  }
 
   match = text.match(/^([\d.,\s]+) de ([\d.,\s]+) carpetas$/);
   if (match) return `${match[1]} of ${match[2]} folders`;

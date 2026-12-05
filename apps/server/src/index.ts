@@ -3,6 +3,7 @@ import { prisma } from "./lib/prisma.js";
 import { buildApp } from "./app.js";
 import { thumbnailStorageHint, thumbnailStorageProblem } from "./lib/thumbnail-storage.js";
 import { trustProxySetting } from "./lib/trust-proxy.js";
+import { measureStoredThumbnails } from "./lib/thumbnail-size.js";
 
 const app = await buildApp();
 
@@ -22,3 +23,6 @@ if (storageProblem) {
 app.log.info(trustProxySetting(env.TRUST_PROXY, env.TRUST_PROXY_CIDRS).summary);
 
 await app.listen({ host: env.SERVER_HOST, port: env.SERVER_PORT });
+
+// Frames stored before their sizes were recorded (Administración → Capturas), measured in the background.
+void measureStoredThumbnails(app.log);
