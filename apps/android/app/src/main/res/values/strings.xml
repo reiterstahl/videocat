@@ -29,7 +29,22 @@
 
     <string name="player_close">Close the player</string>
     <string name="player_pip">Picture in picture</string>
+    <string name="player_audio_track">Audio track</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_previous">Previous</string>
+    <string name="player_play">Play</string>
+    <string name="player_next">Next</string>
+    <string name="player_lock">Lock the screen</string>
+    <string name="player_unlock">Unlock the screen</string>
+    <string name="player_locked">Screen locked · tap the lock</string>
+    <string name="player_fit_fit">Fit to screen</string>
+    <string name="player_fit_fill">Fill the screen</string>
+    <string name="player_fit_stretch">Stretch</string>
+    <string name="player_volume">Volume</string>
+    <string name="player_brightness">Brightness</string>
     <string name="player_loading_next">Loading the next video…</string>
+    <string name="player_loading_previous">Loading the previous video…</string>
     <string name="player_reconnecting">Reconnecting…</string>
     <string name="player_gave_up">The video could not continue. Close the player and try again.</string>
     <string name="player_seek_back" translatable="false">−10 s</string>

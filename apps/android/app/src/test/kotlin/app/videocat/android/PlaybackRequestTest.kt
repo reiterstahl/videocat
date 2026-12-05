@@ -27,6 +27,10 @@ class PlaybackRequestTest {
         assertTrue(request.shuffle)
         assertTrue(request.canAdvance(shuffleOn = true))
         assertFalse(request.canAdvance(shuffleOn = false))
+        // Pages before stack 0.2.64 do not say: Previous only goes back to the start.
+        assertFalse(request.canPrevious)
+        val withHistory = PlaybackRequest.parse(body("$origin/api/streams/$session/content", ",\"canPrevious\":true"), origin)
+        assertTrue(withHistory!!.canPrevious)
     }
 
     @Test
@@ -58,6 +62,7 @@ class PlaybackRequestTest {
     fun eventsCarryThePositionInSeconds() {
         assertEquals("next", JSONObject(PlayerEvent.next()).getString("type"))
         assertEquals("ended", JSONObject(PlayerEvent.ended()).getString("type"))
+        assertEquals("previous", JSONObject(PlayerEvent.previous()).getString("type"))
         val closed = JSONObject(PlayerEvent.closed(83_250))
         assertEquals("closed", closed.getString("type"))
         assertEquals(83.25, closed.getDouble("position"), 0.0001)

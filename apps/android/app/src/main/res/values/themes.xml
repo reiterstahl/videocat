@@ -16,4 +16,13 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_cat</item>
         <item name="postSplashScreenTheme">@style/Theme.VideoCAT</item>
     </style>
+
+    <!-- A button of the native player's controls: 48 dp to touch, white icon. -->
+    <style name="PlayerButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:tint">#FFFFFF</item>
+    </style>
 </resources>

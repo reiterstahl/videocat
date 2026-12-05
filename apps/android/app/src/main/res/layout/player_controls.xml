@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The native player's controls (PlayerView controller_layout_id): the title on top with the
+     audio, subtitle and shuffle buttons, and at the bottom the time bar over lock · previous ·
+     play · next · fit · picture in picture. The exo_* ids are the ones Media3 wires by itself. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/player_top"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@drawable/player_top_scrim"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="28dp">
+
+        <ImageButton
+            android:id="@+id/player_close"
+            style="@style/PlayerButton"
+            android:contentDescription="@string/player_close"
+            android:src="@drawable/ic_back"
+ />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/player_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/player_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CCFFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@id/exo_audio_track"
+            style="@style/PlayerButton"
+            android:contentDescription="@string/player_audio_track"
+            android:src="@drawable/ic_audio_track" />
+
+        <ImageButton
+            android:id="@id/exo_subtitle"
+            style="@style/PlayerButton"
+            android:contentDescription="@string/player_subtitles"
+            android:src="@drawable/ic_subtitles" />
+
+        <ImageButton
+            android:id="@id/exo_shuffle"
+            style="@style/PlayerButton"
+            android:contentDescription="@string/player_shuffle"
+            android:src="@drawable/ic_shuffle" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/player_bottom"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/player_bottom_scrim"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="28dp"
+        android:paddingBottom="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <TextView
+                android:id="@id/exo_position"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:minWidth="44dp"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+
+            <androidx.media3.ui.DefaultTimeBar
+                android:id="@id/exo_progress"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginHorizontal="8dp"
+                android:layout_weight="1"
+                app:bar_height="3dp"
+                app:buffered_color="#66FFFFFF"
+                app:played_color="@color/accent"
+                app:scrubber_color="@color/accent"
+                app:unplayed_color="#33FFFFFF" />
+
+            <TextView
+                android:id="@id/exo_duration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:gravity="end"
+                android:minWidth="44dp"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <ImageButton
+                android:id="@+id/player_lock"
+                style="@style/PlayerButton"
+                android:layout_gravity="start|center_vertical"
+                android:contentDescription="@string/player_lock"
+                android:src="@drawable/ic_lock"
+ />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@id/exo_prev"
+                    style="@style/PlayerButton"
+                    android:contentDescription="@string/player_previous"
+                    android:layout_marginEnd="20dp"
+                    android:src="@drawable/ic_skip_previous" />
+
+                <ImageButton
+                    android:id="@id/exo_play_pause"
+                    style="@style/PlayerButton"
+                    android:contentDescription="@string/player_play"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:src="@drawable/ic_play_big" />
+
+                <ImageButton
+                    android:id="@id/exo_next"
+                    style="@style/PlayerButton"
+                    android:contentDescription="@string/player_next"
+                    android:layout_marginStart="20dp"
+                    android:src="@drawable/ic_skip_next" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/player_fit"
+                    style="@style/PlayerButton"
+                    android:contentDescription="@string/player_fit_fit"
+                    android:src="@drawable/ic_fit" />
+
+                <ImageButton
+                    android:id="@+id/player_pip"
+                    style="@style/PlayerButton"
+                    android:contentDescription="@string/player_pip"
+                    android:src="@drawable/ic_pip" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

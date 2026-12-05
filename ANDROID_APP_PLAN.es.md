@@ -26,7 +26,7 @@ La app inyecta `window.VideoCatAndroid` antes de que corra la página (`@Javascr
 | `version()` | Versión del puente (entero ≥ 1) | Versión 1 |
 | `capabilities()` | Lista JSON de lo que la app hace nativo: `"play"` desde la app 0.2.0, `"settings"` desde la 0.3.0, `"device-login"` y `"display-mode"` desde la 1.1.0, `"protected-unlock"` desde la 1.2.0; `"cast"` más adelante. | Versión 1 |
 | `themeColor(css)` | Uso interno: un script de la propia app le pasa el `theme-color` de la página para teñir las barras del sistema. | Versión 1 |
-| `play(json)` | Reproduce en el reproductor nativo una sesión de streaming que abrió la página: `{url, title, subtitle, position, shuffle, canNext, canRandom}` (posición en segundos). Solo acepta `/api/streams/<id>/content` del servidor de la app, sin parámetros. | Versión 2 |
+| `play(json)` | Reproduce en el reproductor nativo una sesión de streaming que abrió la página: `{url, title, subtitle, position, shuffle, canNext, canRandom, canPrevious}` (posición en segundos; `canPrevious` desde el stack 0.2.64: hay un video reproducido antes en esta sesión del reproductor). Solo acepta `/api/streams/<id>/content` del servidor de la app, sin parámetros. | Versión 2 |
 | `stop()` | Cierra el reproductor nativo cuando la página detiene el video. | Versión 2 |
 | `openSettings()` | Abre los ajustes de la app (bloqueo con huella, servidor). La web lo ofrece en el menú «Más», en la barra lateral y en Perfil cuando la app anuncia `"settings"`. | Versión 3 |
 | `signedIn()` | La página tiene sesión. Con el bloqueo activado, la app ofrece entrar con la huella desde entonces (ver «Entrar con la huella, sin contraseña»). | Versión 4 |
@@ -49,6 +49,7 @@ El reproductor nativo le avisa a la página con `window.videocatAndroidPlayer(ev
 | Evento | Cuándo | Qué hace la página |
 | --- | --- | --- |
 | `{"type":"next"}` | Se pulsó siguiente | Abre el siguiente video, o uno al azar con aleatorio activado, y le pasa la sesión nueva |
+| `{"type":"previous"}` | Se pulsó anterior en los primeros 3 segundos y la página dijo `canPrevious` (app 1.3.0). Pasados los 3 segundos, o sin `canPrevious`, anterior vuelve al inicio sin avisar | Abre el video reproducido antes en esta sesión del reproductor (la página guarda la lista; se vacía al cerrar el reproductor) y le pasa la sesión nueva |
 | `{"type":"ended"}` | El video terminó | Con aleatorio, otro al azar; si no, detiene |
 | `{"type":"shuffle","enabled":true}` | Se cambió aleatorio en el reproductor | Guarda la preferencia, la misma que usa la web |
 | `{"type":"closed","position":12.3}` | Se cerró el reproductor (X, atrás, al cerrar la ventana de imagen en imagen) | Cierra la sesión de streaming |
@@ -87,8 +88,14 @@ Los métodos de las fases siguientes (por ejemplo `play(json)` con la URL de la 
      - `release-android.yml` firma el APK y el AAB. Se lanza a mano y, si se pide, publica la release `android-vX.Y.Z` sin marcarla como la última del repositorio.
 3. **Reproductor nativo.** Hecho en la app 0.2.0; la parte web va en el stack 0.2.54.
    - **Media3 (ExoPlayer) 1.11.** Lee MKV, MP4, WebM, AVI y TS; el códec depende del teléfono (HEVC casi siempre). Las pistas de audio y subtítulos del archivo se eligen en el reproductor.
-   - **Controles.** ±10 s (también con doble toque a cada lado), barra de tiempo, siguiente o aleatorio como en la web, velocidad, y al cerrar se vuelve al detalle.
-   - **Deslizar para avanzar** (app 0.4.0), como en MX Player. Un deslizamiento horizontal en la mitad inferior de la pantalla recorre el video: a la derecha adelanta y a la izquierda retrocede. Todo el ancho de la pantalla equivale a 2 minutos (`SwipeSeek`). Mientras se arrastra aparece abajo una barra fina: el punto de partida en blanco translúcido, el de llegada en naranja, y encima, en letra chica con sombra, «12:34 / 45:00 · +0:15». Así no tapa el video (app 0.5.0; en la 0.4.0 era un recuadro en el centro). El salto se hace al soltar. La mitad superior queda libre para los gestos del sistema.
+   - **Controles** (app 1.3.0, `layout/player_controls.xml`; maqueta aprobada: https://claude.ai/artifact/SvqEKP3zV1adZ1gRnKDNRx). Arriba: atrás, título y disco, pista de audio, subtítulos y aleatorio (naranja cuando está activo). Abajo: tiempo, barra y duración, y debajo candado · anterior · reproducir · siguiente · ajuste · imagen en imagen. Doble toque a cada lado: ±10 s. Al cerrar se vuelve al detalle.
+     - **Anterior:** pasados 3 segundos vuelve al inicio; antes, al video reproducido antes en esta sesión (lo guarda la página), como en la mayoría de los reproductores.
+     - **Ajuste:** ajustar (todo el video), llenar la pantalla (recorta los bordes) o estirar.
+     - **Candado:** sin controles, toques ni gestos; un toque muestra el candado unos segundos para abrirlo.
+   - **Gestos** (`PlayerGestures`), en toda la pantalla salvo una franja arriba (40 dp) y abajo (32 dp) que queda para los gestos del sistema. El gesto elige su dirección al empezar y no la cambia hasta soltar, así el volumen nunca mueve el video.
+     - **De lado: avanzar o retroceder** (app 0.4.0; en toda la pantalla desde la 1.3.0, antes solo en la mitad inferior), como en MX Player. Todo el ancho equivale a 2 minutos (`SwipeSeek`). Mientras se arrastra no aparecen los controles: solo una barra fina abajo (el punto de partida en blanco translúcido, el de llegada en naranja) y encima, en letra chica con sombra, «12:34 / 45:00 · +0:15». El salto se hace al soltar.
+     - **Arriba o abajo en la mitad derecha: volumen** del teléfono (multimedia), con un indicador propio en vez del panel del sistema. Recorrer el 70 % del alto va de 0 al máximo.
+     - **Arriba o abajo en la mitad izquierda: brillo**, solo de la ventana de la app y mientras el reproductor está abierto. Al cerrarlo vuelve el de la app (el del «Modo visualización», o el del teléfono).
    - **Pantalla.** Gira sola a horizontal o vertical según el video, a pantalla completa sin barras.
    - **Imagen en imagen.** Entra sola al salir de la app con el video sonando, y también con su botón. Cerrar la ventana detiene el video, y si el video termina en ella, la ventana se va.
    - **Segundo plano.** Sigue con la pantalla apagada, con notificación y controles en la pantalla de bloqueo (`PlaybackService`, servicio en primer plano de tipo `mediaPlayback`).

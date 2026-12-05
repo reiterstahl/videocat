@@ -35,7 +35,9 @@ object PlayerHolder {
 
     var canNext = false
     var canRandom = false
+    var canPrevious = false
     var onAdvance: (() -> Unit)? = null
+    var onPrevious: (() -> Unit)? = null
     var onShuffleChanged: ((Boolean) -> Unit)? = null
 
     fun get(context: Context): AdvancingPlayer {
@@ -77,7 +79,9 @@ object PlayerHolder {
 /**
  * Next and shuffle as the web understands them: Next asks the page for the following (or a
  * random) video, which opens a new stream session and plays it here. The shuffle flag is the
- * player's own, so the controls show it, and its changes go back to the page.
+ * player's own, so the controls show it, and its changes go back to the page. Previous goes back
+ * to the start, or within its first 3 seconds to the video played before (the page keeps that
+ * list), as in most players.
  */
 @OptIn(UnstableApi::class)
 class AdvancingPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
@@ -90,15 +94,33 @@ class AdvancingPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
         } else {
             commands.removeAll(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         }
+        // Previous always works: back to the start, at least.
+        if (isCurrentMediaItemSeekable) commands.add(Player.COMMAND_SEEK_TO_PREVIOUS)
+        if (PlayerHolder.canPrevious) commands.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        else commands.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         return commands.build()
     }
 
     override fun isCommandAvailable(command: Int): Boolean = when (command) {
         Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> canAdvance()
+        Player.COMMAND_SEEK_TO_PREVIOUS -> isCurrentMediaItemSeekable || PlayerHolder.canPrevious
+        Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> PlayerHolder.canPrevious
         else -> super.isCommandAvailable(command)
     }
 
     override fun hasNextMediaItem(): Boolean = canAdvance()
+
+    override fun hasPreviousMediaItem(): Boolean = PlayerHolder.canPrevious
+
+    override fun seekToPrevious() {
+        val back = PlayerHolder.onPrevious
+        if (PlayerHolder.canPrevious && back != null && currentPosition <= PREVIOUS_RESTARTS_AFTER_MS) back()
+        else seekTo(0)
+    }
+
+    override fun seekToPreviousMediaItem() {
+        if (PlayerHolder.canPrevious) PlayerHolder.onPrevious?.invoke()
+    }
 
     override fun seekToNext() {
         if (canAdvance()) PlayerHolder.onAdvance?.invoke()
@@ -111,6 +133,11 @@ class AdvancingPlayer(player: ExoPlayer) : ForwardingPlayer(player) {
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
         super.setShuffleModeEnabled(shuffleModeEnabled)
         PlayerHolder.onShuffleChanged?.invoke(shuffleModeEnabled)
+    }
+
+    companion object {
+        /** Previous after this much of a video goes back to its start instead. */
+        const val PREVIOUS_RESTARTS_AFTER_MS = 3_000L
     }
 }
 

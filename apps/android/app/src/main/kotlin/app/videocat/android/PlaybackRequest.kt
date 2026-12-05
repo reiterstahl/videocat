@@ -16,7 +16,9 @@ data class PlaybackRequest(
     val shuffle: Boolean,
     /** Whether there is a following video, and whether a random one can be chosen. */
     val canNext: Boolean,
-    val canRandom: Boolean
+    val canRandom: Boolean,
+    /** A video played before this one in the same player session (pages from stack 0.2.64 on). */
+    val canPrevious: Boolean
 ) {
     fun canAdvance(shuffleOn: Boolean): Boolean = if (shuffleOn) canRandom else canNext
 
@@ -42,7 +44,8 @@ data class PlaybackRequest(
                     positionMs = (seconds * 1000).toLong(),
                     shuffle = body.optBoolean("shuffle", false),
                     canNext = body.optBoolean("canNext", false),
-                    canRandom = body.optBoolean("canRandom", false)
+                    canRandom = body.optBoolean("canRandom", false),
+                    canPrevious = body.optBoolean("canPrevious", false)
                 )
             }
         } catch (_: Exception) {
@@ -54,6 +57,7 @@ data class PlaybackRequest(
 /**
  * What the native player tells the page, through window.videocatAndroidPlayer(event):
  *   {"type":"next"}             Next was pressed: open the following or a random video and play it
+ *   {"type":"previous"}         Previous within the first 3 seconds: play the video played before
  *   {"type":"ended"}            the video finished
  *   {"type":"shuffle","enabled":true}
  *   {"type":"closed","position":12.3}
@@ -61,6 +65,7 @@ data class PlaybackRequest(
  */
 object PlayerEvent {
     fun next(): String = JSONObject().put("type", "next").toString()
+    fun previous(): String = JSONObject().put("type", "previous").toString()
     fun ended(): String = JSONObject().put("type", "ended").toString()
     fun shuffle(enabled: Boolean): String = JSONObject().put("type", "shuffle").put("enabled", enabled).toString()
     fun closed(positionMs: Long): String = JSONObject().put("type", "closed").put("position", seconds(positionMs)).toString()

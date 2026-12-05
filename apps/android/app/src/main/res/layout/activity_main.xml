@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/main_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -84,63 +85,14 @@
             android:id="@+id/player_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:keepScreenOn="true" />
-
-        <LinearLayout
-            android:id="@+id/player_top"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top"
-            android:background="@drawable/player_top_scrim"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="8dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="24dp">
-
-            <ImageButton
-                android:id="@+id/player_close"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_close"
-                android:src="@drawable/ic_close" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="8dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/player_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="middle"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/player_subtitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:singleLine="true"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <ImageButton
-                android:id="@+id/player_pip"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/player_pip"
-                android:src="@drawable/ic_pip" />
-        </LinearLayout>
+            android:keepScreenOn="true"
+            app:controller_layout_id="@layout/player_controls"
+            app:next_icon="@drawable/ic_skip_next"
+            app:pause_icon="@drawable/ic_pause_big"
+            app:play_icon="@drawable/ic_play_big"
+            app:previous_icon="@drawable/ic_skip_previous"
+            app:shuffle_off_icon="@drawable/ic_shuffle"
+            app:shuffle_on_icon="@drawable/ic_shuffle" />
 
         <TextView
             android:id="@+id/player_notice"
@@ -171,6 +123,80 @@
             android:textSize="16sp"
             android:textStyle="bold"
             android:visibility="gone" />
+
+        <!-- While sliding up or down: volume (right half) or brightness (left half), as a pill
+             with its icon, a vertical bar and the level. -->
+        <LinearLayout
+            android:id="@+id/player_level"
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|end"
+            android:layout_marginHorizontal="88dp"
+            android:background="@drawable/player_level"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingVertical="14dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/player_level_icon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_volume" />
+
+            <ProgressBar
+                android:id="@+id/player_level_bar"
+                style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                android:layout_width="120dp"
+                android:layout_height="6dp"
+                android:layout_marginVertical="57dp"
+                android:max="100"
+                android:progressBackgroundTint="#FFFFFF"
+                android:progressBackgroundTintMode="src_in"
+                android:progressTint="@color/accent"
+                android:rotation="-90" />
+
+            <TextView
+                android:id="@+id/player_level_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Locked: a tap shows the lock for a moment; touching it gives the controls back. -->
+        <LinearLayout
+            android:id="@+id/player_unlock_panel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="24dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/player_unlock"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/player_level"
+                android:contentDescription="@string/player_unlock"
+                android:src="@drawable/ic_lock" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/player_notice"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="4dp"
+                android:text="@string/player_locked"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <!-- While swiping through the video: a thin bar at the bottom (where it was, lighter, and
              where it lands) and the time in small type, without hiding the picture. -->
