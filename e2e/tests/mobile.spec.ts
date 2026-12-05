@@ -124,6 +124,47 @@ test("the fullscreen gallery moves between frames with horizontal swipes", async
   await expect(gallery).toHaveCount(0);
 });
 
+test("two fingers pinch the fullscreen capture, one finger then moves it instead of swiping", async ({ page }) => {
+  await openView(page, "/review");
+  await page.locator(".vc-review-hero .vc-button.is-primary").click();
+  await expect(page.locator(".vc-review")).toBeVisible();
+  await page.locator(".vc-review-frame").tap();
+  const gallery = page.locator(".gallery-backdrop");
+  const count = gallery.locator(".gallery-count");
+  const zoom = gallery.locator(".gallery-zoom");
+  await expect(count).toHaveText("8 / 15");
+
+  const finger = (pointerId: number, x: number, y: number) => ({ pointerId, pointerType: "touch", isPrimary: pointerId === 1, clientX: x, clientY: y });
+  await gallery.dispatchEvent("pointerdown", finger(1, 170, 420));
+  await gallery.dispatchEvent("pointerdown", finger(2, 230, 420));
+  for (const spread of [50, 80, 110]) {
+    await gallery.dispatchEvent("pointermove", finger(1, 200 - spread, 420));
+    await gallery.dispatchEvent("pointermove", finger(2, 200 + spread, 420));
+  }
+  await gallery.dispatchEvent("pointerup", finger(2, 310, 420));
+  await gallery.dispatchEvent("pointerup", finger(1, 90, 420));
+  await expect(zoom).toBeVisible();
+  // 30 px apart to 220: a bit over 3.6×.
+  expect(Number(((await zoom.textContent()) ?? "").replace(/\D/g, ""))).toBeGreaterThan(300);
+
+  // Zoomed, a sideways finger moves the image and stays on the same capture.
+  const image = gallery.locator(".gallery-stage img");
+  const before = await image.evaluate((element) => (element as HTMLElement).style.transform);
+  await gallery.dispatchEvent("pointerdown", finger(1, 200, 420));
+  for (const step of [0.3, 0.6, 1]) await gallery.dispatchEvent("pointermove", finger(1, 200 - 140 * step, 420));
+  await gallery.dispatchEvent("pointerup", finger(1, 60, 420));
+  await expect(count).toHaveText("8 / 15");
+  expect(await image.evaluate((element) => (element as HTMLElement).style.transform)).not.toBe(before);
+
+  // Back to the fitted size, the same finger swipes to the next capture again.
+  await zoom.tap();
+  await expect(zoom).toHaveCount(0);
+  await gallery.dispatchEvent("pointerdown", finger(1, 200, 420));
+  for (const step of [0.3, 0.6, 1]) await gallery.dispatchEvent("pointermove", finger(1, 200 - 140 * step, 420));
+  await gallery.dispatchEvent("pointerup", finger(1, 60, 420));
+  await expect(count).toHaveText("9 / 15");
+});
+
 test("inside the Android app, the More sheet opens the app's settings", async ({ page }) => {
   await page.addInitScript(() => {
     const state = { settings: 0 };

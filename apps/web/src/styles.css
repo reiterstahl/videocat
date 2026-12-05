@@ -2256,9 +2256,43 @@ tbody tr.curation-row {
   -webkit-user-drag: none;
 }
 
-/* Horizontal swipes go to the gallery; vertical panning and pinch zoom stay with the browser. */
+/* Every touch goes to the gallery: one finger swipes (or moves the zoomed image), two pinch. */
 .gallery-backdrop {
-  touch-action: pan-y pinch-zoom;
+  touch-action: none;
+}
+
+/* The wheel, a double click, +/- or a pinch zoom the image; zoomed, dragging moves it. */
+.gallery-stage img {
+  cursor: zoom-in;
+}
+
+.gallery-backdrop.is-zoomed,
+.gallery-backdrop.is-zoomed .gallery-stage img {
+  cursor: grab;
+}
+
+.gallery-backdrop.is-panning,
+.gallery-backdrop.is-panning .gallery-stage img {
+  cursor: grabbing;
+}
+
+.gallery-zoom {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 102;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--vc-text);
+  font-size: 0.84rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding: 7px 12px;
+  cursor: pointer;
 }
 
 .gallery-stage img.is-dragging {
@@ -3093,6 +3127,7 @@ tbody tr.curation-row {
 :root[data-theme="dark"] .modal-nav,
 :root[data-theme="dark"] .gallery-nav,
 :root[data-theme="dark"] .gallery-count,
+:root[data-theme="dark"] .gallery-zoom,
 :root[data-theme="dark"] .icon-button,
 :root[data-theme="dark"] .copy-button,
 :root[data-theme="dark"] .open-button {

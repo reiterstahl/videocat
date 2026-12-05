@@ -109,3 +109,73 @@ test("Space blacks out the session without taking decisions and Enter plays the 
   await expect(decisions).toHaveText("1");
   await page.keyboard.press("Escape");
 });
+
+test("the fullscreen capture zooms with the wheel, moves when dragged and comes back", async ({ page }) => {
+  await openView(page, "/review");
+  await page.locator(".vc-review-hero .vc-button.is-primary").click();
+  await expect(page.locator(".vc-review")).toBeVisible();
+  await page.locator(".vc-review-frame").click();
+  const gallery = page.locator(".gallery-backdrop");
+  const image = gallery.locator(".gallery-stage img");
+  const zoom = gallery.locator(".gallery-zoom");
+  const count = gallery.locator(".gallery-count");
+  await expect(image).toBeVisible();
+  await expect(zoom).toHaveCount(0);
+  const before = await image.boundingBox();
+  if (!before) throw new Error("no image box");
+  const transform = () => image.evaluate((element) => (element as HTMLElement).style.transform);
+
+  // Three notches on the image's right part: it grows, and the point under the pointer stays put.
+  const pointer = { x: before.x + before.width * 0.75, y: before.y + before.height * 0.5 };
+  await page.mouse.move(pointer.x, pointer.y);
+  for (let notch = 0; notch < 3; notch += 1) await page.mouse.wheel(0, -100);
+  await expect(zoom).toBeVisible();
+  const zoomedText = (await zoom.textContent()) ?? "";
+  expect(Number(zoomedText.replace(/\D/g, ""))).toBeGreaterThan(140);
+  // Wait for the easing before measuring the drawn box.
+  await expect.poll(async () => (await image.boundingBox())?.width ?? 0).toBeGreaterThan(before.width * 1.4);
+  await page.waitForTimeout(250);
+  const zoomed = await image.boundingBox();
+  if (!zoomed) throw new Error("no zoomed box");
+  const anchored = (pointer.x - zoomed.x) / zoomed.width;
+  expect(Math.abs(anchored - 0.75)).toBeLessThan(0.02);
+  // The page behind did not scroll and the capture is the same one.
+  await expect(count).toHaveText("8 / 15");
+
+  // Dragging moves it, and a press beside the image does not close the gallery while zoomed.
+  const moved = await transform();
+  await page.mouse.move(pointer.x, pointer.y);
+  await page.mouse.down();
+  await page.mouse.move(pointer.x - 120, pointer.y - 40, { steps: 6 });
+  await page.mouse.up();
+  expect(await transform()).not.toBe(moved);
+  await page.mouse.click(720, 10);
+  await expect(gallery).toBeVisible();
+
+  // The buttons keep working while zoomed; another capture starts at the fitted size.
+  await gallery.locator(".gallery-nav-next").click();
+  await expect(count).toHaveText("9 / 15");
+  await expect(zoom).toHaveCount(0);
+  expect(await transform()).toBe("");
+
+  // Keyboard: + zooms, 0 comes back. Double click toggles 2.5× and back.
+  await page.keyboard.press("+");
+  await expect(zoom).toHaveText(/140 %/);
+  await page.keyboard.press("0");
+  await expect(zoom).toHaveCount(0);
+  const box = await image.boundingBox();
+  if (!box) throw new Error("no image box");
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(zoom).toHaveText(/250 %/);
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(zoom).toHaveCount(0);
+
+  // Wheel out never shrinks below the fitted size; the % button resets.
+  await page.mouse.wheel(0, 400);
+  await expect(zoom).toHaveCount(0);
+  await page.mouse.wheel(0, -300);
+  await zoom.click();
+  await expect(zoom).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+});
