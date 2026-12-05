@@ -2,6 +2,11 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.65 · 2026-12-05
+
+- **The web player looks like the app's**: title and shuffle on top; at the bottom the time bar with mute, previous, play, next, fit (fit, fill or stretch), picture in picture and full screen.
+- Pressing play no longer resizes the video: it takes the picture's place, which stays behind a loading circle until it starts. **Previous** goes back to the start, or within the first 3 seconds to the video you watched before.
+
 ## Android app 1.3.0 · 2026-12-05
 
 - **New player**: the title on top with audio track, subtitles and shuffle; at the bottom the time bar with lock, previous, play, next, fit (fit, fill or stretch) and picture in picture.

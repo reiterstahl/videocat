@@ -2,6 +2,11 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.65 · 2026-12-05
+
+- **El reproductor de la web se ve como el de la app**: título y aleatorio arriba; abajo la barra de tiempo con silenciar, anterior, reproducir, siguiente, ajuste (ajustar, llenar o estirar), imagen en imagen y pantalla completa.
+- Al darle play el video ya no cambia de tamaño: ocupa el lugar de la miniatura, que queda de fondo con un círculo de carga hasta que arranca. **Anterior** vuelve al inicio, o en los primeros 3 segundos al video que viste antes.
+
 ## App para Android 1.3.0 · 2026-12-05
 
 - **Reproductor nuevo**: arriba el título con pista de audio, subtítulos y aleatorio; abajo la barra de tiempo con candado, anterior, reproducir, siguiente, ajuste (ajustar, llenar o estirar) e imagen en imagen.

@@ -25,6 +25,15 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "stack",
+    version: "0.2.65",
+    date: "2026-12-05",
+    items: [
+      { es: "**El reproductor de la web se ve como el de la app**: título y aleatorio arriba; abajo la barra de tiempo con silenciar, anterior, reproducir, siguiente, ajuste (ajustar, llenar o estirar), imagen en imagen y pantalla completa.", en: "**The web player looks like the app's**: title and shuffle on top; at the bottom the time bar with mute, previous, play, next, fit (fit, fill or stretch), picture in picture and full screen." },
+      { es: "Al darle play el video ya no cambia de tamaño: ocupa el lugar de la miniatura, que queda de fondo con un círculo de carga hasta que arranca. **Anterior** vuelve al inicio, o en los primeros 3 segundos al video que viste antes.", en: "Pressing play no longer resizes the video: it takes the picture's place, which stays behind a loading circle until it starts. **Previous** goes back to the start, or within the first 3 seconds to the video you watched before." }
+    ]
+  },
+  {
     product: "android",
     version: "1.3.0",
     date: "2026-12-05",

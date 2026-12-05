@@ -76,7 +76,7 @@ PROTECTED_FOLDER_PIN=$protected_pin
 PROTECTED_FOLDER_PATTERNS=Private,Protected
 ADMIN_USER=admin
 ADMIN_PASSWORD=$admin_password
-VIDEOCAT_VERSION=0.2.64
+VIDEOCAT_VERSION=0.2.65
 EOF
 
   echo "Created .env with generated secrets."

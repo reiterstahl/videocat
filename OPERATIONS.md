@@ -17,6 +17,11 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.65
+
+- **The browser's player** now looks like the Android app's (title bar, time bar with mute, previous, play, next, fit, picture in picture and fullscreen) and keeps the size of the detail's picture, which stays as its poster with a loading circle until the first frame.
+- No migration and no new settings. The Android app (1.3.0) and the Windows Companion (0.2.27) are unchanged.
+
 ## Upgrading to 0.2.64
 
 - **Administration → Captures**: while a disk still has frames at another width, its row says when they are made again (when the disk connects, when the Companion restarts or every 15 minutes; a bucket, on its next scan), and the page refreshes every 15 seconds until they are.
