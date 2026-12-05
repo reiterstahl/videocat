@@ -17,6 +17,10 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Windows Companion 0.2.27
+
+- Stable release of the 0.2.27 beta, tested on a real PC: installed Companions update on their own. It brings frames at the width set in Administration → Captures, and everything in the 0.2.26 and 0.2.25 betas (only video files are opened, deleted or downloaded; the tray asks the agent; the activity log in the Companion's language).
+
 ## Upgrading to 0.2.63
 
 - **Frame size** (Administration → Captures): the width frames are stored at, in general or per disk: 480, 640 (the default, as before), 960, 1280, 1920 or 3840 px. Before saving, the page estimates what the frames would take against the free space of the volume behind `THUMBNAILS_DIR`, and asks for a confirmation when they would not fit. A video narrower than the chosen width keeps its own width.

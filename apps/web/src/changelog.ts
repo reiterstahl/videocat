@@ -25,6 +25,16 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "companion",
+    version: "0.2.27",
+    date: "2026-12-05",
+    items: [
+      { es: "Hace las capturas al tamaño que pide el servidor (Administración → Capturas) y rehace las de otro tamaño al conectar el disco.", en: "Makes frames at the size the server asks for (Administration → Captures), and makes again the ones of another size when the disk connects." },
+      { es: "Solo se abren, borran o descargan archivos de video, nunca un programa que haya en el disco.", en: "Only video files are opened, deleted or downloaded, never a program found on the drive." },
+      { es: "El registro de actividad sigue el idioma del Companion.", en: "The activity log follows the Companion's language." }
+    ]
+  },
+  {
     product: "stack",
     version: "0.2.63",
     date: "2026-12-05",

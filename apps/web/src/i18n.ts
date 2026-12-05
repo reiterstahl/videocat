@@ -571,6 +571,8 @@ const en: Record<string, string> = {
   "Ver a pantalla completa": "Show full screen",
   "ver en panel ·": "show in panel ·",
   "Capturas": "Captures",
+  "Se rehacen en el próximo escaneo del bucket.": "They are made again on the bucket's next scan.",
+  "Se rehacen en la próxima revisión del Companion: al conectar el disco, al reiniciar el Companion o cada 15 minutos.": "They are made again on the Companion's next check: when the disk connects, when the Companion restarts, or every 15 minutes.",
   "Técnico": "Technical",
   "Abrir en": "Open in",
   "Abrir los videos en": "Open videos in",

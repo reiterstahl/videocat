@@ -3974,6 +3974,10 @@ a.vc-button {
   font-size: 0.84rem;
 }
 
+.vc-thumb-disk-main > .vc-thumb-disk-hint {
+  font-size: 0.78rem;
+}
+
 .vc-thumb-progress {
   display: block;
   height: 4px;

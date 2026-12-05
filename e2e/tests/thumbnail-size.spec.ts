@@ -27,6 +27,9 @@ test("Capturas estimates a new frame width before saving it, in general and per 
   await expect(widths.getByRole("button", { name: /1920 px/ })).toHaveAttribute("aria-pressed", "true");
   const firstDisk = panel.locator(".vc-thumb-disk").first();
   await expect(firstDisk).toContainText(/0 de .+ videos en 1920 px/);
+  // Until its frames are made again the disk says when that happens, and the figures refresh by themselves.
+  await expect(firstDisk.locator(".vc-thumb-disk-hint")).toContainText(/^Se rehacen en (la próxima revisión del Companion|el próximo escaneo del bucket)/);
+  await page.waitForRequest((request) => request.method() === "GET" && request.url().endsWith("/api/admin/thumbnail-size"), { timeout: 25_000 });
 
   // One disk on its own: smaller frames free space.
   const select = firstDisk.locator("select");
@@ -45,4 +48,5 @@ test("Capturas estimates a new frame width before saving it, in general and per 
   await panel.locator(".vc-thumb-general").getByRole("button", { name: "Guardar" }).click();
   await expect(panel.locator(".vc-notice")).toContainText("Tamaño general: 640 px");
   await expect(firstDisk).toContainText(/(\d[\d\s.,]*) de \1 videos en 640 px/);
+  await expect(firstDisk.locator(".vc-thumb-disk-hint")).toHaveCount(0);
 });

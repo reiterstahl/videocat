@@ -16,7 +16,7 @@ Este documento es una fuente de contexto para diseñar, redactar o actualizar el
 - PayPal: <https://www.paypal.com/donate/?hosted_button_id=2A4K45LJRACCY>
 - Licencia: `AGPL-3.0-or-later`
 - Stack Docker actual: `0.2.63` (imágenes `videocat-server`, `videocat-web` y, opcional para buckets S3, `videocat-scanner`)
-- Companion Windows actual: `0.2.24` (instalador con actualización automática); `0.2.27-beta.1` en prueba
+- Companion Windows actual: `0.2.27` (instalador con actualización automática)
 - App Android actual: `1.2.0` (APK en GitHub Releases, etiqueta `android-v1.2.0`; todavía no está en Google Play)
 - Color principal: `#FC6121`
 - Logo principal del repositorio: `logo_orange.png`

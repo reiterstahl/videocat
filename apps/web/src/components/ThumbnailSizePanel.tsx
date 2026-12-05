@@ -8,6 +8,11 @@ import { disksFollowingGeneral, estimateWidthChange, widthNames, type ThumbnailD
 // A change waiting for «Guardar»: the general width, or one disk's own width (null: the general one).
 type Pending = { scope: "general"; width: number } | { scope: "disk"; diskId: string; override: number | null };
 
+// Some of the disk's videos still have frames at another width: its next scan makes them again.
+function diskPending(disk: ThumbnailDiskUsage): boolean {
+  return disk.videos > 0 && disk.videosAtWidth < disk.videos;
+}
+
 function companionLabel(version: number): string {
   return `0.2.${version}`;
 }
@@ -37,13 +42,23 @@ export function ThumbnailSizePanel({ refreshKey }: { refreshKey: number }) {
     };
   }, [refreshKey, reload]);
 
-  // While older frames are still being measured, the figures refresh by themselves.
+  // While older frames are still being measured, or a disk's frames are being made again at its
+  // width, the figures refresh by themselves (not while the tab is hidden).
   const measuring = data?.disks.some((disk) => disk.measuredFrames < disk.frames) ?? false;
+  const redoing = data?.disks.some(diskPending) ?? false;
+  const refreshDelay = measuring ? 5000 : redoing ? 15000 : null;
   useEffect(() => {
-    if (!measuring) return;
-    const timer = window.setTimeout(() => setReload((value) => value + 1), 5000);
+    if (refreshDelay === null) return;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (document.hidden) schedule();
+        else setReload((value) => value + 1);
+      }, refreshDelay);
+    };
+    schedule();
     return () => window.clearTimeout(timer);
-  }, [measuring, data]);
+  }, [refreshDelay, data]);
 
   function choose(next: Pending | null) {
     setPending(next);
@@ -199,6 +214,13 @@ export function ThumbnailSizePanel({ refreshKey }: { refreshKey: number }) {
                     <strong>{disk.name}</strong>
                     <span>{`${formatCount(disk.videosAtWidth)} de ${formatCount(disk.videos)} videos en ${disk.width} px · ${formatBytes(disk.bytes)}`}</span>
                     <span className="vc-thumb-progress" aria-hidden="true"><span style={{ width: `${Math.round(done * 100)}%` }} /></span>
+                    {diskPending(disk) ? (
+                      <span className="vc-thumb-disk-hint">
+                        {disk.kind === "s3"
+                          ? "Se rehacen en el próximo escaneo del bucket."
+                          : "Se rehacen en la próxima revisión del Companion: al conectar el disco, al reiniciar el Companion o cada 15 minutos."}
+                      </span>
+                    ) : null}
                   </div>
                   <select
                     value={shownOverride === null ? "general" : String(shownOverride)}

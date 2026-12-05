@@ -2,6 +2,12 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.27 · 2026-12-05
+
+- Makes frames at the size the server asks for (Administration → Captures), and makes again the ones of another size when the disk connects.
+- Only video files are opened, deleted or downloaded, never a program found on the drive.
+- The activity log follows the Companion's language.
+
 ## Server and web 0.2.63 · 2026-12-05
 
 - **Frame size** (Administration → Captures): 480, 640 (the usual one), 960, 1280 (720p), 1920 (1080p) or 3840 px (2160p · 4K), in general or per disk. Before saving it tells how much they would take against the server's free space, and warns when it would not fit.

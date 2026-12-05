@@ -2,6 +2,12 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Companion de Windows 0.2.27 · 2026-12-05
+
+- Hace las capturas al tamaño que pide el servidor (Administración → Capturas) y rehace las de otro tamaño al conectar el disco.
+- Solo se abren, borran o descargan archivos de video, nunca un programa que haya en el disco.
+- El registro de actividad sigue el idioma del Companion.
+
 ## Servidor y web 0.2.63 · 2026-12-05
 
 - **Tamaño de las capturas** (Administración → Capturas): 480, 640 (el de siempre), 960, 1280 (720p), 1920 (1080p) o 3840 px (2160p · 4K), en general o por disco. Antes de guardar dice cuánto ocuparían frente al espacio libre del servidor y avisa si no alcanza.
