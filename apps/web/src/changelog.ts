@@ -26,6 +26,14 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.66",
+    date: "2026-12-05",
+    items: [
+      { es: "Los controles del reproductor de la web aparecen con solo pasar el mouse por encima, y se esconden (con el puntero) cuando se queda quieto o sale del video.", en: "The web player's controls show as soon as the mouse moves over it, and hide (with the pointer) when it rests or leaves the video." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.65",
     date: "2026-12-05",
     items: [

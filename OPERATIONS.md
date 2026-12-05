@@ -17,6 +17,11 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.66
+
+- The browser's player shows its controls while the mouse moves over it (a click no longer hides them; a tap on a phone still toggles them).
+- No migration and no new settings.
+
 ## Upgrading to 0.2.65
 
 - **The browser's player** now looks like the Android app's (title bar, time bar with mute, previous, play, next, fit, picture in picture and fullscreen) and keeps the size of the detail's picture, which stays as its poster with a loading circle until the first frame.

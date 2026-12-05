@@ -2,6 +2,10 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.66 · 2026-12-05
+
+- The web player's controls show as soon as the mouse moves over it, and hide (with the pointer) when it rests or leaves the video.
+
 ## Server and web 0.2.65 · 2026-12-05
 
 - **The web player looks like the app's**: title and shuffle on top; at the bottom the time bar with mute, previous, play, next, fit (fit, fill or stretch), picture in picture and full screen.

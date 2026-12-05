@@ -2,6 +2,10 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.66 · 2026-12-05
+
+- Los controles del reproductor de la web aparecen con solo pasar el mouse por encima, y se esconden (con el puntero) cuando se queda quieto o sale del video.
+
 ## Servidor y web 0.2.65 · 2026-12-05
 
 - **El reproductor de la web se ve como el de la app**: título y aleatorio arriba; abajo la barra de tiempo con silenciar, anterior, reproducir, siguiente, ajuste (ajustar, llenar o estirar), imagen en imagen y pantalla completa.
