@@ -26,6 +26,14 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.62",
+    date: "2026-12-05",
+    items: [
+      { es: "**Zoom en el visor de capturas** (detalle y Review): la rueda acerca y aleja donde está el puntero, con zoom se arrastra la imagen, el doble clic alterna 2,5×, y las teclas `+`, `-` y `0` también sirven. En el teléfono, pellizcar con dos dedos.", en: "**Zoom in the frame viewer** (detail and Review): the wheel zooms in and out where the pointer is, a zoomed image can be dragged, a double click toggles 2.5×, and the `+`, `-` and `0` keys work too. On a phone, pinch with two fingers." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.61",
     date: "2026-11-30",
     items: [

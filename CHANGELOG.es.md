@@ -2,6 +2,10 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.62 · 2026-12-05
+
+- **Zoom en el visor de capturas** (detalle y Review): la rueda acerca y aleja donde está el puntero, con zoom se arrastra la imagen, el doble clic alterna 2,5×, y las teclas `+`, `-` y `0` también sirven. En el teléfono, pellizcar con dos dedos.
+
 ## Servidor y web 0.2.61 · 2026-11-30
 
 - Al pasar de página con **Anterior** o **Siguiente**, la lista sube sola hasta el primer video de la página nueva.
