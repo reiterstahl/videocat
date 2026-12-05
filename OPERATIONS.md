@@ -17,6 +17,17 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.64
+
+- **Administration → Captures**: while a disk still has frames at another width, its row says when they are made again (when the disk connects, when the Companion restarts or every 15 minutes; a bucket, on its next scan), and the page refreshes every 15 seconds until they are.
+- **Previous in the Android app's player** (app 1.3.0): the page keeps the videos played since the player opened and hands the previous one back (`canPrevious` and the `previous` event, ANDROID_APP_PLAN.es.md). Older apps ignore it.
+- No migration and no new settings.
+
+## Android app 1.3.0
+
+- New player controls (title bar with audio track, subtitles and shuffle; lock, previous, play, next, fit and picture in picture at the bottom) and gestures anywhere on the picture: sideways seeks, up or down sets the volume (right half) and the brightness (left half).
+- Previous restarts the video, or within its first 3 seconds plays the one watched before; that second part needs stack 0.2.64.
+
 ## Windows Companion 0.2.27
 
 - Stable release of the 0.2.27 beta, tested on a real PC: installed Companions update on their own. It brings frames at the width set in Administration → Captures, and everything in the 0.2.26 and 0.2.25 betas (only video files are opened, deleted or downloaded; the tray asks the agent; the activity log in the Companion's language).

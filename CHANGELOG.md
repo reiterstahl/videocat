@@ -2,6 +2,17 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Android app 1.3.0 · 2026-12-05
+
+- **New player**: the title on top with audio track, subtitles and shuffle; at the bottom the time bar with lock, previous, play, next, fit (fit, fill or stretch) and picture in picture.
+- **Gestures anywhere on the picture**: sideways seeks; up or down on the right half sets the volume, and on the left half the brightness (back to normal when the player closes). The top and bottom edges stay with the system.
+- **Previous** goes back to the start of the video, or within its first 3 seconds to the video you watched before (with server 0.2.64).
+
+## Server and web 0.2.64 · 2026-12-05
+
+- **Captures** says when each disk's frames are made again (when it connects, when the Companion restarts or every 15 minutes; a bucket, on its next scan) and the progress updates by itself.
+- In Android app 1.3.0, **Previous** goes back to the video you watched before.
+
 ## Windows Companion 0.2.27 · 2026-12-05
 
 - Makes frames at the size the server asks for (Administration → Captures), and makes again the ones of another size when the disk connects.

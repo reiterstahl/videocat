@@ -25,6 +25,25 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "android",
+    version: "1.3.0",
+    date: "2026-12-05",
+    items: [
+      { es: "**Reproductor nuevo**: arriba el título con pista de audio, subtítulos y aleatorio; abajo la barra de tiempo con candado, anterior, reproducir, siguiente, ajuste (ajustar, llenar o estirar) e imagen en imagen.", en: "**New player**: the title on top with audio track, subtitles and shuffle; at the bottom the time bar with lock, previous, play, next, fit (fit, fill or stretch) and picture in picture." },
+      { es: "**Gestos en toda la pantalla**: de lado adelanta o atrasa; arriba o abajo en la mitad derecha cambia el volumen, y en la izquierda el brillo (vuelve al cerrar el reproductor). Los bordes de arriba y abajo quedan para el sistema.", en: "**Gestures anywhere on the picture**: sideways seeks; up or down on the right half sets the volume, and on the left half the brightness (back to normal when the player closes). The top and bottom edges stay with the system." },
+      { es: "**Anterior** vuelve al inicio del video, o en sus primeros 3 segundos al video que viste antes (con el servidor 0.2.64).", en: "**Previous** goes back to the start of the video, or within its first 3 seconds to the video you watched before (with server 0.2.64)." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.64",
+    date: "2026-12-05",
+    items: [
+      { es: "**Capturas** dice cuándo se rehacen las de cada disco (al conectarlo, al reiniciar el Companion o cada 15 minutos; un bucket, en su próximo escaneo) y el avance se actualiza solo.", en: "**Captures** says when each disk's frames are made again (when it connects, when the Companion restarts or every 15 minutes; a bucket, on its next scan) and the progress updates by itself." },
+      { es: "En la app de Android 1.3.0, **Anterior** vuelve al video que viste antes.", en: "In Android app 1.3.0, **Previous** goes back to the video you watched before." }
+    ]
+  },
+  {
     product: "companion",
     version: "0.2.27",
     date: "2026-12-05",

@@ -2,6 +2,17 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## App para Android 1.3.0 · 2026-12-05
+
+- **Reproductor nuevo**: arriba el título con pista de audio, subtítulos y aleatorio; abajo la barra de tiempo con candado, anterior, reproducir, siguiente, ajuste (ajustar, llenar o estirar) e imagen en imagen.
+- **Gestos en toda la pantalla**: de lado adelanta o atrasa; arriba o abajo en la mitad derecha cambia el volumen, y en la izquierda el brillo (vuelve al cerrar el reproductor). Los bordes de arriba y abajo quedan para el sistema.
+- **Anterior** vuelve al inicio del video, o en sus primeros 3 segundos al video que viste antes (con el servidor 0.2.64).
+
+## Servidor y web 0.2.64 · 2026-12-05
+
+- **Capturas** dice cuándo se rehacen las de cada disco (al conectarlo, al reiniciar el Companion o cada 15 minutos; un bucket, en su próximo escaneo) y el avance se actualiza solo.
+- En la app de Android 1.3.0, **Anterior** vuelve al video que viste antes.
+
 ## Companion de Windows 0.2.27 · 2026-12-05
 
 - Hace las capturas al tamaño que pide el servidor (Administración → Capturas) y rehace las de otro tamaño al conectar el disco.

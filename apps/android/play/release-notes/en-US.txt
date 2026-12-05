@@ -1,0 +1,1 @@
+New player: the title with audio track, subtitles and shuffle on top; lock, previous, next, fit and picture in picture at the bottom. Gestures anywhere on the picture: sideways seeks, up or down sets the volume (right) or the brightness (left). Previous goes back to the video you watched before (server 0.2.64).

@@ -6,6 +6,9 @@
 #                    title.txt, short-description.txt and full-description.txt, and from images/,
 #                    icon.png and <language>/feature.png and phone-N.png (replacing what was there),
 #                    and details.json (default language, contact email and website)
+#   play.sh internal <file.aab> <versionName>
+#                    uploads the bundle and rolls it out to the internal testing track, with the
+#                    notes in release-notes/<language>.txt
 set -euo pipefail
 PACKAGE="${PLAY_PACKAGE:-app.videocat.android}"
 API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PACKAGE"
@@ -50,6 +53,8 @@ send() {
   out="$(mktemp)"
   if [ "$kind" = json ]; then
     status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" --data "$payload" "$url")"
+  elif [ "$kind" = bundle ]; then
+    status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@$payload" "$url")"
   else
     status="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: image/png" --data-binary "@$payload" "$url")"
   fi
@@ -103,6 +108,33 @@ case "${1:-status}" in
     done
     send PUT "$API/edits/$edit/details" json "$(jq -c . "$PLAY_DIR/details.json")" >/dev/null
     echo "Details: $(jq -r '"\(.contactEmail) · \(.contactWebsite) · default \(.defaultLanguage)"' "$PLAY_DIR/details.json")"
+    call POST "/edits/$edit:commit" >/dev/null
+    committed=1
+    echo "Committed."
+    ;;
+  internal)
+    aab="${2:?usage: play.sh internal <file.aab> <versionName>}"
+    name="${3:?usage: play.sh internal <file.aab> <versionName>}"
+    edit="$(call POST /edits | jq -r .id)"
+    committed=""
+    trap '[ -n "$committed" ] || call DELETE "/edits/$edit" >/dev/null || true' EXIT
+    code="$(send POST "$UPLOAD/edits/$edit/bundles?uploadType=media" bundle "$aab" | jq -r .versionCode)"
+    echo "Bundle uploaded: versionCode $code"
+    notes="$(for file in "$PLAY_DIR"/release-notes/*.txt; do
+      jq -n --arg language "$(basename "$file" .txt)" --rawfile text "$file" '{language: $language, text: ($text | rtrimstr("\n"))}'
+    done | jq -s .)"
+    release() {
+      jq -cn --arg name "$name" --arg code "$code" --arg status "$1" --argjson notes "$notes" \
+        '{track: "internal", releases: [{name: $name, versionCodes: [$code], status: $status, releaseNotes: $notes}]}'
+    }
+    # An app that was never rolled out anywhere only takes draft releases: then it waits in Play
+    # Console for «Roll out».
+    if send PUT "$API/edits/$edit/tracks/internal" json "$(release completed)" >/dev/null; then
+      echo "Internal testing: $name rolled out."
+    else
+      send PUT "$API/edits/$edit/tracks/internal" json "$(release draft)" >/dev/null
+      echo "::warning::Internal testing: $name saved as a draft; roll it out in Play Console."
+    fi
     call POST "/edits/$edit:commit" >/dev/null
     committed=1
     echo "Committed."

@@ -1,0 +1,1 @@
+Reproductor nuevo: título con pista de audio, subtítulos y aleatorio arriba; candado, anterior, siguiente, ajuste e imagen en imagen abajo. Gestos en toda la pantalla: de lado adelanta o atrasa, arriba o abajo cambia el volumen (derecha) o el brillo (izquierda). Anterior vuelve al video que viste antes (servidor 0.2.64).

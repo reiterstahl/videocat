@@ -14,3 +14,9 @@ The screenshots come from the demo catalog, inside the app, in the dark theme:
 `E2E_SEED=1 npx playwright test -c e2e/playwright.store.config.ts` (against a disposable Postgres, as the
 other e2e tests) writes `images/<language>/phone-N.png`. Write texts that keep to the limits in
 WEBSITE_BRIEF.md («Límites y afirmaciones que deben evitarse»).
+
+## Release notes
+
+`release-notes/<language>.txt` (500 characters at most): what a new version brings, shown in Play.
+`release-android.yml` with *play* uploads the AAB to the internal testing track with these notes
+(`play.sh internal`), so update them with every version.

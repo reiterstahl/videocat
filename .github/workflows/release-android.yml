@@ -23,6 +23,10 @@ on:
         description: "Mark the release as a prerelease (a version still being tested)"
         type: boolean
         default: true
+      play:
+        description: "Upload the AAB to Google Play's internal testing track"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -151,3 +155,11 @@ jobs:
           EOF
           gh release create "$tag" --target "$GITHUB_SHA" --title "VideoCAT Android $VERSION" --notes-file notes.md "${flags[@]}" \
             "dist/VideoCAT-Android-$VERSION.apk" "dist/VideoCAT-Android-$VERSION.apk.sha256"
+
+      - name: Upload to Google Play (internal testing)
+        if: inputs.play
+        working-directory: .
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: .github/scripts/play.sh internal "apps/android/dist/VideoCAT-Android-$VERSION.aab" "$VERSION"

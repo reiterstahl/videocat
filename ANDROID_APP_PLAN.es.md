@@ -172,7 +172,7 @@ gh secret set ANDROID_KEY_ALIAS -R reiterstahl/videocat --body videocat
 gh secret set ANDROID_KEY_PASSWORD -R reiterstahl/videocat
 ```
 
-Después, Actions → **Release Android app** → *Run workflow*. Con *publish* crea la release y adjunta el APK; el AAB para Play queda en los artefactos de la ejecución. El resumen de la ejecución muestra el SHA-256 del certificado, que debe ser el mismo en todas las versiones.
+Después, Actions → **Release Android app** → *Run workflow*. Con *publish* crea la release y adjunta el APK; el AAB para Play queda en los artefactos de la ejecución, y con *play* además lo sube a la prueba interna de Google Play con las notas de `apps/android/play/release-notes/` (`play.sh internal`, cuenta de servicio `PLAY_SERVICE_ACCOUNT_JSON`). El resumen de la ejecución muestra el SHA-256 del certificado, que debe ser el mismo en todas las versiones.
 
 Para cada versión nueva, subir `versionCode` en uno y `versionName` en `apps/android/app/build.gradle.kts`.
 

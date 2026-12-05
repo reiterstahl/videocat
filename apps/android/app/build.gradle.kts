@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode goes up by one with every published build; Play and Android refuse a lower one.
-        versionCode = 9
-        versionName = "1.2.0"
+        versionCode = 10
+        versionName = "1.3.0"
         // Only to try the update locally: a build that pretends to be an older version.
         (findProperty("videocatVersionCode") as String?)?.let { versionCode = it.toInt() }
         (findProperty("videocatVersionName") as String?)?.let { versionName = it }
