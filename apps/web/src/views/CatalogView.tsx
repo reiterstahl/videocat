@@ -663,6 +663,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
             canOpenPrevious={canOpenPrevious}
             canOpenNext={shuffleDetail ? true : canOpenNext}
             onPrevious={() => openAdjacentDetail(-1)}
+            onOpenFile={openDetail}
             onNext={() => (shuffleDetail ? shuffleDetail.advance() : openAdjacentDetail(1))}
             onRandom={(excludeId) => (shuffleDetail ? shuffleDetail.advance() : openRandomConnectedDetail(excludeId))}
             shuffleQueue={shuffleDetail ? { label: shuffleDetail.label, autoPlay: shuffleDetail.autoPlay } : undefined}

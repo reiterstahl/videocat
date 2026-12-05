@@ -54,14 +54,15 @@ test("the native player is used only when the app announces it and has play()", 
   assert.equal(nativePlayer(bridge(["play"])), null, "announced but without play()");
   const player = nativePlayer(bridge(["play"], { play: (json: string) => plays.push(json), stop: () => { throw new Error("gone"); } }));
   assert.ok(player);
-  player.play({ url: "https://cat.example/api/streams/a/content", title: "x.mkv", subtitle: "", position: 3, shuffle: true, canNext: false, canRandom: true });
-  assert.deepEqual(JSON.parse(plays[0]), { url: "https://cat.example/api/streams/a/content", title: "x.mkv", subtitle: "", position: 3, shuffle: true, canNext: false, canRandom: true });
+  player.play({ url: "https://cat.example/api/streams/a/content", title: "x.mkv", subtitle: "", position: 3, shuffle: true, canNext: false, canRandom: true, canPrevious: false });
+  assert.deepEqual(JSON.parse(plays[0]), { url: "https://cat.example/api/streams/a/content", title: "x.mkv", subtitle: "", position: 3, shuffle: true, canNext: false, canRandom: true, canPrevious: false });
   // A bridge that throws on stop() does not break the page.
   player.stop();
 });
 
 test("native player events are read strictly", () => {
   assert.deepEqual(readNativePlayerEvent({ type: "next" }), { type: "next" });
+  assert.deepEqual(readNativePlayerEvent({ type: "previous" }), { type: "previous" });
   assert.deepEqual(readNativePlayerEvent({ type: "closed", position: 12.5 }), { type: "closed", position: 12.5 });
   assert.deepEqual(readNativePlayerEvent({ type: "closed", position: -3 }), { type: "closed", position: 0 });
   assert.deepEqual(readNativePlayerEvent({ type: "error", position: "x", format: "yes" }), { type: "error", position: 0, format: false });

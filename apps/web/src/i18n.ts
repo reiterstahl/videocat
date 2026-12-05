@@ -1106,6 +1106,7 @@ const en: Record<string, string> = {
   "Eligiendo otro video al azar...": "Choosing another random video...",
   "No hay discos conectados disponibles para elegir otro video al azar.": "No connected drives are available to choose another random video.",
   "No se pudo elegir otro video al azar.": "Could not choose another random video.",
+  "No se pudo abrir el video anterior.": "Could not open the previous video.",
   "Companion desconectado": "Companion is offline",
   "No hay discos conectados disponibles": "No connected disks are available",
   "No hay otro video reproducible disponible en los discos conectados": "No other playable video is available on connected disks",

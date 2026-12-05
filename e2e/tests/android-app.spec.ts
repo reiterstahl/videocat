@@ -179,7 +179,7 @@ async function withRemotePlayback(page: Page) {
   return { sessions, deleted };
 }
 
-type NativeState = { plays: Array<{ url: string; title: string; position: number; shuffle: boolean; canNext: boolean }>; stops: number };
+type NativeState = { plays: Array<{ url: string; title: string; position: number; shuffle: boolean; canNext: boolean; canPrevious: boolean }>; stops: number };
 const nativeState = (page: Page) => page.evaluate(() => (window as unknown as { nativeState: NativeState }).nativeState);
 const sendNative = (page: Page, event: object) =>
   page.evaluate((payload) => (window as unknown as { videocatAndroidPlayer: (event: object) => void }).videocatAndroidPlayer(payload), event);
@@ -194,7 +194,7 @@ test("inside the app the video plays in the native player, and Next and closing 
 
   await expect.poll(async () => (await nativeState(page)).plays.length).toBe(1);
   const first = (await nativeState(page)).plays[0];
-  expect(first).toMatchObject({ url: `${new URL(page.url()).origin}/api/streams/${sessions[0]}/content`, title, position: 0, shuffle: false, canNext: true });
+  expect(first).toMatchObject({ url: `${new URL(page.url()).origin}/api/streams/${sessions[0]}/content`, title, position: 0, shuffle: false, canNext: true, canPrevious: false });
   await expect(page.getByText("Reproduciendo en el reproductor de la app.")).toBeVisible();
   await expect(page.locator(".vc-detail video")).toHaveCount(0);
 
@@ -204,11 +204,21 @@ test("inside the app the video plays in the native player, and Next and closing 
   const second = (await nativeState(page)).plays[1];
   expect(second.url).toContain(sessions[1]);
   expect(second.title).not.toBe(title);
+  expect(second.canPrevious).toBe(true);
   await expect.poll(() => deleted).toContain(sessions[0]);
+
+  // Previous on the native player: back to the video played before, from the start.
+  await sendNative(page, { type: "previous" });
+  await expect.poll(async () => (await nativeState(page)).plays.length).toBe(3);
+  const third = (await nativeState(page)).plays[2];
+  expect(third).toMatchObject({ title, position: 0, canPrevious: false });
+  expect(third.url).toContain(sessions[2]);
+  await expect(page.locator(".vc-detail .vc-detail-title h2")).toHaveText(title);
+  await expect.poll(() => deleted).toContain(sessions[1]);
 
   // Closed in the app: the page ends the session and does not ask the app to stop again.
   await sendNative(page, { type: "closed", position: 31.5 });
-  await expect.poll(() => deleted).toContain(sessions[1]);
+  await expect.poll(() => deleted).toContain(sessions[2]);
   expect((await nativeState(page)).stops).toBe(0);
   await expect(page.getByText("Reproduciendo en el reproductor de la app.")).toHaveCount(0);
 });

@@ -2800,6 +2800,7 @@ export function App() {
           canOpenNext={canOpenNext}
           onPrevious={() => openAdjacentDetail(-1)}
           onNext={() => openAdjacentDetail(1)}
+          onOpenFile={openDetail}
           onRandom={(excludeId) => openRandomConnectedDetail(excludeId)}
           onClose={() => setSelected(null)}
           categories={facets.curationStatuses}

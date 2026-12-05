@@ -60,6 +60,7 @@ export function FileDetail({
   canOpenPrevious,
   canOpenNext,
   onPrevious,
+  onOpenFile,
   onNext,
   onRandom,
   onClose,
@@ -80,6 +81,8 @@ export function FileDetail({
   canOpenPrevious: boolean;
   canOpenNext: boolean;
   onPrevious: () => Promise<void> | void;
+  // Opens a given video: «Anterior» in the app's player goes back to one played before.
+  onOpenFile: (file: Pick<VideoFile, "id">) => Promise<void> | void;
   onNext: () => Promise<void> | void;
   onRandom: (excludeId: string) => Promise<void> | void;
   onClose: () => void;
@@ -227,6 +230,8 @@ export function FileDetail({
     // startRemotePlayback reads the current file; it is not a dependency of when to start.
   }, [shuffleQueue?.autoPlay, file.id]);
 
+  // The videos played in the app's player since it opened, oldest first, for its «Anterior».
+  const nativeHistoryRef = useRef<string[]>([]);
   const nativeEventRef = useRef(handleNativeEvent);
   nativeEventRef.current = handleNativeEvent;
   useEffect(() => (native ? listenToNativePlayer((event) => nativeEventRef.current(event)) : undefined), [native]);
@@ -414,6 +419,7 @@ export function FileDetail({
   function closeNativePlayerAfterError() {
     if (!nativeActiveRef.current) return;
     nativeActiveRef.current = false;
+    nativeHistoryRef.current = [];
     native?.stop();
   }
 
@@ -426,6 +432,9 @@ export function FileDetail({
     setRemoteUrl(null);
     setRemoteState("playing");
     setRemoteMessage("Reproduciendo en el reproductor de la app.");
+    const history = nativeHistoryRef.current;
+    if (history[history.length - 1] !== file.id) history.push(file.id);
+    if (history.length > 200) history.splice(0, history.length - 200);
     native.play({
       url: new URL(`/api/streams/${sessionId}/content`, window.location.origin).toString(),
       title: file.filename,
@@ -434,7 +443,8 @@ export function FileDetail({
       shuffle: remoteShuffleEnabled,
       canNext: canOpenNext,
       // What moveToRandomDetail needs to choose another video.
-      canRandom: companionOnline && companionMountedDiskIds.length > 0
+      canRandom: companionOnline && companionMountedDiskIds.length > 0,
+      canPrevious: history.length > 1
     });
     remoteResumeTimeRef.current = 0;
   }
@@ -452,11 +462,15 @@ export function FileDetail({
       case "next":
         advanceRemotePlayback();
         return;
+      case "previous":
+        void moveToPlayedDetail();
+        return;
       case "ended":
         if (remoteShuffleEnabled || shuffleQueue) void moveToRandomDetail(true);
         else void stopRemotePlayback("Reproducción remota finalizada.");
         return;
       case "closed":
+        nativeHistoryRef.current = [];
         void stopRemotePlayback("", true, false);
         return;
       case "error": {
@@ -699,6 +713,24 @@ export function FileDetail({
       closeNativePlayerAfterError();
       setRemoteMessage(error instanceof Error ? error.message : "No se pudo elegir otro video al azar.");
       revealRemoteControls();
+    }
+  }
+
+  // «Anterior» in the app's player: the video played before this one, which plays from the start.
+  async function moveToPlayedDetail() {
+    const history = nativeHistoryRef.current;
+    const previousId = history[history.length - 2];
+    if (!previousId) return;
+    // Both come off: the previous one goes back on when it plays.
+    history.splice(-2, 2);
+    prepareRemoteTransition();
+    try {
+      await onOpenFile({ id: previousId });
+    } catch (error) {
+      remotePlayNextRef.current = null;
+      setRemoteState("error");
+      closeNativePlayerAfterError();
+      setRemoteMessage(error instanceof Error ? error.message : "No se pudo abrir el video anterior.");
     }
   }
 

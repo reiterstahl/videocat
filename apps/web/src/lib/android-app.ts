@@ -92,11 +92,16 @@ export type NativePlaybackRequest = {
   shuffle: boolean;
   canNext: boolean;
   canRandom: boolean;
+  // A video played before this one in the same player session, for «Anterior» (app 1.3.0 on;
+  // older apps ignore it and their Previous goes back to the start).
+  canPrevious: boolean;
 };
 
 // What the native player reports back through window.videocatAndroidPlayer(event).
 export type NativePlayerEvent =
   | { type: "next" }
+  // «Anterior» within the first seconds: the video played before this one.
+  | { type: "previous" }
   | { type: "ended" }
   | { type: "shuffle"; enabled: boolean }
   | { type: "closed"; position: number }
@@ -143,6 +148,7 @@ export function readNativePlayerEvent(raw: unknown): NativePlayerEvent | null {
   const event = raw as Record<string, unknown>;
   switch (event.type) {
     case "next":
+    case "previous":
     case "ended":
       return { type: event.type };
     case "shuffle":
