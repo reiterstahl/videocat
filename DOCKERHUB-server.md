@@ -68,7 +68,7 @@ Thumbnails live in `/data/video-catalog/thumbnails`, mounted by Compose as the `
 
 ## Tags and platforms
 
-- `0.2.67`, `0.2.66`, … — versioned, stable tags. Prefer them for predictable deployments.
+- `0.2.68`, `0.2.67`, … — versioned, stable tags. Prefer them for predictable deployments.
 - `latest` — the newest published release.
 
 Images are built for `linux/amd64` and `linux/arm64`.

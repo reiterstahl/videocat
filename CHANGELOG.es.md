@@ -9,11 +9,6 @@ Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app par
 - **Disco en riesgo** pasa a ser un escudo discreto junto al lápiz de renombrar, en Administración; al pasar el cursor explica qué hace.
 - Un video cortado (más corto de lo que dice su cabecera) queda marcado como incompleto y ya no se reintentan sus capturas en cada revisión, hasta que el archivo cambie.
 
-## Companion de Windows 0.2.28-beta.2 (versión de prueba) · 2026-12-06
-
-- Si una captura no se puede leer, busca la imagen un poco más adelante (2, 10 y 30 s) y después un poco antes, sin repetir la captura anterior; ahora también ante errores de datos dentro del video.
-- Un video que se corta antes de lo que dice su cabecera se avisa como tal («no tiene imagen después de 1:25»), con las capturas que sí tiene, y deja de insistir tras tres capturas seguidas sin imagen.
-
 ## Companion de Windows 0.2.28-beta.1 (versión de prueba) · 2026-12-06
 
 - Trae su propio FFmpeg: ya no hace falta instalarlo aparte para leer los videos y hacer las capturas.

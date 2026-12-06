@@ -37,16 +37,6 @@ export const changelog: ChangelogEntry[] = [
   },
   {
     product: "companion",
-    version: "0.2.28-beta.2",
-    date: "2026-12-06",
-    prerelease: true,
-    items: [
-      { es: "Si una captura no se puede leer, busca la imagen un poco más adelante (2, 10 y 30 s) y después un poco antes, sin repetir la captura anterior; ahora también ante errores de datos dentro del video.", en: "If a frame cannot be read, it looks for the picture a little further on (2, 10 and 30 s) and then a little before, without repeating the previous frame; now also on data errors inside the video." },
-      { es: "Un video que se corta antes de lo que dice su cabecera se avisa como tal («no tiene imagen después de 1:25»), con las capturas que sí tiene, y deja de insistir tras tres capturas seguidas sin imagen.", en: "A video that stops before its header says is reported as such («has no picture after 1:25»), with the frames it does have, and it stops trying after three frames in a row without a picture." }
-    ]
-  },
-  {
-    product: "companion",
     version: "0.2.28-beta.1",
     date: "2026-12-06",
     prerelease: true,

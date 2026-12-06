@@ -24,6 +24,13 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
 - **Copies in progress**: a file created or modified in the last 5 minutes that changes between two looks 1.5 s apart waits for the next check. While the drive's free space drops faster than 8 MB/s (`COMPANION_BUSY_WRITE_MBPS`), videos are catalogued and their frames and fingerprints wait (the server asks for them on the next scan).
 - Includes everything in 0.2.27. Works with any stack from 0.2.63.
 
+## Upgrading to 0.2.68
+
+- No migration and no new setting.
+- **Loading**: the page shows the logo's cat closing its eyes while it checks the session (inside the Android app, the same one as its starting screen), and grey shapes of what is coming instead of "Cargando..." texts, in the browser too.
+- **Drive at risk** (Administration) is now a shield icon beside the rename pencil, with a tooltip; the "En riesgo" label stays under the name.
+- **Cut videos**: a file stored by Companion 0.2.28-beta.2+ as incomplete after its frames ("no picture after 1:25") is no longer queued for frame repair on every check; it is read again when it changes.
+
 ## Upgrading to 0.2.67
 
 - **Duplicates** shows every copy's full name and folder (never cut) and marks the words that differ from the other copy.
