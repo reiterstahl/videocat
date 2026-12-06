@@ -40,12 +40,13 @@ import { ProtectedPinModal } from "./components/ProtectedPinModal";
 import { RecoverableSpaceModal } from "./components/RecoverableSpaceModal";
 import { ReviewSession } from "./components/ReviewSession";
 import { LoginScreen } from "./components/LoginScreen";
+import { BlinkingCat } from "./components/BlinkingCat";
 import { useCompanionStatus } from "./hooks/useCompanionStatus";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { useThemePreferences } from "./hooks/useThemePreferences";
 import { type Language, languageLabel, normalizeLanguage, observeLocalization } from "./i18n";
 import { api, thumbnailSrc } from "./lib/api";
-import { androidDeviceLogin, androidProtectedUnlock, listenToAndroidSessionRefresh } from "./lib/android-app";
+import { androidApp, androidDeviceLogin, androidProtectedUnlock, listenToAndroidSessionRefresh } from "./lib/android-app";
 import {
   defaultCategoryColor,
   maxFilterWidth,
@@ -2300,7 +2301,9 @@ export function App() {
   }
 
   if (!sessionChecked) {
-    return <div className="boot">VideoCAT</div>;
+    // Inside the Android app, the same cat as its starting screen, on the same background.
+    const inApp = androidApp() !== null;
+    return <div className={`boot${inApp ? " is-app" : ""}`}><BlinkingCat size={inApp ? 288 : 160} /></div>;
   }
 
   if (!authenticated) {

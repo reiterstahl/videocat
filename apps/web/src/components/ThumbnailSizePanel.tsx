@@ -4,6 +4,7 @@ import { formatBytes } from "@videocat/shared";
 import { api } from "../lib/api";
 import { formatCount } from "../lib/app-helpers";
 import { disksFollowingGeneral, estimateWidthChange, widthNames, type ThumbnailDiskUsage, type ThumbnailSizeResponse } from "../lib/thumbnail-estimate";
+import { LoadingState } from "./Skeleton";
 
 // A change waiting for «Guardar»: the general width, or one disk's own width (null: the general one).
 type Pending = { scope: "general"; width: number } | { scope: "disk"; diskId: string; override: number | null };
@@ -98,7 +99,7 @@ export function ThumbnailSizePanel({ refreshKey }: { refreshKey: number }) {
             <h2 id="admin-thumbnails-title"><Images size={16} aria-hidden="true" /> Capturas</h2>
           </div>
         </div>
-        <div className="vc-panel-body">{error ? <div className="form-error">{error}</div> : <div className="loading">Cargando...</div>}</div>
+        <div className="vc-panel-body">{error ? <div className="form-error">{error}</div> : <LoadingState rows={2} />}</div>
       </section>
     );
   }

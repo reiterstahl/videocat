@@ -19,7 +19,7 @@ import type {
   VisibleFolder
 } from "../lib/app-types";
 import type { VideoFile } from "../types";
-import { CatalogSkeleton, LoadingState, Skeleton, showsSkeletons } from "../components/Skeleton";
+import { CatalogSkeleton, LoadingState, Skeleton } from "../components/Skeleton";
 
 export type CatalogViewProps = {
   activeCatalogFilters: Array<{ key: string; label: string; onRemove: () => void }>;
@@ -395,7 +395,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
         <div className={`vc-results-toolbar ${browsingFolders ? "is-folders" : ""}`}>
           {browsingFolders ? <strong className="vc-folder-title"><Folder size={17} aria-hidden="true" /> Carpetas</strong> : null}
           <span className="vc-results-count">
-            {loading && files.length === 0 && showsSkeletons() ? (
+            {loading && files.length === 0 ? (
               <Skeleton className="vc-skel-title" />
             ) : (
               <strong>{`${total.toLocaleString(locale)} ${total === 1 ? "video" : "videos"}`}</strong>
@@ -547,7 +547,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
                 ))}
               </div>
             ) : null}
-            {loading && files.length === 0 && showsSkeletons() ? <CatalogSkeleton /> : loading ? <div className="loading">Cargando...</div> : null}
+            {loading ? <CatalogSkeleton count={files.length === 0 ? 6 : 3} /> : null}
             {!loading && files.length === 0 ? <div className="empty">No hay archivos para estos filtros.</div> : null}
           </div>
         ) : (
@@ -622,7 +622,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
                 ))}
               </tbody>
             </table>
-            {loading && files.length === 0 ? <LoadingState /> : loading ? <div className="loading">Cargando...</div> : null}
+            {loading ? <LoadingState rows={files.length === 0 ? 4 : 2} /> : null}
             {!loading && files.length === 0 ? <div className="empty">No hay archivos para estos filtros.</div> : null}
           </div>
 

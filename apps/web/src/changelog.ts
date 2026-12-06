@@ -25,6 +25,27 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "stack",
+    version: "0.2.68",
+    date: "2026-12-06",
+    items: [
+      { es: "Al abrir VideoCAT, el gato del logo cierra los ojos despacio mientras se comprueba la sesión; en la app de Android es el mismo de la pantalla de inicio, sin saltos.", en: "When VideoCAT opens, the logo's cat slowly closes its eyes while the session is checked; in the Android app it is the same one as the starting screen, without a jump." },
+      { es: "Lo que todavía está cargando se ve como formas grises con la forma de lo que viene (tarjetas, grupos de Duplicados, filas, el mapa de carpetas), también en el navegador, en vez de «Cargando…».", en: "What is still loading shows as grey shapes of what is coming (cards, Duplicates groups, rows, the folder map), in the browser too, instead of «Loading…»." },
+      { es: "**Disco en riesgo** pasa a ser un escudo discreto junto al lápiz de renombrar, en Administración; al pasar el cursor explica qué hace.", en: "**Drive at risk** becomes a quiet shield beside the rename pencil, in Administration; hovering over it explains what it does." },
+      { es: "Un video cortado (más corto de lo que dice su cabecera) queda marcado como incompleto y ya no se reintentan sus capturas en cada revisión, hasta que el archivo cambie.", en: "A video cut short (shorter than its header says) is marked as incomplete and its frames are no longer retried on every check, until the file changes." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.28-beta.2",
+    date: "2026-12-06",
+    prerelease: true,
+    items: [
+      { es: "Si una captura no se puede leer, busca la imagen un poco más adelante (2, 10 y 30 s) y después un poco antes, sin repetir la captura anterior; ahora también ante errores de datos dentro del video.", en: "If a frame cannot be read, it looks for the picture a little further on (2, 10 and 30 s) and then a little before, without repeating the previous frame; now also on data errors inside the video." },
+      { es: "Un video que se corta antes de lo que dice su cabecera se avisa como tal («no tiene imagen después de 1:25»), con las capturas que sí tiene, y deja de insistir tras tres capturas seguidas sin imagen.", en: "A video that stops before its header says is reported as such («has no picture after 1:25»), with the frames it does have, and it stops trying after three frames in a row without a picture." }
+    ]
+  },
+  {
     product: "companion",
     version: "0.2.28-beta.1",
     date: "2026-12-06",

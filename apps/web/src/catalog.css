@@ -1260,6 +1260,12 @@
   border-radius: 10px;
 }
 
+.vc-skel-hero {
+  width: min(22rem, 80%);
+  height: 1.6rem;
+  margin: 0.2rem 0;
+}
+
 .vc-skel-title {
   width: 7.5rem;
   height: 1.2rem;
@@ -1270,6 +1276,19 @@
   height: 1.1em;
   margin-top: 4px;
   border-radius: 6px;
+}
+
+/* The folder map's skeleton: one large block and three smaller ones, like its tiles. */
+.vc-canvas-skeleton {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  place-items: stretch;
+  padding: 6px;
+}
+
+.vc-canvas-skeleton .vc-skel:first-child {
+  grid-row: 1 / -1;
 }
 
 /* «Carpetas» (components/FolderBrowser.tsx): every folder by name, then the chosen folder's videos. */

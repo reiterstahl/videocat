@@ -581,7 +581,7 @@ export function TransfersView({ refreshKey, onOpenFolders, onOpenDownloads, onCh
             <input value={groupQuery} onChange={(event) => setGroupQuery(event.target.value)} placeholder="Nombre de la carpeta destino" aria-label="Buscar carpeta para agrupar archivos" />
           </label>
           {groupQuery.trim().length >= 3 ? (
-            groupFolders === null ? <div className="loading">Buscando…</div> : groupFolders.length === 0 ? (
+            groupFolders === null ? <LoadingState label="Buscando…" rows={3} /> : groupFolders.length === 0 ? (
               <p className="vc-folders-empty">Ninguna carpeta con ese nombre en el catálogo.</p>
             ) : (
               <ul className="vc-transfers-folder-results">

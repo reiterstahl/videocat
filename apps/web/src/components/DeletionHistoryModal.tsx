@@ -3,6 +3,7 @@ import { Trash2, X } from "lucide-react";
 import { formatBytes } from "@videocat/shared";
 import { dateLabel } from "../lib/app-helpers";
 import type { DeletionHistoryEntry, DeletionHistoryResponse } from "../lib/app-types";
+import { LoadingState } from "./Skeleton";
 
 export function DeletionHistoryModal({
   data,
@@ -105,7 +106,7 @@ export function DeletionHistoryModal({
 
         <div className="deletion-history-table-wrap">
           {loading && !data ? (
-            <div className="empty">Cargando historial de borrados...</div>
+            <LoadingState label="Cargando historial de borrados..." rows={4} />
           ) : entries.length === 0 ? (
             <div className="empty">Aún no hay borrados ni archivos pendientes registrados.</div>
           ) : (

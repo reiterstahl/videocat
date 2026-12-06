@@ -10,7 +10,7 @@ import type {
   FacetResponse
 } from "../lib/app-types";
 import type { VideoFile } from "../types";
-import { LoadingState } from "../components/Skeleton";
+import { DuplicatesSkeleton, Skeleton } from "../components/Skeleton";
 import { DuplicateFileName } from "../components/DuplicateFileName";
 
 export type DuplicatesViewProps = {
@@ -43,7 +43,11 @@ export function DuplicatesView({ allDuplicateGroupCount, auxLoading, diskCount, 
       <div className="vc-review-hero">
         <div className="vc-review-hero-text">
           <span className="vc-overline">Duplicados probables</span>
-          <h2>{`${duplicateGroups.length.toLocaleString(locale)} ${duplicateGroups.length === 1 ? "grupo" : "grupos"} · ${formatBytes(duplicateRecoverableBytes)} recuperables`}</h2>
+          {auxLoading && duplicateGroups.length === 0 ? (
+            <h2 aria-label="Cargando duplicados..."><Skeleton className="vc-skel-hero" /></h2>
+          ) : (
+            <h2>{`${duplicateGroups.length.toLocaleString(locale)} ${duplicateGroups.length === 1 ? "grupo" : "grupos"} · ${formatBytes(duplicateRecoverableBytes)} recuperables`}</h2>
+          )}
           <p>Coincidencias por huella visual, duración y tamaño dentro de los discos seleccionados.</p>
         </div>
         <div className="vc-review-hero-actions">
@@ -63,7 +67,7 @@ export function DuplicatesView({ allDuplicateGroupCount, auxLoading, diskCount, 
 
       <div className="vc-dup-layout">
         <div className="vc-dup-groups">
-          {auxLoading ? <LoadingState /> : null}
+          {auxLoading && duplicateGroups.length === 0 ? <DuplicatesSkeleton /> : null}
           {!auxLoading && duplicateGroups.length === 0 ? (
             partialSelection && allDuplicateGroupCount > 0 ? (
               <div className="empty vc-dup-scope">
@@ -166,7 +170,9 @@ export function DuplicatesView({ allDuplicateGroupCount, auxLoading, diskCount, 
               </ol>
             </>
           ) : (
-            <span className="vc-review-muted">Calculando discos prioritarios...</span>
+            <span className="vc-skel-rows" role="status" aria-label="Calculando discos prioritarios...">
+              {[0, 1, 2].map((row) => <span key={row} className="vc-skel vc-skel-row" aria-hidden="true" />)}
+            </span>
           )}
           <button className="vc-link-button" onClick={() => void openDuplicateDriveRecommendations()} type="button">
             Ver plan completo

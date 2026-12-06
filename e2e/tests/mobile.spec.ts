@@ -234,14 +234,15 @@ test("inside the Android app, the catalog shows loading shapes while its data ar
   await expect(page.locator(".vc-skel")).toHaveCount(0);
 });
 
-test("in a browser the catalog keeps its loading text", async ({ page }) => {
+test("in a browser the catalog shows the same loading shapes, never a loading text", async ({ page }) => {
   await openView(page, "/catalogo");
   const release = await holdCatalogData(page);
   await page.goto("/catalogo");
-  await expect(page.getByText("Cargando...", { exact: true }).first()).toBeVisible();
-  await expect(page.locator(".vc-skel")).toHaveCount(0);
+  await expect(page.locator(".vc-card-skeleton").first()).toBeVisible();
+  await expect(page.getByText("Cargando...", { exact: true })).toHaveCount(0);
   release();
   await expect(page.locator(".vc-card-open").first()).toBeVisible();
+  await expect(page.locator(".vc-skel")).toHaveCount(0);
 });
 
 // On a phone the disks are one summary line; «Elegir» opens them as a vertical list in a sheet,
@@ -413,6 +414,7 @@ test("the next page starts at its first video on a phone", async ({ page }) => {
   await page.getByRole("button", { name: "Siguiente" }).scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "Siguiente" }).click();
   await expect(page.getByRole("spinbutton")).toHaveValue("2");
+  await expect(page.locator(".vc-card-skeleton")).toHaveCount(0);
   // Wait for the smooth scroll to finish before measuring (CLAUDE.md: never mid-transition).
   await expect.poll(async () => {
     const a = await page.evaluate(() => window.scrollY);
@@ -427,6 +429,9 @@ test("the next page starts at its first video on a phone", async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.getByRole("button", { name: "Anterior" }).scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "Anterior" }).click();
+  // The grey cards of the page on its way are replaced by the real ones: measure those.
+  await expect(page.getByRole("spinbutton")).toHaveValue("1");
+  await expect(page.locator(".vc-card-skeleton")).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   expect(Math.round((await page.locator(".vc-card").first().boundingBox())!.y)).toBe(Math.round(before!.y));
   await page.screenshot({ path: "e2e/.results/next-page.png" });

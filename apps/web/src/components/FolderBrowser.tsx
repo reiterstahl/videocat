@@ -3,6 +3,7 @@ import { ArrowLeft, Folder, HardDrive, Search, X } from "lucide-react";
 import { formatBytes } from "@videocat/shared";
 import { api } from "../lib/api";
 import { matchFolders, type FolderEntry } from "../lib/folder-search";
+import { LoadingState } from "./Skeleton";
 
 export type { FolderEntry };
 
@@ -107,7 +108,7 @@ export function FolderBrowser({ diskQuery, refreshKey, locale, onOpen, protected
             : `${data.folders.length.toLocaleString(locale)} ${data.folders.length === 1 ? "carpeta" : "carpetas"}`}
         </p>
       ) : !error ? (
-        <div className="loading">Cargando...</div>
+        <LoadingState rows={5} />
       ) : null}
       <div className="vc-folder-list">
         {shown.map((folder) => (

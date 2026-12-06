@@ -651,3 +651,15 @@
 .vc-dup-scope .vc-button {
   margin-top: 6px;
 }
+
+/* While the groups load: the same group and copy boxes, in grey (components/Skeleton.tsx). */
+.vc-dup-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+.vc-dup-skeleton .vc-dup-file-body {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}

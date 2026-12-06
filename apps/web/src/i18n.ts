@@ -720,6 +720,8 @@ const en: Record<string, string> = {
   "Mayor resolución": "Higher resolution",
   "El otro disco está en riesgo": "The other drive is at risk",
   "Disco en riesgo": "Drive at risk",
+  "Cargando VideoCAT": "Loading VideoCAT",
+  "Cargando duplicados...": "Loading duplicates...",
   "Marcado. Clic para quitar la marca.": "Marked. Click to unmark it.",
   "Clic para marcarlo.": "Click to mark it.",
   "En Duplicados, sus copias se proponen para borrar y se conserva la de cualquier otro disco, aunque la suya sea mejor.": "In Duplicates, its copies are proposed for deletion and the one on any other drive is kept, even when its own is better.",

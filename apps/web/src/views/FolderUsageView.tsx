@@ -9,7 +9,7 @@ import { filterFolderNodes, matchesSearch, searchKey } from "../lib/folder-searc
 import { ConsolidateDialog } from "../components/ConsolidateDialog";
 import { GroupSession } from "../components/GroupSession";
 import type { CatalogLocationScope, FolderFavorite, FolderGroupLocation, FolderGroupMap, FolderGroupNode, FolderGroupSummary, TransferDestination, VideoFile } from "../types";
-import { LoadingState } from "../components/Skeleton";
+import { CanvasSkeleton, LoadingState } from "../components/Skeleton";
 
 type FolderFilesView = { files: VideoFile[]; total: number; totalBytes: number };
 
@@ -534,8 +534,8 @@ export function FolderUsageView({ diskQuery, noDisksSelected, refreshKey, onOpen
                   </button>
                 );
               }) : null}
-              {!filesView && focus && !focusTree && focus.kind !== "files" ? <div className="loading vc-folders-canvas-loading">Abriendo carpeta…</div> : null}
-              {showsFiles && !filesView ? <div className="loading vc-folders-canvas-loading">Cargando videos…</div> : null}
+              {!filesView && focus && !focusTree && focus.kind !== "files" ? <CanvasSkeleton label="Abriendo carpeta…" /> : null}
+              {showsFiles && !filesView ? <CanvasSkeleton label="Cargando videos…" /> : null}
               {mapTerm && !exploring && (filesView ? shownFiles.length === 0 : levelNodes.length === 0) ? (
                 <div className="vc-folders-canvas-loading vc-folders-no-match">{filesView ? `Ningún video de esta carpeta coincide con "${mapSearch.trim()}".` : `Ninguna carpeta coincide con "${mapSearch.trim()}" en este nivel.`}</div>
               ) : null}

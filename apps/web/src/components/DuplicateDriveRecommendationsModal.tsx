@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { formatBytes } from "@videocat/shared";
 import { type Language, translateText } from "../i18n";
 import type { DuplicateDriveRecommendationsResponse } from "../lib/app-types";
+import { LoadingState } from "./Skeleton";
 
 export function DuplicateDriveRecommendationsModal({
   data,
@@ -77,7 +78,7 @@ export function DuplicateDriveRecommendationsModal({
         {error ? <div className="form-error">{error}</div> : null}
 
         {loading && !data ? (
-          <div className="empty">{translateText("Calculando discos prioritarios...", language)}</div>
+          <LoadingState label={translateText("Calculando discos prioritarios...", language)} rows={4} />
         ) : disks.length === 0 ? (
           <div className="empty">{translateText("No hay espacio duplicado atribuible a los discos seleccionados.", language)}</div>
         ) : (

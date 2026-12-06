@@ -5,7 +5,7 @@ import { formatBytes } from "@videocat/shared";
 import { diskUsagePercent, formatCount } from "../lib/app-helpers";
 import type { ViewMode } from "../lib/app-types";
 import type { Disk, Stats } from "../types";
-import { Skeleton, showsSkeletons } from "./Skeleton";
+import { Skeleton } from "./Skeleton";
 
 export type CatalogContextProps = {
   companionLocalOnline: boolean;
@@ -90,8 +90,8 @@ export function CatalogContext({ companionLocalOnline, companionMountedDiskIds, 
   useEffect(() => {
     if (strip) strip.scrollLeft = 0;
   }, [mountedKey, strip]);
-  // Inside the app, until the first numbers arrive: grey shapes instead of zeros.
-  const waiting = stats === null && showsSkeletons();
+  // Until the first numbers arrive: grey shapes instead of zeros.
+  const waiting = stats === null;
 
   const title = viewMode === "downloads" ? "Discos para descargar" : "Discos";
   const connectionMessage = viewMode === "downloads" ? (
