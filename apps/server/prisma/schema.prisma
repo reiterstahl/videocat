@@ -35,6 +35,9 @@ model Disk {
   health               DiskHealth?
   // Width of this disk's frames when it differs from the general one (AppSetting thumbnail_width).
   thumbnailWidth       Int?
+  // Marked in Administración as a drive at risk: in Duplicados its copies are the ones proposed
+  // for deletion, and the copy on any other drive is kept.
+  atRisk               Boolean               @default(false)
 
   @@index([name])
   @@index([volumeId])

@@ -49,6 +49,7 @@ const removeDiskMessages: Record<string, string> = {
 export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, onDiskRemoved, onDiskRenamed, onShowReadProblems }: AdminViewProps) {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [renameError, setRenameError] = useState("");
+  const [riskBusyId, setRiskBusyId] = useState<string | null>(null);
   const [disks, setDisks] = useState<AdminDiskOverview[]>([]);
   const [companions, setCompanions] = useState<CompanionAdminItem[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceResponse | null>(null);
@@ -191,6 +192,26 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
       setMessage(error instanceof Error ? error.message : "No se pudo pedir que se vuelvan a leer.");
     } finally {
       setReadRetryDiskId(null);
+    }
+  }
+
+  // A drive at risk: Duplicados proposes deleting its copies (and keeps the ones on other drives).
+  async function setDiskAtRisk(disk: Disk, atRisk: boolean) {
+    const mark = (value: boolean) =>
+      setDisks((current) => current.map((item) => (item.disk.id === disk.id ? { ...item, disk: { ...item.disk, atRisk: value } } : item)));
+    // The box changes at once; it goes back if the server could not save it.
+    mark(atRisk);
+    setRiskBusyId(disk.id);
+    setError("");
+    try {
+      const response = await api<{ disk: Disk }>(`/api/disks/${disk.id}/at-risk`, { method: "PUT", body: JSON.stringify({ atRisk }) });
+      setDisks((current) => current.map((item) => (item.disk.id === disk.id ? { ...item, disk: { ...item.disk, ...response.disk } } : item)));
+      onDiskRenamed(response.disk);
+    } catch (reason) {
+      mark(!atRisk);
+      setError(reason instanceof Error ? reason.message : "No se pudo guardar el disco en riesgo.");
+    } finally {
+      setRiskBusyId(null);
     }
   }
 
@@ -344,7 +365,10 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
                           <Pencil size={13} />
                         </button>
                       </strong>
-                      <span>{[disk.driveLetter, disk.fileSystem].filter(Boolean).join(" · ") || "Sin datos del volumen"}{disk.nameLocked ? " · nombre elegido" : ""}</span>
+                      <span>
+                        {[disk.driveLetter, disk.fileSystem].filter(Boolean).join(" · ") || "Sin datos del volumen"}{disk.nameLocked ? " · nombre elegido" : ""}
+                        {disk.atRisk ? <>{" · "}<b className="vc-admin-risk-label">En riesgo</b></> : null}
+                      </span>
                     </div>
                   )}
                   {objectStorage
@@ -438,6 +462,19 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
                     </div>
                   )) : <span className="vc-review-muted">Sin actividad registrada.</span>}
                 </details>
+
+                <label className="vc-toggle-row vc-admin-risk">
+                  <input
+                    type="checkbox"
+                    checked={disk.atRisk === true}
+                    disabled={riskBusyId === disk.id}
+                    onChange={(event) => void setDiskAtRisk(disk, event.target.checked)}
+                  />
+                  <span>
+                    <strong>Disco en riesgo</strong>
+                    <small>En Duplicados, sus copias se proponen para borrar y se conserva la de cualquier otro disco, aunque la suya sea mejor.</small>
+                  </span>
+                </label>
 
                 {confirming ? (
                   <form

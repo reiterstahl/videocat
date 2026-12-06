@@ -4006,3 +4006,9 @@ a.vc-button {
     grid-column: 1 / -1;
   }
 }
+
+/* Administración: a drive marked at risk says so next to its letter. */
+.vc-admin-risk-label {
+  color: var(--vc-danger);
+  font-weight: 700;
+}

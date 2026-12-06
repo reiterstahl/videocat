@@ -48,3 +48,26 @@ test("never recommends deleting files explicitly marked to keep", () => {
   assert.deepEqual(result.disks.map((disk) => disk.diskId), ["disk-c"]);
   assert.equal(result.totalReadyBytes, 1_000);
 });
+
+test("a drive at risk gives up its copy even when it is the better one", () => {
+  const files = [
+    candidate({ id: "risky-best", diskId: "disk-risk", diskName: "Riesgo", width: 1920, height: 1080, diskAtRisk: true }),
+    candidate({ id: "safe", diskId: "disk-safe", diskName: "Sano" })
+  ];
+
+  const result = recommendDuplicateDrives(files, new Set());
+
+  assert.deepEqual(result.disks.map((disk) => disk.diskId), ["disk-risk"]);
+  assert.equal(result.disks[0].pendingBytes, 1_000);
+});
+
+test("with every copy on drives at risk, the better one is kept as usual", () => {
+  const files = [
+    candidate({ id: "best", diskId: "disk-a", diskName: "A", width: 1920, height: 1080, diskAtRisk: true }),
+    candidate({ id: "worse", diskId: "disk-b", diskName: "B", diskAtRisk: true })
+  ];
+
+  const result = recommendDuplicateDrives(files, new Set());
+
+  assert.deepEqual(result.disks.map((disk) => disk.diskId), ["disk-b"]);
+});

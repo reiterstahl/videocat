@@ -59,3 +59,19 @@ test("keeps an existing decision first and omits deletion candidates", () => {
   assert.equal(isPendingDuplicateContender(kept), true);
   assert.equal(isPendingDuplicateContender(deleted), false);
 });
+
+test("the copy on a drive at risk is the one to delete, whatever its quality", () => {
+  const disk = (id: string, atRisk: boolean) => ({ id, name: id, atRisk, firstScannedAt: "", lastScannedAt: "" });
+  const risky = video({ id: "risky", width: 3840, height: 2160, disk: disk("risk", true) });
+  const safe = video({ id: "safe", disk: disk("safe", false) });
+
+  assert.deepEqual(recommendDuplicateKeep(risky, safe), { fileId: "safe", reason: "risk" });
+  assert.deepEqual(recommendDuplicateKeep(safe, risky), { fileId: "safe", reason: "risk" });
+  assert.deepEqual(orderDuplicateContenders([risky, safe]).map((file) => file.id), ["safe", "risky"]);
+  // A copy already marked to keep stays first, even on a drive at risk.
+  const kept = video({ id: "kept", categoryKeys: ["keep"], disk: disk("risk", true) });
+  assert.equal(orderDuplicateContenders([safe, kept])[0].id, "kept");
+  // Both at risk: quality decides.
+  const otherRisky = video({ id: "other", disk: disk("risk2", true) });
+  assert.equal(recommendDuplicateKeep(otherRisky, risky).reason, "resolution");
+});

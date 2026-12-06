@@ -11,6 +11,8 @@ export type Disk = {
   fileSystem?: string | null;
   // "s3" for buckets the server scans (Administración › Almacenamiento S3).
   kind?: "drive" | "s3";
+  // Marked at risk in Administración: Duplicados proposes deleting its copies.
+  atRisk?: boolean;
   firstScannedAt: string;
   lastScannedAt: string;
   notes?: string | null;

@@ -7,8 +7,10 @@ import { isEditableTarget, mainThumbnail, resolution } from "../lib/app-helpers"
 import type { DuplicateAssistantSession } from "../lib/app-types";
 import { type DuplicateRecommendationReason, isBetterDuplicateMetric, recommendDuplicateKeep } from "../lib/duplicate-assistant";
 import type { VideoFile } from "../types";
+import { DuplicateFileName } from "./DuplicateFileName";
 
 export function duplicateRecommendationLabel(reason: DuplicateRecommendationReason): string {
+  if (reason === "risk") return "El otro disco está en riesgo";
   if (reason === "resolution") return "Mayor resolución";
   if (reason === "size") return "Mayor tamaño de archivo";
   if (reason === "duration") return "Mayor duración";
@@ -217,8 +219,7 @@ export function DuplicateAssistantModal({
                 </div>
 
                 <div className="vc-dup-choice-copy">
-                  <strong title={file.filename}>{file.filename}</strong>
-                  <span title={file.relativePath}>{`${file.disk?.name ?? "-"} · ${file.relativePath}`}</span>
+                  <DuplicateFileName file={file} group={comparisonFiles} />
                 </div>
 
                 <dl className="vc-dup-metrics">

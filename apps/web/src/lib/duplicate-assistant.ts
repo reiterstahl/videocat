@@ -1,6 +1,7 @@
 import type { VideoFile } from "../types";
 
-export type DuplicateRecommendationReason = "resolution" | "size" | "duration" | "stable";
+// "risk": the other copy is on a drive marked at risk (Administración), whatever its quality.
+export type DuplicateRecommendationReason = "risk" | "resolution" | "size" | "duration" | "stable";
 
 export type DuplicateRecommendation = {
   fileId: string;
@@ -9,6 +10,10 @@ export type DuplicateRecommendation = {
 
 function pixelCount(file: VideoFile): number {
   return Math.max(0, file.width ?? 0) * Math.max(0, file.height ?? 0);
+}
+
+function onDiskAtRisk(file: VideoFile): boolean {
+  return file.disk?.atRisk === true;
 }
 
 function numericDifference(left: number | null | undefined, right: number | null | undefined): number {
@@ -29,6 +34,10 @@ export function compareDuplicateQuality(left: VideoFile, right: VideoFile): numb
 }
 
 export function recommendDuplicateKeep(left: VideoFile, right: VideoFile): DuplicateRecommendation {
+  // A copy on a drive at risk goes, and the one on the other drive stays.
+  if (onDiskAtRisk(left) !== onDiskAtRisk(right)) {
+    return { fileId: onDiskAtRisk(left) ? right.id : left.id, reason: "risk" };
+  }
   const preferred = compareDuplicateQuality(left, right) >= 0 ? left : right;
   let reason: DuplicateRecommendationReason = "stable";
 
@@ -44,6 +53,7 @@ export function orderDuplicateContenders(files: VideoFile[]): VideoFile[] {
     const leftAlreadyKept = left.curationStatus === "keep" || left.categoryKeys.includes("keep");
     const rightAlreadyKept = right.curationStatus === "keep" || right.categoryKeys.includes("keep");
     if (leftAlreadyKept !== rightAlreadyKept) return leftAlreadyKept ? -1 : 1;
+    if (onDiskAtRisk(left) !== onDiskAtRisk(right)) return onDiskAtRisk(left) ? 1 : -1;
     return compareDuplicateQuality(right, left);
   });
 }

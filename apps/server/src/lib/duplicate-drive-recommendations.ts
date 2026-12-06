@@ -6,6 +6,8 @@ export type DuplicateDriveCandidate = DuplicateCandidate & {
   driveLetter: string | null;
   volumeLabel: string | null;
   totalBytes: bigint | number | null;
+  // The drive is marked at risk: its copy is the one to delete when another drive has the video.
+  diskAtRisk?: boolean;
   curationStatus: string;
   categoryKeys: string[];
 };
@@ -72,8 +74,9 @@ export function recommendDuplicateDrives(
     const eligibleKeepers = explicitKeepers.length > 0
       ? explicitKeepers
       : files.filter((file) => !hasCategory(file, "delete"));
+    // A copy on a drive at risk is kept only when every candidate is on one.
     const keeper = [...(eligibleKeepers.length > 0 ? eligibleKeepers : files)]
-      .sort((left, right) => compareQuality(right, left))[0];
+      .sort((left, right) => Number(Boolean(left.diskAtRisk)) - Number(Boolean(right.diskAtRisk)) || compareQuality(right, left))[0];
 
     for (const file of files) {
       if (file.id === keeper.id || hasCategory(file, "keep")) continue;

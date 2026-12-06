@@ -1015,6 +1015,17 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     return { disk: serializeDisk(updated) };
   });
 
+  // A drive at risk: Duplicados proposes deleting its copies and keeps the ones on other drives.
+  app.put("/api/disks/:id/at-risk", { preHandler: requireWebAuth }, async (request, reply) => {
+    const { id } = uuidParamsSchema.parse(request.params);
+    const body = z.object({ atRisk: z.boolean() }).parse(request.body);
+    const disk = await prisma.disk.findUnique({ where: { id } });
+    if (!disk) return reply.code(404).send({ message: "Disk not found" });
+    const updated = await prisma.disk.update({ where: { id }, data: { atRisk: body.atRisk } });
+    await recordAction({ action: "disk.at-risk", actorType: "web", actorId: "admin", diskId: id, target: body.atRisk ? "at risk" : "not at risk", result: { previous: disk.atRisk } });
+    return { disk: serializeDisk(updated) };
+  });
+
   app.get("/api/categories", { preHandler: requireWebAuth }, async () => {
     const categories = await prisma.curationCategory.findMany({
       orderBy: [{ builtIn: "desc" }, { label: "asc" }]
@@ -2733,7 +2744,8 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
               name: true,
               driveLetter: true,
               volumeLabel: true,
-              totalBytes: true
+              totalBytes: true,
+              atRisk: true
             }
           }
         }
@@ -2755,6 +2767,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         driveLetter: file.disk.driveLetter,
         volumeLabel: file.disk.volumeLabel,
         totalBytes: file.disk.totalBytes,
+        diskAtRisk: file.disk.atRisk,
         curationStatus: file.curationStatus,
         categoryKeys: file.categories.map((category) => category.categoryKey)
       })),

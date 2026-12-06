@@ -165,19 +165,18 @@
   padding: 8px 10px 10px;
 }
 
-.vc-dup-file-body strong,
-.vc-dup-file-body span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Names and folders are never cut: two copies are told apart by them. */
+.vc-dup-file-body > strong,
+.vc-dup-file-body > span {
+  overflow-wrap: anywhere;
 }
 
-.vc-dup-file-body strong {
+.vc-dup-file-body > strong {
   font-size: 0.82rem;
   font-weight: 600;
 }
 
-.vc-dup-file-body span {
+.vc-dup-file-body > span {
   color: var(--vc-muted);
   font-size: 0.74rem;
 }
@@ -450,21 +449,42 @@
   gap: 2px;
 }
 
-.vc-dup-choice-copy strong {
-  overflow: hidden;
+.vc-dup-choice-copy > strong {
   font-size: 0.95rem;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.vc-dup-choice-copy span {
-  overflow: hidden;
+.vc-dup-choice-copy > span {
   color: var(--vc-muted);
   font-family: var(--vc-font-mono);
   font-size: 0.74rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* The part of a name or folder that differs from the other copy's. */
+.vc-name-diff {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--vc-accent) 24%, transparent);
+  color: inherit;
+  font-weight: 700;
+  padding: 0 1px;
+}
+
+.vc-dup-file-body > .vc-dup-risk,
+.vc-dup-choice-copy > .vc-dup-risk {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vc-danger) 14%, transparent);
+  color: var(--vc-danger);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
 }
 
 .vc-dup-metrics {

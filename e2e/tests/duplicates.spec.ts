@@ -77,3 +77,48 @@ test("a drive selection that leaves out every group says so and shows them all o
   await expect(page.locator(".vc-dup-group").first()).toBeVisible();
   await expect(page.locator(".vc-disk-chip:not(.is-active)")).toHaveCount(0);
 });
+
+test("copies show their whole names with what differs marked, and a drive at risk gives up its copy", async ({ page }) => {
+  await openView(page, "/duplicados");
+  // A pending group of two copies.
+  const groups = page.locator(".vc-dup-group").filter({ has: page.locator(".vc-button.is-small") });
+  await expect(groups.first()).toBeVisible();
+  let index = 0;
+  while ((await groups.nth(index).locator(".vc-dup-file").count()) !== 2) index += 1;
+  const group = groups.nth(index);
+  const names = await group.locator(".vc-dup-file-body > strong").allTextContents();
+
+  // Whole names, never cut, and the copy's "(copia)" marked.
+  for (const name of await group.locator(".vc-dup-file-body > strong").all()) {
+    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  }
+  await expect(group.locator(".vc-name-diff", { hasText: "copia" })).toBeVisible();
+
+  const recommended = group.locator(".vc-dup-file.is-recommended");
+  const recommendedName = (await recommended.locator(".vc-dup-file-body > strong").textContent())!;
+  const diskName = (await recommended.locator(".vc-dup-file-body > span").first().textContent())!.split(" · ")[0];
+  const { disks } = await (await page.request.get("/api/disks")).json() as { disks: Array<{ id: string; name: string }> };
+  const disk = disks.find((item) => item.name === diskName)!;
+
+  try {
+    // That copy's drive, marked at risk in Administración.
+    await openView(page, "/administracion");
+    const card = page.locator(".vc-admin-disk", { has: page.locator("header strong", { hasText: new RegExp(`^${diskName}$`) }) });
+    const saved = page.waitForResponse((response) => response.url().endsWith(`/api/disks/${disk.id}/at-risk`) && response.status() === 200);
+    await card.getByRole("checkbox", { name: /Disco en riesgo/ }).check();
+    await saved;
+    await expect(card.locator(".vc-admin-risk-label")).toHaveText("En riesgo");
+
+    // Duplicados now proposes keeping the other copy, and says why.
+    await openView(page, "/duplicados");
+    const sameGroup = page.locator(".vc-dup-group", { hasText: names[0] }).filter({ hasText: names[1] });
+    await expect(sameGroup.locator(".vc-dup-file.is-recommended .vc-dup-file-body > strong")).not.toHaveText(recommendedName);
+    await expect(sameGroup.locator(".vc-dup-file", { hasText: recommendedName }).locator(".vc-dup-risk")).toHaveText("Disco en riesgo");
+    await sameGroup.getByRole("button", { name: "Resolver" }).click();
+    await expect(page.locator(".vc-dup-choice.is-recommended .vc-dup-recommended")).toContainText("El otro disco está en riesgo");
+    await expect(page.locator(".vc-dup-choice.is-recommended .vc-dup-choice-copy > strong")).not.toHaveText(recommendedName);
+    await page.keyboard.press("Escape");
+  } finally {
+    await page.request.put(`/api/disks/${disk.id}/at-risk`, { data: { atRisk: false }, headers: { Origin: new URL(page.url()).origin } });
+  }
+});

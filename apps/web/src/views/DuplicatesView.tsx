@@ -11,6 +11,7 @@ import type {
 } from "../lib/app-types";
 import type { VideoFile } from "../types";
 import { LoadingState } from "../components/Skeleton";
+import { DuplicateFileName } from "../components/DuplicateFileName";
 
 export type DuplicatesViewProps = {
   // Groups across every drive (the "Duplicados probables" card), to tell when the selection hides some.
@@ -118,8 +119,7 @@ export function DuplicatesView({ allDuplicateGroupCount, auxLoading, diskCount, 
                           {file.id === recommendedId ? <span className="vc-dup-best">Recomendado</span> : null}
                         </span>
                         <span className="vc-dup-file-body">
-                          <strong title={file.filename}>{file.filename}</strong>
-                          <span title={file.relativePath}>{`${file.disk?.name ?? "-"} · ${file.relativePath}`}</span>
+                          <DuplicateFileName file={file} group={group.files} />
                           <span className="vc-dup-file-metrics">{`${formatBytes(file.sizeBytes)} · ${resolution(file)}`}</span>
                         </span>
                         <CategoryBadges file={file} categories={facets.curationStatuses} />
