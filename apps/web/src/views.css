@@ -774,6 +774,7 @@ a.vc-button {
 }
 
 .vc-admin-disk header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -4011,4 +4012,77 @@ a.vc-button {
 .vc-admin-risk-label {
   color: var(--vc-danger);
   font-weight: 700;
+}
+
+/* The at-risk switch: a quiet icon beside the pencil, red while it is on. Its tooltip hangs from
+   the whole header (the anchor is not positioned), so it never runs past the card on a phone. */
+.vc-admin-disk-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+
+.vc-admin-risk-anchor {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.vc-admin-disk header .vc-admin-risk-button svg {
+  color: var(--vc-muted);
+}
+
+.vc-admin-risk-button {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  opacity: 0.7;
+}
+
+.vc-admin-risk-button:hover,
+.vc-admin-risk-button:focus-visible,
+.vc-admin-risk-button.is-on {
+  opacity: 1;
+}
+
+.vc-admin-disk header .vc-admin-risk-button.is-on svg {
+  color: var(--vc-danger);
+}
+
+.vc-admin-disk header .vc-admin-risk-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 40;
+  display: none;
+  gap: 4px;
+  max-width: 360px;
+  border: 1px solid var(--vc-border);
+  border-radius: 12px;
+  background: var(--vc-raised);
+  box-shadow: var(--vc-shadow-pop);
+  padding: 10px 12px;
+  color: var(--vc-text);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+  pointer-events: none;
+}
+
+.vc-admin-disk header .vc-admin-risk-tip span {
+  color: var(--vc-text-soft, var(--vc-text));
+  font-size: inherit;
+}
+
+.vc-admin-disk header .vc-admin-risk-tip em {
+  color: var(--vc-muted);
+  font-style: normal;
+}
+
+.vc-admin-risk-anchor:hover .vc-admin-risk-tip,
+.vc-admin-risk-button:focus-visible + .vc-admin-risk-tip {
+  display: grid;
 }

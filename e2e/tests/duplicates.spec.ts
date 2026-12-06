@@ -105,8 +105,14 @@ test("copies show their whole names with what differs marked, and a drive at ris
     await openView(page, "/administracion");
     const card = page.locator(".vc-admin-disk", { has: page.locator("header strong", { hasText: new RegExp(`^${diskName}$`) }) });
     const saved = page.waitForResponse((response) => response.url().endsWith(`/api/disks/${disk.id}/at-risk`) && response.status() === 200);
-    await card.getByRole("checkbox", { name: /Disco en riesgo/ }).check();
+    const riskButton = card.getByRole("button", { name: "Disco en riesgo" });
+    // Discreet beside the pencil: what it does shows on hover.
+    await riskButton.hover();
+    await expect(card.getByRole("tooltip")).toBeVisible();
+    await expect(card.getByRole("tooltip")).toContainText("sus copias se proponen para borrar");
+    await riskButton.click();
     await saved;
+    await expect(riskButton).toHaveAttribute("aria-pressed", "true");
     await expect(card.locator(".vc-admin-risk-label")).toHaveText("En riesgo");
 
     // Duplicados now proposes keeping the other copy, and says why.

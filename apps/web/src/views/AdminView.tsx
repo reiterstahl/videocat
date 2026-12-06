@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Check, Cloud, Copy, Database, HardDrive, HardDriveDownload, History, Pencil, RefreshCw, RotateCcw, Shield, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Cloud, Copy, Database, HardDrive, HardDriveDownload, History, Pencil, RefreshCw, RotateCcw, Shield, ShieldAlert, Trash2 } from "lucide-react";
 import { formatBytes } from "@videocat/shared";
 import { api } from "../lib/api";
 import { dateLabel, formatCount } from "../lib/app-helpers";
@@ -359,12 +359,33 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
                     </form>
                   ) : (
                     <div>
-                      <strong className="vc-admin-disk-name">
-                        <span>{disk.name}</span>
-                        <button className="icon-button vc-admin-rename-button" onClick={() => { setRenameError(""); setRenaming({ id: disk.id, name: disk.name }); }} type="button" title="Cambiar el nombre que se ve en VideoCAT" aria-label={`Cambiar el nombre de ${disk.name}`}>
-                          <Pencil size={13} />
-                        </button>
-                      </strong>
+                      <p className="vc-admin-disk-title">
+                        <strong className="vc-admin-disk-name">
+                          <span>{disk.name}</span>
+                          <button className="icon-button vc-admin-rename-button" onClick={() => { setRenameError(""); setRenaming({ id: disk.id, name: disk.name }); }} type="button" title="Cambiar el nombre que se ve en VideoCAT" aria-label={`Cambiar el nombre de ${disk.name}`}>
+                            <Pencil size={13} />
+                          </button>
+                        </strong>
+                        {/* "Disco en riesgo" beside the pencil, icon only: what it does is in the tooltip. */}
+                        <span className="vc-admin-risk-anchor">
+                          <button
+                            className={`icon-button vc-admin-risk-button${disk.atRisk ? " is-on" : ""}`}
+                            onClick={() => void setDiskAtRisk(disk, !disk.atRisk)}
+                            disabled={riskBusyId === disk.id}
+                            type="button"
+                            aria-label="Disco en riesgo"
+                            aria-pressed={disk.atRisk === true}
+                            aria-describedby={`risk-tip-${disk.id}`}
+                          >
+                            <ShieldAlert size={13} />
+                          </button>
+                          <span className="vc-admin-risk-tip" role="tooltip" id={`risk-tip-${disk.id}`}>
+                            <b>Disco en riesgo</b>
+                            <span>En Duplicados, sus copias se proponen para borrar y se conserva la de cualquier otro disco, aunque la suya sea mejor.</span>
+                            <em>{disk.atRisk ? "Marcado. Clic para quitar la marca." : "Clic para marcarlo."}</em>
+                          </span>
+                        </span>
+                      </p>
                       <span>
                         {[disk.driveLetter, disk.fileSystem].filter(Boolean).join(" · ") || "Sin datos del volumen"}{disk.nameLocked ? " · nombre elegido" : ""}
                         {disk.atRisk ? <>{" · "}<b className="vc-admin-risk-label">En riesgo</b></> : null}
@@ -463,18 +484,6 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
                   )) : <span className="vc-review-muted">Sin actividad registrada.</span>}
                 </details>
 
-                <label className="vc-toggle-row vc-admin-risk">
-                  <input
-                    type="checkbox"
-                    checked={disk.atRisk === true}
-                    disabled={riskBusyId === disk.id}
-                    onChange={(event) => void setDiskAtRisk(disk, event.target.checked)}
-                  />
-                  <span>
-                    <strong>Disco en riesgo</strong>
-                    <small>En Duplicados, sus copias se proponen para borrar y se conserva la de cualquier otro disco, aunque la suya sea mejor.</small>
-                  </span>
-                </label>
 
                 {confirming ? (
                   <form
