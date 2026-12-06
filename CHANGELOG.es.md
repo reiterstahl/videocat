@@ -2,6 +2,18 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.68 · 2026-12-06
+
+- Al abrir VideoCAT, el gato del logo cierra los ojos despacio mientras se comprueba la sesión; en la app de Android es el mismo de la pantalla de inicio, sin saltos.
+- Lo que todavía está cargando se ve como formas grises con la forma de lo que viene (tarjetas, grupos de Duplicados, filas, el mapa de carpetas), también en el navegador, en vez de «Cargando…».
+- **Disco en riesgo** pasa a ser un escudo discreto junto al lápiz de renombrar, en Administración; al pasar el cursor explica qué hace.
+- Un video cortado (más corto de lo que dice su cabecera) queda marcado como incompleto y ya no se reintentan sus capturas en cada revisión, hasta que el archivo cambie.
+
+## Companion de Windows 0.2.28-beta.2 (versión de prueba) · 2026-12-06
+
+- Si una captura no se puede leer, busca la imagen un poco más adelante (2, 10 y 30 s) y después un poco antes, sin repetir la captura anterior; ahora también ante errores de datos dentro del video.
+- Un video que se corta antes de lo que dice su cabecera se avisa como tal («no tiene imagen después de 1:25»), con las capturas que sí tiene, y deja de insistir tras tres capturas seguidas sin imagen.
+
 ## Companion de Windows 0.2.28-beta.1 (versión de prueba) · 2026-12-06
 
 - Trae su propio FFmpeg: ya no hace falta instalarlo aparte para leer los videos y hacer las capturas.

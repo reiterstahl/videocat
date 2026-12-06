@@ -2,6 +2,18 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.68 · 2026-12-06
+
+- When VideoCAT opens, the logo's cat slowly closes its eyes while the session is checked; in the Android app it is the same one as the starting screen, without a jump.
+- What is still loading shows as grey shapes of what is coming (cards, Duplicates groups, rows, the folder map), in the browser too, instead of «Loading…».
+- **Drive at risk** becomes a quiet shield beside the rename pencil, in Administration; hovering over it explains what it does.
+- A video cut short (shorter than its header says) is marked as incomplete and its frames are no longer retried on every check, until the file changes.
+
+## Windows Companion 0.2.28-beta.2 (test release) · 2026-12-06
+
+- If a frame cannot be read, it looks for the picture a little further on (2, 10 and 30 s) and then a little before, without repeating the previous frame; now also on data errors inside the video.
+- A video that stops before its header says is reported as such («has no picture after 1:25»), with the frames it does have, and it stops trying after three frames in a row without a picture.
+
 ## Windows Companion 0.2.28-beta.1 (test release) · 2026-12-06
 
 - Comes with its own FFmpeg: there is no need to install it separately to read videos and make frames.
