@@ -1008,7 +1008,11 @@ async function startCompanionDiskWatcher(): Promise<void> {
   setInterval(() => {
     void reviewDiskHealth();
   }, 60_000);
-  await checkMountedDisks(true);
+  // The first review of the connected drives runs in the background: with thousands of frames to
+  // make again it lasts hours, and everything below (and the remote channel) must not wait for it.
+  void checkMountedDisks(true).catch((error) => {
+    console.warn(tl("Fallo revisando discos conectados: {error}", { error: error instanceof Error ? error.message : String(error) }));
+  });
   setInterval(() => {
     void checkMountedDisks(false).catch((error) => {
       console.warn(tl("Fallo revisando discos conectados: {error}", { error: error instanceof Error ? error.message : String(error) }));
@@ -2025,7 +2029,7 @@ async function runCompanion(): Promise<void> {
     ? "Token local requerido por este companion; configúralo en Perfil del navegador, no en el servidor."
     : "COMPANION_TOKEN no configurado: el listener local solo responde /health y rechaza todas las acciones.");
   await reportMediaToolAvailability();
-  await startCompanionDiskWatcher();
+  // The remote channel opens first, on its own: playback must not wait for the drives' reviews.
   const credential = process.env.VIDEOCAT_AGENT_CREDENTIAL?.trim();
   if (credential && process.env.SERVER_URL) {
     companionControlTunnel?.stop();
@@ -2042,6 +2046,7 @@ async function runCompanion(): Promise<void> {
   } else {
     console.log(tl("Canal remoto no iniciado: empareja este Companion con una credencial individual para habilitarlo."));
   }
+  await startCompanionDiskWatcher();
 }
 
 async function runProcessDeletes(): Promise<void> {
