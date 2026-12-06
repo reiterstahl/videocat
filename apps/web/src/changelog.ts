@@ -25,6 +25,25 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "stack",
+    version: "0.2.69",
+    date: "2026-12-06",
+    items: [
+      { es: "**Administración › Discos** marca cada disco con un chip: «Al día» en verde si se conectó o escaneó hace poco, y «Reconectar» en rojo cuando lleva demasiado sin conectarse. Los días de cada uno se eligen ahí mismo (30 y 60 por defecto).", en: "**Administration › Drives** marks each drive with a chip: «Up to date» in green when it was connected or scanned recently, and «Reconnect» in red when it has been away too long. The days for each are chosen right there (30 and 60 by default)." },
+      { es: "Cuando un video no se puede reproducir, el aviso dice por qué: ningún Companion tiene el disco conectado, su canal remoto no está abierto o no ofrece reproducción remota.", en: "When a video cannot be played, the notice says why: no Companion has the drive connected, its remote channel is not open, or it does not offer remote playback." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.29",
+    date: "2026-12-06",
+    items: [
+      { es: "El canal remoto se abre apenas arranca el Companion: la reproducción remota ya no espera a que termine la primera revisión de los discos conectados, que con muchas capturas por rehacer podía durar horas.", en: "The remote channel opens as soon as the Companion starts: remote playback no longer waits for the first review of the connected drives, which could last hours with many frames to make again." },
+      { es: "Los borrados, descargas y traslados pendientes tampoco esperan a esa primera revisión.", en: "Pending deletions, downloads and transfers no longer wait for that first review either." },
+      { es: "Un clip corto ya no se avisa como «video cortado»: solo cuando faltan al menos 10 segundos de imagen.", en: "A short clip is no longer reported as a «cut video»: only when at least 10 seconds of picture are missing." }
+    ]
+  },
+  {
     product: "companion",
     version: "0.2.28",
     date: "2026-12-06",

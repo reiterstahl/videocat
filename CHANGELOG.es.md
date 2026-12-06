@@ -2,6 +2,17 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.69 · 2026-12-06
+
+- **Administración › Discos** marca cada disco con un chip: «Al día» en verde si se conectó o escaneó hace poco, y «Reconectar» en rojo cuando lleva demasiado sin conectarse. Los días de cada uno se eligen ahí mismo (30 y 60 por defecto).
+- Cuando un video no se puede reproducir, el aviso dice por qué: ningún Companion tiene el disco conectado, su canal remoto no está abierto o no ofrece reproducción remota.
+
+## Companion de Windows 0.2.29 · 2026-12-06
+
+- El canal remoto se abre apenas arranca el Companion: la reproducción remota ya no espera a que termine la primera revisión de los discos conectados, que con muchas capturas por rehacer podía durar horas.
+- Los borrados, descargas y traslados pendientes tampoco esperan a esa primera revisión.
+- Un clip corto ya no se avisa como «video cortado»: solo cuando faltan al menos 10 segundos de imagen.
+
 ## Companion de Windows 0.2.28 · 2026-12-06
 
 - Trae su propio FFmpeg: ya no hace falta instalarlo aparte para leer los videos y hacer las capturas.

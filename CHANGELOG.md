@@ -2,6 +2,17 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.69 · 2026-12-06
+
+- **Administration › Drives** marks each drive with a chip: «Up to date» in green when it was connected or scanned recently, and «Reconnect» in red when it has been away too long. The days for each are chosen right there (30 and 60 by default).
+- When a video cannot be played, the notice says why: no Companion has the drive connected, its remote channel is not open, or it does not offer remote playback.
+
+## Windows Companion 0.2.29 · 2026-12-06
+
+- The remote channel opens as soon as the Companion starts: remote playback no longer waits for the first review of the connected drives, which could last hours with many frames to make again.
+- Pending deletions, downloads and transfers no longer wait for that first review either.
+- A short clip is no longer reported as a «cut video»: only when at least 10 seconds of picture are missing.
+
 ## Windows Companion 0.2.28 · 2026-12-06
 
 - Comes with its own FFmpeg: there is no need to install it separately to read videos and make frames.

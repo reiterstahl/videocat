@@ -17,6 +17,18 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.69
+
+- **Migration 0036** (applied on start) adds `Disk.lastSeenAt`, empty for every drive. Companions fill it from their heartbeat (at most every 10 minutes); until a drive is connected again its last scan counts.
+- **Administration › Drives**: a green «Up to date» chip for drives connected or scanned within the first number of days (30), a red «Reconnect · N days» one from the second (60); nothing in between. Both are set above the drives (`AppSetting` `disk_freshness`, audited as `disks.freshness`).
+- A stream that cannot start (409) now says why: no Companion reports the drive connected, its Companion has no remote channel open, or it does not offer remote playback.
+
+## Windows Companion 0.2.29
+
+- **Remote channel at start**: the tunnel opens right after start. Before, it opened only once the first review of every connected drive had finished (and so did the deletion, download and transfer reviews): with thousands of frames to make again, hours without remote playback. Admin › Companions showed «Sin túnel» meanwhile.
+- A video is reported as cut short only when at least 10 s of picture are missing (a 2 s clip was reported as cut).
+- Works with any stack from 0.2.63.
+
 ## Windows Companion 0.2.28
 
 - Stable release, tested on a real PC: installed Companions update on their own. It brings everything below.
