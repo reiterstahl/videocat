@@ -2579,3 +2579,66 @@ test("frames stored before their sizes were recorded are measured in the backgro
     await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
   }
 });
+
+test("a heartbeat records when each drive was last connected, and Administración keeps its freshness days", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const companionId = crypto.randomUUID();
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const disk = await prisma.disk.create({ data: { name: `Fresh ${suffix}`, volumeId: `fresh-${suffix}` } });
+  const cookie = await authenticatedCookie();
+  try {
+    const beat = () => app.inject({
+      method: "POST",
+      url: "/api/agent/companion/heartbeat",
+      headers: { ...agentHeaders, "x-videocat-companion-id": companionId },
+      payload: { version: 28, companionId, companionName: "Fresh CI", mountedDiskCount: 1, mountedDiskIds: [disk.volumeId] }
+    });
+    assert.equal((await beat()).statusCode, 200);
+    const first = (await prisma.disk.findUniqueOrThrow({ where: { id: disk.id } })).lastSeenAt;
+    assert.ok(first, "the connected drive gets its date");
+    assert.equal((await beat()).statusCode, 200);
+    const second = (await prisma.disk.findUniqueOrThrow({ where: { id: disk.id } })).lastSeenAt;
+    assert.equal(second?.getTime(), first.getTime(), "written at most every 10 minutes, not on every heartbeat");
+
+    assert.deepEqual((await app.inject({ method: "GET", url: "/api/admin/disk-freshness", headers: { cookie } })).json(), { recentDays: 30, staleDays: 60 });
+    assert.equal((await app.inject({ method: "PUT", url: "/api/admin/disk-freshness", headers: webMutationHeaders(cookie), payload: { recentDays: 90, staleDays: 30 } })).statusCode, 400, "red never before green");
+    assert.equal((await app.inject({ method: "PUT", url: "/api/admin/disk-freshness", headers: webMutationHeaders(cookie), payload: { recentDays: 0, staleDays: 30 } })).statusCode, 400);
+    const saved = await app.inject({ method: "PUT", url: "/api/admin/disk-freshness", headers: webMutationHeaders(cookie), payload: { recentDays: 20, staleDays: 45 } });
+    assert.equal(saved.statusCode, 200, saved.body);
+    const overview = (await app.inject({ method: "GET", url: "/api/admin/disks/overview", headers: { cookie } })).json();
+    assert.deepEqual(overview.freshness, { recentDays: 20, staleDays: 45 });
+    const listed = overview.disks.find((item: { disk: { id: string } }) => item.disk.id === disk.id);
+    assert.equal(new Date(listed.disk.lastSeenAt).getTime(), first.getTime());
+  } finally {
+    await app.inject({ method: "PUT", url: "/api/admin/disk-freshness", headers: webMutationHeaders(cookie), payload: { recentDays: 30, staleDays: 60 } });
+    await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
+    await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
+  }
+});
+
+test("playback that cannot start says whether the drive is not connected or its Companion has no channel open", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const companionId = crypto.randomUUID();
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const disk = await prisma.disk.create({ data: { name: `Stream ${suffix}`, volumeId: `stream-${suffix}` } });
+  const fileId = crypto.randomUUID();
+  await prisma.videoFile.create({ data: { id: fileId, diskId: disk.id, filename: "a.mp4", extension: ".mp4", absolutePath: "X:\\a.mp4", relativePath: "a.mp4", sizeBytes: 10 } });
+  const cookie = await authenticatedCookie();
+  try {
+    const play = () => app.inject({ method: "POST", url: "/api/stream-sessions", headers: webMutationHeaders(cookie), payload: { fileId } });
+    const away = await play();
+    assert.equal(away.statusCode, 409);
+    assert.equal(away.json().message, "No Companion reports this disk connected");
+
+    await app.inject({
+      method: "POST",
+      url: "/api/agent/companion/heartbeat",
+      headers: { ...agentHeaders, "x-videocat-companion-id": companionId },
+      payload: { version: 28, companionId, companionName: "No tunnel CI", mountedDiskCount: 1, mountedDiskIds: [disk.volumeId] }
+    });
+    const noChannel = await play();
+    assert.equal(noChannel.statusCode, 409);
+    assert.match(noChannel.json().message, /has no remote channel open right now/);
+  } finally {
+    await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
+    await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
+  }
+});

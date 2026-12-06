@@ -15,6 +15,8 @@ export type Disk = {
   atRisk?: boolean;
   firstScannedAt: string;
   lastScannedAt: string;
+  // The last time a Companion reported it connected (0.2.69+); null until then.
+  lastSeenAt?: string | null;
   notes?: string | null;
 };
 

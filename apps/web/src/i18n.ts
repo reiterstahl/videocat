@@ -720,6 +720,26 @@ const en: Record<string, string> = {
   "Mayor resolución": "Higher resolution",
   "El otro disco está en riesgo": "The other drive is at risk",
   "Disco en riesgo": "Drive at risk",
+  "Ningún Companion tiene este disco conectado.": "No Companion reports this disk connected",
+  "El Companion que tiene este disco no tiene el canal remoto abierto en este momento: se reconecta solo; prueba de nuevo en un rato o reinícialo.": "The Companion with this disk has no remote channel open right now; it reconnects on its own, try again in a moment or restart it",
+  "El Companion que tiene este disco no ofrece reproducción remota: actualízalo.": "The Companion with this disk does not offer remote playback; update it",
+  "Ningún Companion con el remux opcional a MP4 está listo.": "No Companion with optional MP4 remuxing is ready",
+  "Al día": "Up to date",
+  "Conectado ahora.": "Connected now.",
+  "si se conectó o escaneó en los últimos": "if connected or scanned in the last",
+  "Reconectar": "Reconnect",
+  "después de": "after",
+  "días sin conectarse": "days without connecting",
+  "días": "days",
+  "Días para estar al día": "Days to be up to date",
+  "Días para recomendar reconectar": "Days to recommend reconnecting",
+  "Los días para reconectar no pueden ser menos que los de «al día».": "The days to reconnect cannot be fewer than the up-to-date days.",
+  "Los días para recomendar reconectar no pueden ser menos que los días de «al día».": "The days to recommend reconnecting cannot be fewer than the up-to-date days.",
+  "Sin cambios por guardar": "No changes to save",
+  "Días enteros, de 1 a 3650.": "Whole days, from 1 to 3650.",
+  "No se pudieron guardar los días.": "The days could not be saved.",
+  "Guardado": "Saved",
+  "Guardando…": "Saving…",
   "Cargando VideoCAT": "Loading VideoCAT",
   "Cargando duplicados...": "Loading duplicates...",
   "Marcado. Clic para quitar la marca.": "Marked. Click to unmark it.",
@@ -1235,6 +1255,16 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^Cerrar el acceso con huella de (.+)$/);
   if (match) return `Sign out the fingerprint sign-in of ${match[1]}`;
+
+  // Administración → Discos: up to date / connect it again (views/AdminView.tsx).
+  match = text.match(/^Reconectar · (\d+) días$/);
+  if (match) return `Reconnect · ${match[1]} days`;
+
+  match = text.match(/^Conectado o escaneado por última vez (hoy|hace 1 día|hace (\d+) días) \((.+)\)\.( Conviene conectarlo para comprobar que sigue sano y poner al día su catálogo\.)?$/);
+  if (match) {
+    const ago = match[1] === "hoy" ? "today" : match[1] === "hace 1 día" ? "1 day ago" : `${match[2]} days ago`;
+    return `Last connected or scanned ${ago} (${match[3]}).${match[4] ? " It is worth connecting it to check it is still healthy and to bring its catalog up to date." : ""}`;
+  }
 
   // Administración → Capturas (components/ThumbnailSizePanel.tsx).
   match = text.match(/^Ocupan (.+?) en el servidor(?: · (.+) libres)?$/);

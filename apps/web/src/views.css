@@ -4086,3 +4086,84 @@ a.vc-button {
 .vc-admin-risk-button:focus-visible + .vc-admin-risk-tip {
   display: grid;
 }
+
+/* Administración › Discos: how recently each drive was connected or scanned. A green chip while it
+   is up to date, a red one recommending to connect it again (DiskFreshnessSettings sets the days). */
+.vc-admin-disk-badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.vc-admin-fresh {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vc-admin-disk header .vc-admin-fresh.is-recent,
+.vc-admin-fresh.is-recent {
+  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+  background: color-mix(in srgb, #16a34a 14%, var(--vc-surface));
+  color: var(--vc-success);
+}
+
+.vc-admin-disk header .vc-admin-fresh.is-stale,
+.vc-admin-fresh.is-stale {
+  border-color: color-mix(in srgb, #dc2626 40%, transparent);
+  background: color-mix(in srgb, #dc2626 14%, var(--vc-surface));
+  color: var(--vc-danger);
+}
+
+.vc-admin-freshness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 14px 16px 0;
+  border: 1px solid var(--vc-border);
+  border-radius: var(--vc-radius);
+  padding: 10px 12px;
+  color: var(--vc-text-soft);
+  font-size: 0.84rem;
+}
+
+.vc-admin-freshness label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vc-admin-freshness label > span:not(.vc-admin-fresh) {
+  font-weight: 400;
+}
+
+.vc-admin-freshness input {
+  width: 4.5em;
+  height: 30px;
+  border: 1px solid var(--vc-border);
+  border-radius: 8px;
+  background: var(--vc-surface);
+  padding: 0 8px;
+  color: var(--vc-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-admin-freshness-note {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
+
+.vc-admin-freshness-note.is-error {
+  color: var(--vc-danger);
+}

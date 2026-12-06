@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Check, Cloud, Copy, Database, HardDrive, HardDriveDownload, History, Pencil, RefreshCw, RotateCcw, Shield, ShieldAlert, Trash2 } from "lucide-react";
-import { formatBytes } from "@videocat/shared";
+import { defaultDiskFreshness, diskFreshness, formatBytes, type DiskFreshnessLimits } from "@videocat/shared";
 import { api } from "../lib/api";
 import { dateLabel, formatCount } from "../lib/app-helpers";
 import type { AdminDiskOverview, AdminPurgeResponse, DiskHealthSummary, AdminRemoveDiskResponse, CompanionAdminItem, CompanionPairingCode } from "../lib/app-types";
 import type { Disk } from "../types";
 import { StorageBucketsSection } from "../components/StorageBucketsSection";
 import { ThumbnailSizePanel } from "../components/ThumbnailSizePanel";
+import { DiskFreshnessSettings } from "../components/DiskFreshnessSettings";
 import { copyText } from "../lib/clipboard";
 import { LoadingState } from "../components/Skeleton";
 
@@ -51,6 +52,7 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
   const [renameError, setRenameError] = useState("");
   const [riskBusyId, setRiskBusyId] = useState<string | null>(null);
   const [disks, setDisks] = useState<AdminDiskOverview[]>([]);
+  const [freshness, setFreshness] = useState<DiskFreshnessLimits>(defaultDiskFreshness);
   const [companions, setCompanions] = useState<CompanionAdminItem[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,11 +74,12 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
     setError("");
     try {
       const [overview, companionList, maintenanceInfo] = await Promise.all([
-        api<{ disks: AdminDiskOverview[] }>("/api/admin/disks/overview"),
+        api<{ disks: AdminDiskOverview[]; freshness?: DiskFreshnessLimits }>("/api/admin/disks/overview"),
         api<{ companions: CompanionAdminItem[] }>("/api/companions"),
         api<MaintenanceResponse>("/api/admin/maintenance")
       ]);
       setDisks(overview.disks);
+      if (overview.freshness) setFreshness(overview.freshness);
       setCompanions(companionList.companions);
       setMaintenance(maintenanceInfo);
     } catch (reason) {
@@ -317,6 +320,7 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
             <RefreshCw size={16} />
           </button>
         </div>
+        <DiskFreshnessSettings limits={freshness} onSaved={setFreshness} />
         <div className="vc-admin-disks">
           {loading && disks.length === 0 ? <LoadingState /> : null}
           {disks.map((item) => {
@@ -394,7 +398,12 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
                   )}
                   {objectStorage
                     ? <span className="vc-badge">Bucket S3</span>
-                    : <span className={`vc-badge ${connected ? "is-success" : ""}`}>{connected ? "Conectado" : "Desconectado"}</span>}
+                    : (
+                      <span className="vc-admin-disk-badges">
+                        <span className={`vc-badge ${connected ? "is-success" : ""}`}>{connected ? "Conectado" : "Desconectado"}</span>
+                        <FreshnessChip disk={disk} connected={connected} limits={freshness} locale={locale} />
+                      </span>
+                    )}
                 </header>
 
                 <div className="vc-admin-storage">
@@ -576,5 +585,25 @@ export function AdminView({ locale, refreshKey, mountedDiskIds, onDiskPurged, on
         ) : null}
       </section>
     </section>
+  );
+}
+
+function daysAgoLabel(days: number): string {
+  return days === 0 ? "hoy" : days === 1 ? "hace 1 día" : `hace ${days} días`;
+}
+
+// Green while the drive was connected or scanned within the recent days; red, recommending to
+// connect it again, once it has been away for the stale days; nothing in between.
+function FreshnessChip({ disk, connected, limits, locale }: { disk: Disk; connected: boolean; limits: DiskFreshnessLimits; locale: string }) {
+  const { state, lastActivityAt, days } = diskFreshness(disk, { connected, limits });
+  if (days === null || lastActivityAt === null || (state !== "recent" && state !== "stale")) return null;
+  const when = connected ? "Conectado ahora." : `Conectado o escaneado por última vez ${daysAgoLabel(days)} (${dateLabel(lastActivityAt.toISOString(), locale)}).`;
+  if (state === "recent") {
+    return <span className="vc-admin-fresh is-recent" title={when}>Al día</span>;
+  }
+  return (
+    <span className="vc-admin-fresh is-stale" title={`${when} Conviene conectarlo para comprobar que sigue sano y poner al día su catálogo.`}>
+      {`Reconectar · ${days} días`}
+    </span>
   );
 }

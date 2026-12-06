@@ -2,6 +2,7 @@ import { z } from "zod";
 export * from "./perceptual-fingerprint.js";
 export * from "./companion-tunnel.js";
 export * from "./damaged-media.js";
+export * from "./disk-freshness.js";
 export * from "./accents.js";
 export * from "./bounded-text.js";
 export * from "./disk-health.js";

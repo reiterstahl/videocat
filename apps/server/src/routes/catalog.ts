@@ -25,6 +25,7 @@ import { folderTreeLevel } from "../lib/folder-tree.js";
 import { bucketDeletionRequestKey } from "../lib/bucket-deletions.js";
 import { readProblemWhere } from "../lib/read-problems.js";
 import { healthSummary } from "../lib/disk-health.js";
+import { diskFreshnessLimits } from "../lib/disk-freshness.js";
 
 function parseBigInt(value: number | undefined): bigint | undefined {
   return value == null ? undefined : BigInt(Math.floor(value));
@@ -906,7 +907,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       orderBy: { name: "asc" }
     });
     const activityLimit = Math.max(40, Math.min(400, disks.length * 8));
-    const [fileStats, readProblems, readRetries, recentScans, recentDeletions] = await Promise.all([
+    const [fileStats, readProblems, readRetries, recentScans, recentDeletions, freshness] = await Promise.all([
       prisma.videoFile.groupBy({
         by: ["diskId", "isPresent"],
         _count: { _all: true },
@@ -940,10 +941,12 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
           filename: true,
           sizeBytes: true
         }
-      })
+      }),
+      diskFreshnessLimits()
     ]);
 
     return {
+      freshness,
       disks: disks.map((disk) => {
         const present = fileStats.find((item) => item.diskId === disk.id && item.isPresent);
         const missing = fileStats.find((item) => item.diskId === disk.id && !item.isPresent);

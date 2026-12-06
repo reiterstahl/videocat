@@ -251,7 +251,21 @@ export async function streamRoutes(app: FastifyInstance): Promise<void> {
           && tunnel.capabilities?.streamRead === true
           && (mode !== "remux" || (env.REMOTE_REMUX_ENABLED && tunnel.capabilities?.streamRemux === true));
       });
-    if (!candidate) return reply.code(409).send({ message: mode === "remux" ? "No Companion with optional MP4 remuxing is ready" : "No paired Companion with this disk is ready for streaming" });
+    if (!candidate) {
+      // Which of the three conditions failed, so the page says what to look at.
+      const holders = companions
+        .filter((companion) => mountedDiskIds(companion.mountedDiskIds).some((identifier) => (catalogDiskIdByIdentifier.get(identifier) ?? identifier) === file.diskId))
+        .map((companion) => companionTunnelStatus(app, companion.installationId));
+      const message = mode === "remux" && holders.some((tunnel) => tunnel.connected && tunnel.capabilities?.streamRead === true)
+        ? "No Companion with optional MP4 remuxing is ready"
+        : holders.length === 0
+          ? "No Companion reports this disk connected"
+          : !holders.some((tunnel) => tunnel.connected)
+            ? "The Companion with this disk has no remote channel open right now; it reconnects on its own, try again in a moment or restart it"
+            : "The Companion with this disk does not offer remote playback; update it";
+      app.log.info({ videoFileId: file.id, diskId: file.diskId, holders: holders.length, connected: holders.filter((tunnel) => tunnel.connected).length, requestId: request.id }, "No Companion ready to stream this file");
+      return reply.code(409).send({ message });
+    }
 
     await expireInactiveStreams(app, candidate.installationId);
     await replaceSession(app, request, ownerUsername, replaceSessionId, file.id);

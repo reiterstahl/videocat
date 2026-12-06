@@ -43,6 +43,7 @@ import { transferOrders } from "../lib/transfer-control.js";
 
 const transfersModeSchema = z.enum(["running", "stopping", "stopped"]);
 import { noteMountedDisks } from "../lib/connected-work.js";
+import { markDisksSeen } from "../lib/disk-freshness.js";
 
 const fingerprintRepairBatchLimit = 5_000;
 function scanLeaseOwner(request: { headers: Record<string, string | string[] | undefined> }): string {
@@ -225,7 +226,9 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
       setAppMetricValue("companion_last_seen_at", BigInt(Date.now())),
       setAppMetricValue("companion_version", BigInt(body.version ?? 0)),
       setAppMetricValue("companion_mounted_disk_count", BigInt(body.mountedDiskCount ?? mountedDiskIds.length)),
-      setAppSettingValue(companionMountedDiskIdsKey, JSON.stringify(mountedDiskIds))
+      setAppSettingValue(companionMountedDiskIdsKey, JSON.stringify(mountedDiskIds)),
+      // Administración: when each drive was last connected (up to date / connect it again).
+      markDisksSeen(mountedDiskIds)
     ];
     if (body.companionId && body.activities) storeActivity(body.companionId, body.companionName ?? null, body.activities, Date.now(), body.transfersWaiting ?? false, body.transfersMode ?? "running");
     const measured = (body.disks ?? []).filter((disk) => agentDiskIdentifierSchema.safeParse(disk.diskId).success && disk.totalBytes > 0 && disk.freeBytes <= disk.totalBytes);
