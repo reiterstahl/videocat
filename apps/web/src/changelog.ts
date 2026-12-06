@@ -25,6 +25,17 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "companion",
+    version: "0.2.28-beta.1",
+    date: "2026-12-06",
+    prerelease: true,
+    items: [
+      { es: "Trae su propio FFmpeg: ya no hace falta instalarlo aparte para leer los videos y hacer las capturas.", en: "Comes with its own FFmpeg: there is no need to install it separately to read videos and make frames." },
+      { es: "Mientras copias archivos a un disco, los que todavía se están copiando esperan a la próxima revisión, y las capturas se dejan para cuando el disco deje de recibir datos.", en: "While files are being copied to a drive, the ones still being copied wait for the next check, and frames wait until the drive stops receiving data." },
+      { es: "Si falta FFmpeg, un solo aviso y los videos quedan para la próxima revisión, en vez de un error por video.", en: "If FFmpeg is missing, one notice, and the videos wait for the next check instead of one error per video." }
+    ]
+  },
+  {
     product: "stack",
     version: "0.2.67",
     date: "2026-12-06",

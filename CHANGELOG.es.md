@@ -2,6 +2,12 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Companion de Windows 0.2.28-beta.1 (versión de prueba) · 2026-12-06
+
+- Trae su propio FFmpeg: ya no hace falta instalarlo aparte para leer los videos y hacer las capturas.
+- Mientras copias archivos a un disco, los que todavía se están copiando esperan a la próxima revisión, y las capturas se dejan para cuando el disco deje de recibir datos.
+- Si falta FFmpeg, un solo aviso y los videos quedan para la próxima revisión, en vez de un error por video.
+
 ## Servidor y web 0.2.67 · 2026-12-06
 
 - **Duplicados** muestra el nombre y la carpeta completos de cada copia, y marca la parte que cambia entre dos nombres parecidos («(copia)», la extensión, una fecha).

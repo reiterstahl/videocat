@@ -2,6 +2,12 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.28-beta.1 (test release) · 2026-12-06
+
+- Comes with its own FFmpeg: there is no need to install it separately to read videos and make frames.
+- While files are being copied to a drive, the ones still being copied wait for the next check, and frames wait until the drive stops receiving data.
+- If FFmpeg is missing, one notice, and the videos wait for the next check instead of one error per video.
+
 ## Server and web 0.2.67 · 2026-12-06
 
 - **Duplicates** shows each copy's whole name and folder, and marks what changes between two names that look alike («(copia)», the extension, a date).

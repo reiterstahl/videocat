@@ -17,6 +17,13 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Windows Companion 0.2.28 (beta)
+
+- **FFmpeg included**: ffmpeg and ffprobe (FFmpeg 8.1, LGPL build of the FFmpeg-Builds project, pinned by SHA-256) ship in `resources\ffmpeg`. The Companion uses `FFMPEG_PATH`/`FFPROBE_PATH` when set, then its own copy, then what is installed on the PC; the tools are checked again before every scan.
+- **A missing tool no longer fails every video**: it is looked for once more, and if still missing the scan leaves the remaining videos for the next check with a single message.
+- **Copies in progress**: a file created or modified in the last 5 minutes that changes between two looks 1.5 s apart waits for the next check. While the drive's free space drops faster than 8 MB/s (`COMPANION_BUSY_WRITE_MBPS`), videos are catalogued and their frames and fingerprints wait (the server asks for them on the next scan).
+- Includes everything in 0.2.27. Works with any stack from 0.2.63.
+
 ## Upgrading to 0.2.67
 
 - **Duplicates** shows every copy's full name and folder (never cut) and marks the words that differ from the other copy.
