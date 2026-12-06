@@ -17,6 +17,12 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Upgrading to 0.2.67
+
+- **Duplicates** shows every copy's full name and folder (never cut) and marks the words that differ from the other copy.
+- **Drive at risk** (Administration, a checkbox per drive): in Duplicates its copies are proposed for deletion and the copy on any other drive is kept, whatever their quality; the assisted mode and the drive plan follow it. A copy already marked Keep stays, and when every copy is on a drive at risk, quality decides as before. Changes are audited (`disk.at-risk`).
+- **Migration 0035** (applied on start) adds `Disk.atRisk`, false for every drive.
+
 ## Upgrading to 0.2.66
 
 - The browser's player shows its controls while the mouse moves over it (a click no longer hides them; a tap on a phone still toggles them).

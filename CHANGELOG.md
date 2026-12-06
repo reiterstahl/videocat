@@ -2,6 +2,11 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.67 · 2026-12-06
+
+- **Duplicates** shows each copy's whole name and folder, and marks what changes between two names that look alike («(copia)», the extension, a date).
+- **Drive at risk** (Administration): its copies are proposed for deletion and the one on any other drive is kept, in the assisted mode and in «Connect first» too.
+
 ## Server and web 0.2.66 · 2026-12-05
 
 - The web player's controls show as soon as the mouse moves over it, and hide (with the pointer) when it rests or leaves the video.

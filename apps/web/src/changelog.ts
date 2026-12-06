@@ -26,6 +26,15 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.67",
+    date: "2026-12-06",
+    items: [
+      { es: "**Duplicados** muestra el nombre y la carpeta completos de cada copia, y marca la parte que cambia entre dos nombres parecidos («(copia)», la extensión, una fecha).", en: "**Duplicates** shows each copy's whole name and folder, and marks what changes between two names that look alike («(copia)», the extension, a date)." },
+      { es: "**Disco en riesgo** (Administración): sus copias se proponen para borrar y se conserva la de cualquier otro disco, también en el modo asistido y en «Conecta primero».", en: "**Drive at risk** (Administration): its copies are proposed for deletion and the one on any other drive is kept, in the assisted mode and in «Connect first» too." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.66",
     date: "2026-12-05",
     items: [

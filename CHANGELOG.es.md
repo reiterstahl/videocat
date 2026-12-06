@@ -2,6 +2,11 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.67 · 2026-12-06
+
+- **Duplicados** muestra el nombre y la carpeta completos de cada copia, y marca la parte que cambia entre dos nombres parecidos («(copia)», la extensión, una fecha).
+- **Disco en riesgo** (Administración): sus copias se proponen para borrar y se conserva la de cualquier otro disco, también en el modo asistido y en «Conecta primero».
+
 ## Servidor y web 0.2.66 · 2026-12-05
 
 - Los controles del reproductor de la web aparecen con solo pasar el mouse por encima, y se esconden (con el puntero) cuando se queda quieto o sale del video.
