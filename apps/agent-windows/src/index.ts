@@ -40,6 +40,7 @@ import { clearRisky, fileTimeoutSeconds, isRiskyNow, markRisky, riskyRetryDays, 
 import { ActivityReporter } from "./activity.js";
 import { renameDiskMarker } from "./disk-marker.js";
 import { MoveCandidates, resolveMoves } from "./move-detection.js";
+import { DriveWriteMonitor, busyWriteBytesPerSecond, recentlyTouched, settleMs, stillChanging, type FileStamp } from "./write-activity.js";
 import {
   deletionFingerprintFrameIndexes,
   validateDeletionFingerprint,
@@ -2268,9 +2269,20 @@ function mediaToolPath(environmentKey: "FFMPEG_PATH" | "FFPROBE_PATH", fallback:
   return process.env[environmentKey]?.trim() || fallback;
 }
 
+// The ffmpeg and ffprobe the Companion ships (resources/ffmpeg, next to the agent executable).
+function bundledMediaTools(executable: string): string[] {
+  const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  return [
+    path.join(path.dirname(process.execPath), "ffmpeg", executable),
+    resources ? path.join(resources, "ffmpeg", executable) : null
+  ].filter((candidate): candidate is string => Boolean(candidate));
+}
+
+// What is configured first (FFMPEG_PATH / FFPROBE_PATH), then the Companion's own copy, then
+// what may be installed on the PC.
 function mediaToolCandidates(environmentKey: "FFMPEG_PATH" | "FFPROBE_PATH", fallback: "ffmpeg" | "ffprobe"): string[] {
   const executable = `${fallback}.exe`;
-  const candidates = [process.env[environmentKey]?.trim(), fallback];
+  const candidates = [process.env[environmentKey]?.trim(), ...(process.platform === "win32" ? bundledMediaTools(executable) : []), fallback];
   if (process.platform === "win32") {
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
     const userProfile = process.env.USERPROFILE || os.homedir();
@@ -2342,6 +2354,19 @@ async function reportMediaToolAvailability(): Promise<void> {
       console.log(tl("{fallback} disponible: {selected}", { fallback, selected }));
     } else {
       console.error(tl("{fallback} no disponible: {error}. Configura {environmentKey} en Configuracion.", { fallback, error: compactToolError(lastError), environmentKey }));
+    }
+  }
+}
+
+// Before a scan: the tools found at start must still answer (an update, an uninstall); when not,
+// they are looked for again.
+async function refreshMediaToolsIfMissing(): Promise<void> {
+  for (const [environmentKey, fallback] of [["FFMPEG_PATH", "ffmpeg"], ["FFPROBE_PATH", "ffprobe"]] as const) {
+    try {
+      await execFileAsync(mediaToolPath(environmentKey, fallback), ["-version"], { maxBuffer: 1024 * 1024 });
+    } catch {
+      await reportMediaToolAvailability();
+      return;
     }
   }
 }
@@ -2473,6 +2498,7 @@ async function processFile(
     signal,
     log: mediaLog
   });
+  if (analyzed.toolMissing) throw new MediaToolMissingError(analyzed.toolMissing);
   if (analyzed.unreadable) throw new UnreadableFileError();
   return {
     record: {
@@ -2493,6 +2519,13 @@ const mediaLog: MediaLog = { info: (message) => console.log(message), warn: (mes
 // A read of the file did not answer in mediaReadTimeoutMs or failed with an I/O error: the file
 // goes at risk right away instead of waiting for its whole deadline.
 class UnreadableFileError extends Error {}
+
+// ffprobe or ffmpeg could not be started: the file waits for the next scan, untouched.
+class MediaToolMissingError extends Error {
+  constructor(readonly tool: "ffprobe" | "ffmpeg") {
+    super(`${tool} is not available`);
+  }
+}
 
 async function uploadBatch(
   scanId: string,
@@ -2805,6 +2838,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     console.log(tl("Analisis de duplicados: {size} video(s) necesitan una huella visual.", { size: fingerprintPaths.size }));
   }
 
+  if (args.thumbnails) await refreshMediaToolsIfMissing();
   const { scan } = await api<{ scan: { id: string } }>("/api/agent/scan/start", {
     method: "POST",
     headers: authHeaders(),
@@ -2860,7 +2894,25 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     return message;
   }
 
-  async function processGuarded(item: PendingScanFile): Promise<ProcessedFile> {
+  // ffprobe or ffmpeg missing in the middle of the scan: looked for once more; if still missing,
+  // the remaining videos wait for the next scan instead of failing one by one.
+  let mediaToolsRefresh: Promise<void> | null = null;
+  let missingMediaTool: "ffprobe" | "ffmpeg" | null = null;
+  let deferredForTools = 0;
+  // Files still being copied, and a drive busy receiving data (write-activity.ts).
+  let deferredInProgress = 0;
+  let framesPostponed = 0;
+  let reportedBusy = false;
+  const writeMonitor = new DriveWriteMonitor(
+    async () => (await statfsSpace(resolved.diskRoot).catch(() => null))?.freeBytes ?? null,
+    busyWriteBytesPerSecond(process.env.COMPANION_BUSY_WRITE_MBPS)
+  );
+
+  async function processGuarded(item: PendingScanFile, retried = false): Promise<ProcessedFile | null> {
+    if (missingMediaTool) {
+      deferredForTools += 1;
+      return null;
+    }
     let result: Awaited<ReturnType<typeof withDeadline<ProcessedFile>>>;
     let unreadable = false;
     try {
@@ -2876,6 +2928,20 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
         signal
       ), fileTimeoutMs);
     } catch (error) {
+      if (error instanceof MediaToolMissingError) {
+        if (!retried) {
+          mediaToolsRefresh ??= reportMediaToolAvailability();
+          await mediaToolsRefresh;
+          return processGuarded(item, true);
+        }
+        if (!missingMediaTool) {
+          missingMediaTool = error.tool;
+          const environmentKey = error.tool === "ffprobe" ? "FFPROBE_PATH" : "FFMPEG_PATH";
+          console.error(tl("{tool} no está disponible: este escaneo deja los videos que faltan para la próxima revisión. Revisa {environmentKey} en Configuración.", { tool: error.tool, environmentKey }));
+        }
+        deferredForTools += 1;
+        return null;
+      }
       if (!(error instanceof UnreadableFileError)) throw error;
       result = { done: false };
       unreadable = true;
@@ -2921,8 +2987,9 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
       });
       return processGuarded(item);
     }));
-    batch.push(...processed);
-    failed += processed.filter((item) => item.record.status !== "scanned").length;
+    const done = processed.filter((item): item is ProcessedFile => item !== null);
+    batch.push(...done);
+    failed += done.filter((item) => item.record.status !== "scanned").length;
     if (batch.length >= args.batchSize) {
       failed += await uploadBatch(scan.id, disk.id, batch, auditErrors);
       for (const item of batch) {
@@ -2934,7 +3001,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
         );
       }
       uploaded += batch.length;
-      console.log(tl("Subidos {uploaded} archivos. Fallos acumulados: {failed}. Ultimo lote: {value}.", { uploaded, failed, value: formatBytes(processed.reduce((sum, item) => sum + item.record.sizeBytes, 0)) }));
+      console.log(tl("Subidos {uploaded} archivos. Fallos acumulados: {failed}. Ultimo lote: {value}.", { uploaded, failed, value: formatBytes(done.reduce((sum, item) => sum + item.record.sizeBytes, 0)) }));
       batch = [];
       await saveState(statePath, state);
       if (auditErrors.length > 0) {
@@ -3061,10 +3128,36 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
         continue;
       }
 
+      // A file that is still being copied waits for the next check of the drive.
+      const stamp: FileStamp = { size: Number(stat.size), mtimeMs: stat.mtime.getTime(), birthtimeMs: stat.birthtime.getTime() };
+      if (recentlyTouched(stamp, Date.now())) {
+        await new Promise((resolve) => setTimeout(resolve, settleMs));
+        const again = await withDeadline(() => fs.stat(filePath), statTimeoutMs).catch(() => null);
+        const settled = again?.done ? { size: Number(again.value.size), mtimeMs: again.value.mtime.getTime(), birthtimeMs: again.value.birthtime.getTime() } : null;
+        if (!settled || stillChanging(stamp, settled)) {
+          deferredInProgress += 1;
+          console.log(tl("Todavía se está copiando; queda para la próxima revisión: {value}", { value: compactFileLabel(filePath) }));
+          continue;
+        }
+      }
+
+      let createThumbnails = args.thumbnails && (!unchanged || repairPaths.has(rel));
+      let createFingerprint = !unchanged || fingerprintPaths.has(rel) || repairPaths.has(rel);
+      // While the drive receives a lot of data, frames and fingerprints wait: the server asks for
+      // them again on the next scan, and the copy is not slowed down.
+      if ((createThumbnails || createFingerprint) && await writeMonitor.isBusy()) {
+        if (!reportedBusy) {
+          reportedBusy = true;
+          console.log(tl("{diskName} está recibiendo datos (~{rate}/s): se catalogan los videos y las capturas quedan para la próxima revisión.", { diskName: resolved.diskName, rate: formatBytes(writeMonitor.rateBytesPerSecond) }));
+        }
+        createThumbnails = false;
+        createFingerprint = false;
+        framesPostponed += 1;
+      }
       const item: PendingScanFile = {
         filePath,
-        createThumbnails: args.thumbnails && (!unchanged || repairPaths.has(rel)),
-        createFingerprint: !unchanged || fingerprintPaths.has(rel) || repairPaths.has(rel),
+        createThumbnails,
+        createFingerprint,
         stats: { size: stat.size, mtime: stat.mtime, birthtime: stat.birthtime }
       };
       // A path this drive never had may be a file that only changed folder.
@@ -3120,6 +3213,9 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   console.log(tl("Detectados: {discovered}. Omitidos por estado local: {skipped}. Subidos: {uploaded}. Fallos: {failed}.", { discovered, skipped, uploaded, failed }));
   if (relocatedCount > 0) console.log(tl("Movidos o en carpetas renombradas (sin volver a procesarlos): {relocatedCount}.", { relocatedCount }));
   if (riskySkipped > 0) console.log(tl("Archivos en riesgo omitidos sin leerlos: {riskySkipped}.", { riskySkipped }));
+  if (deferredInProgress > 0) console.log(tl("Archivos todavía en copia, para la próxima revisión: {deferredInProgress}.", { deferredInProgress }));
+  if (framesPostponed > 0) console.log(tl("Videos catalogados sin capturas mientras el disco recibía datos: {framesPostponed}.", { framesPostponed }));
+  if (deferredForTools > 0) console.warn(tl("Videos que esperan a {tool} para la próxima revisión: {deferredForTools}.", { tool: missingMediaTool ?? "ffprobe", deferredForTools }));
   if (completeness.complete) {
     console.log(tl("Conciliacion terminada: {markedAbsent} ausente(s), {reactivated} reactivado(s).", { markedAbsent: finished.reconciliation.markedAbsent, reactivated }));
   } else {

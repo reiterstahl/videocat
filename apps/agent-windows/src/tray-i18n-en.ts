@@ -449,6 +449,12 @@ export const trayEnglish: Record<string, string> = {
   "Lectura sin respuesta en {label}: se deja el archivo sin intentar el resto de sus fotogramas.": "No answer reading {label}: the file is left without trying the rest of its frames.",
   "Archivo dañado {label}: {damaged}": "Damaged file {label}: {damaged}",
   "Metadatos fallidos para {label}: {error}": "Metadata failed for {label}: {error}",
+  "{tool} no está disponible: este escaneo deja los videos que faltan para la próxima revisión. Revisa {environmentKey} en Configuración.": "{tool} is not available: this scan leaves the remaining videos for the next check. Check {environmentKey} in Settings.",
+  "Todavía se está copiando; queda para la próxima revisión: {value}": "Still being copied; left for the next check: {value}",
+  "{diskName} está recibiendo datos (~{rate}/s): se catalogan los videos y las capturas quedan para la próxima revisión.": "{diskName} is receiving data (~{rate}/s): videos are catalogued and their frames are left for the next check.",
+  "Archivos todavía en copia, para la próxima revisión: {deferredInProgress}.": "Files still being copied, left for the next check: {deferredInProgress}.",
+  "Videos catalogados sin capturas mientras el disco recibía datos: {framesPostponed}.": "Videos catalogued without frames while the drive received data: {framesPostponed}.",
+  "Videos que esperan a {tool} para la próxima revisión: {deferredForTools}.": "Videos waiting for {tool} until the next check: {deferredForTools}.",
 
   // Settings and drives, from the agent (tray API)
   "{key} es obligatorio.": "{key} is required.",

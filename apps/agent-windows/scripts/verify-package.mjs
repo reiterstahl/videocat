@@ -3,6 +3,7 @@ import path from "node:path";
 import { listPackage } from "@electron/asar";
 import { agentNodeVersion, assertPatchedNode } from "./check-node-security.mjs";
 import { packedFiles, sha256, smartmontools } from "./fetch-smartctl.mjs";
+import { ffmpegBuild, ffmpegFiles, ffmpegReady } from "./fetch-ffmpeg.mjs";
 
 const agentRoot = path.resolve(import.meta.dirname, "..");
 const repositoryRoot = path.resolve(agentRoot, "../..");
@@ -85,4 +86,11 @@ if (sha256(path.join(packagedSmart, "smartctl.exe")) !== smartmontools.smartctlS
 const setupScript = fs.readFileSync(path.join(packagedSmart, "smart-setup.ps1"), "utf8");
 if (!setupScript.toLowerCase().includes(`'${smartmontools.smartctlSha256}'`)) throw new Error("smart-setup.ps1 does not pin the packaged smartctl.exe.");
 
-console.log(`Verified ${checked.size} runtime modules inside app.asar, the Velopack updater, the agent executable (Node ${agentNode}) and smartctl ${smartmontools.version}.`);
+// ffmpeg and ffprobe (pinned) next to the agent: it uses them before anything installed on the PC.
+const packagedFfmpeg = path.join(agentRoot, "release", "win-unpacked", "resources", "ffmpeg");
+for (const file of ffmpegFiles) {
+  if (!fs.existsSync(path.join(packagedFfmpeg, file))) throw new Error(`FFmpeg file missing from packaged resources: ${file}`);
+}
+if (!ffmpegReady(packagedFfmpeg)) throw new Error("Packaged ffmpeg.exe or ffprobe.exe does not match its pinned SHA-256.");
+
+console.log(`Verified ${checked.size} runtime modules inside app.asar, the Velopack updater, the agent executable (Node ${agentNode}), smartctl ${smartmontools.version} and FFmpeg ${ffmpegBuild.version}.`);

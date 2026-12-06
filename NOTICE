@@ -18,3 +18,15 @@ under the GNU General Public License v3.0, with FFmpeg under its own license.
 Source: https://github.com/jellyfin/jellyfin-androidx-media and https://ffmpeg.org.
 The GPL v3 and the AGPL v3 that covers VideoCAT allow combining both (section 13
 of each license).
+
+
+Third-party components in the Windows Companion (apps/agent-windows)
+
+The Companion includes ffmpeg and ffprobe from FFmpeg 8.1 (https://ffmpeg.org), as
+the unmodified LGPL-3.0-or-later Windows build ("win64-lgpl-shared") published by the
+FFmpeg-Builds project (https://github.com/BtbN/FFmpeg-Builds). The programs and their
+libraries are installed in resources\ffmpeg with the license (LICENSE.txt) and the exact
+source (SOURCE.txt); scripts/fetch-ffmpeg.mjs pins the build and checks its SHA-256.
+
+It also includes smartctl from smartmontools 7.5 (https://www.smartmontools.org),
+GPL-2.0-or-later, in resources\smartmontools with its license and source (SOURCE.txt).

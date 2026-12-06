@@ -240,12 +240,21 @@ export type AnalyzedMedia = {
   // A read did not answer or failed with an I/O error (see isUnreadableMediaError): the rest of
   // the file was not tried.
   unreadable: boolean;
+  // ffprobe or ffmpeg could not be started at all (not found): nothing was learnt about the file,
+  // which should wait for the next scan rather than be recorded as failed.
+  toolMissing?: "ffprobe" | "ffmpeg";
   metadata: MediaMetadata | null;
   thumbnails: MediaThumbnail[];
   // undefined: not asked; null: asked but not enough frames.
   visualFingerprint: string | null | undefined;
   fingerprintVersion: number | null | undefined;
 };
+
+// The program itself was not found (spawn ... ENOENT), as opposed to it failing on the file.
+export function isMissingToolError(error: unknown): boolean {
+  const failure = error as NodeJS.ErrnoException & { syscall?: string };
+  return failure?.code === "ENOENT" && typeof failure.syscall === "string" && failure.syscall.startsWith("spawn");
+}
 
 // Metadata, then each of the 15 frames: thumbnails and/or fingerprint, as asked. A damaged or
 // unfinished file (an interrupted recording or copy) is not a tool failure: it says so plainly,
@@ -271,6 +280,7 @@ export async function analyzeMedia(source: string, options: {
     let status: AnalyzedMedia["status"] = "scanned";
     let errorMessage: string | null = null;
     let unreadable = false;
+    let toolMissing: AnalyzedMedia["toolMissing"];
 
     if ((createThumbnails || createFingerprint) && metadata.durationSeconds) {
       let thumbnailFailures = 0;
@@ -284,6 +294,10 @@ export async function analyzeMedia(source: string, options: {
           fingerprintFrames.push({ index: Number(kind.slice(-2)), hash: extracted.hash });
           if (createThumbnails) thumbnails.push({ kind, timestampSeconds: extracted.timestampSeconds, filePath: destination });
         } catch (error) {
+          if (isMissingToolError(error)) {
+            toolMissing = "ffmpeg";
+            break;
+          }
           fingerprintFailures += 1;
           if (createThumbnails) {
             thumbnailFailures += 1;
@@ -310,12 +324,25 @@ export async function analyzeMedia(source: string, options: {
       status,
       errorMessage,
       unreadable,
+      toolMissing,
       metadata,
       thumbnails,
       visualFingerprint,
       fingerprintVersion: visualFingerprint ? visualFingerprintVersion : createFingerprint ? null : undefined
     };
   } catch (error) {
+    if (isMissingToolError(error)) {
+      return {
+        status: "metadata_failed",
+        errorMessage: boundedErrorMessage(error, 4000, "metadata_failed"),
+        unreadable: false,
+        toolMissing: "ffprobe",
+        metadata: null,
+        thumbnails: [],
+        visualFingerprint: createFingerprint ? null : undefined,
+        fingerprintVersion: createFingerprint ? null : undefined
+      };
+    }
     const detail = boundedErrorMessage(error, 4000, "metadata_failed");
     const damaged = damagedMediaReason(detail);
     if (damaged) log.warn(fill(log, "Archivo dañado {label}: {damaged}", { label: options.label, damaged }));

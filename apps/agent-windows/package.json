@@ -26,7 +26,7 @@
     "pretray": "npm run ensure-tray-runtime",
     "tray": "electron dist/tray.js",
     "build:icon": "node scripts/build-icon.mjs",
-    "prepackage:tray": "npm run ensure-tray-runtime && npm run build:icon && npm run build:agent-sea && npm run fetch:smartctl && npm run check:node-security",
+    "prepackage:tray": "npm run ensure-tray-runtime && npm run build:icon && npm run build:agent-sea && npm run fetch:smartctl && npm run fetch:ffmpeg && npm run check:node-security",
     "package:tray": "electron-builder --win dir && npm run verify:package",
     "verify:package": "node scripts/verify-package.mjs",
     "preinit-disk": "npm run ensure-runtime",
@@ -42,7 +42,8 @@
     "typecheck:tray": "tsc -p tsconfig.tray.json --noEmit",
     "check:node-security": "node scripts/check-node-security.mjs --electron",
     "build:agent-sea": "node scripts/build-agent-sea.mjs",
-    "fetch:smartctl": "node scripts/fetch-smartctl.mjs"
+    "fetch:smartctl": "node scripts/fetch-smartctl.mjs",
+    "fetch:ffmpeg": "node scripts/fetch-ffmpeg.mjs"
   },
   "dependencies": {
     "@videocat/shared": "0.1.0",
@@ -90,6 +91,10 @@
       {
         "from": "release/smartmontools",
         "to": "smartmontools"
+      },
+      {
+        "from": "release/ffmpeg",
+        "to": "ffmpeg"
       }
     ],
     "win": {
