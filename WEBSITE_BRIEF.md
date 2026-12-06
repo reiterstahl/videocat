@@ -16,7 +16,7 @@ Este documento es una fuente de contexto para diseñar, redactar o actualizar el
 - PayPal: <https://www.paypal.com/donate/?hosted_button_id=2A4K45LJRACCY>
 - Licencia: `AGPL-3.0-or-later`
 - Stack Docker actual: `0.2.68` (imágenes `videocat-server`, `videocat-web` y, opcional para buckets S3, `videocat-scanner`)
-- Companion Windows actual: `0.2.27` (instalador con actualización automática)
+- Companion Windows actual: `0.2.28` (instalador con actualización automática)
 - App Android actual: `1.3.0` (APK en GitHub Releases, etiqueta `android-v1.3.0`; todavía no está en Google Play)
 - Color principal: `#FC6121`
 - Logo principal del repositorio: `logo_orange.png`
@@ -88,7 +88,7 @@ Companion Windows -> discos externos / carpetas locales / rutas de red
 - Vive en la bandeja y no necesita instalarse como servicio.
 - Impide abrir dos instancias simultáneas.
 - Reinicia su proceso de trabajo con espera progresiva tras una salida inesperada.
-- Usa FFmpeg y FFprobe; detecta instalaciones comunes de WinGet, Scoop y Chocolatey.
+- Trae su propio FFmpeg y FFprobe (no hay que instalarlos aparte); puede usar otro con `FFMPEG_PATH`/`FFPROBE_PATH`.
 - Guarda estado local en `%LOCALAPPDATA%\VideoCAT\agent-state` por defecto.
 - Cifra su credencial individual mediante la protección del usuario de Windows.
 

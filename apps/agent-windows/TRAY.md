@@ -111,7 +111,7 @@ COMPANION_DISABLED_DISK_IDS=
 
 ## Notas
 
-- El Companion busca `ffmpeg` y `ffprobe` en el `PATH` y en ubicaciones comunes de WinGet, Scoop y Chocolatey. Si no los encuentra, configura `FFMPEG_PATH` y `FFPROBE_PATH`.
+- El Companion trae su propio `ffmpeg` y `ffprobe` (FFmpeg 8.1, compilación LGPL, en `resources\ffmpeg`) desde la 0.2.28. Usa primero `FFMPEG_PATH` y `FFPROBE_PATH` si están configurados, luego su copia y por último lo que haya en el `PATH` o en ubicaciones comunes de WinGet, Scoop y Chocolatey.
 - El Companion usa FFmpeg para generar huellas visuales de 15 fotogramas. Los videos antiguos se analizan progresivamente, hasta 100 por cada revisión del disco.
 - El estado persistente del agente se guarda por defecto en `%LOCALAPPDATA%\VideoCAT\agent-state`; `AGENT_STATE_DIR` permite cambiarlo.
 - El Companion crea `companion-identity.json` en ese directorio para mantener una identidad UUID estable por instalación. No copies ese archivo a otro equipo.

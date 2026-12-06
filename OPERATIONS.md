@@ -17,12 +17,15 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
-## Windows Companion 0.2.28 (beta)
+## Windows Companion 0.2.28
 
+- Stable release, tested on a real PC: installed Companions update on their own. It brings everything below.
 - **FFmpeg included**: ffmpeg and ffprobe (FFmpeg 8.1, LGPL build of the FFmpeg-Builds project, pinned by SHA-256) ship in `resources\ffmpeg`. The Companion uses `FFMPEG_PATH`/`FFPROBE_PATH` when set, then its own copy, then what is installed on the PC; the tools are checked again before every scan.
 - **A missing tool no longer fails every video**: it is looked for once more, and if still missing the scan leaves the remaining videos for the next check with a single message.
 - **Copies in progress**: a file created or modified in the last 5 minutes that changes between two looks 1.5 s apart waits for the next check. While the drive's free space drops faster than 8 MB/s (`COMPANION_BUSY_WRITE_MBPS`), videos are catalogued and their frames and fingerprints wait (the server asks for them on the next scan).
-- Includes everything in 0.2.27. Works with any stack from 0.2.63.
+- **Unreadable frames**: after any decoding failure (not a drive that stops answering or a missing codec) a frame is looked for at +2, +10 and +30 s within its own slot, then a little before, never back to the previous frame. Three frames in a row without a picture stop the rest.
+- **Cut videos**: when the last frames of a video have no picture, it is stored as incomplete ("no picture after 1:25, although its header says it lasts 2:40") with the frames it has. Stack 0.2.68+ no longer queues its missing frames on every check; it is read again when the file changes.
+- Includes everything in 0.2.27. Works with any stack from 0.2.63 (0.2.68 for the cut videos).
 
 ## Upgrading to 0.2.68
 

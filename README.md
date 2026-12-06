@@ -232,16 +232,10 @@ Official images (amd64 and arm64): `reiterstahl/videocat-server` and `reiterstah
 
 ### 2. Windows Companion
 
-1. Install FFmpeg, which the Companion uses to read metadata and create thumbnails. It is found automatically when installed with WinGet, Scoop or Chocolatey, or in `C:\ffmpeg\bin`:
-
-   ```powershell
-   winget install Gyan.FFmpeg
-   ```
-
-2. Download and run [**VideoCAT-Companion-win-Setup.exe**](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe), then open it from the Start menu. It lives in the system tray.
-3. In the web app, open **Administration › Companions** and generate a pairing code.
-4. In the Companion, open **Settings… › Connection**, enter the server URL, paste the code and select **Pair**.
-5. In **Settings… › Browser**, copy the local token and paste it in the web app under **Profile › Local Companion**. That browser can then open, copy and delete files on this PC.
+1. Download and run [**VideoCAT-Companion-win-Setup.exe**](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe), then open it from the Start menu. It lives in the system tray. It brings its own FFmpeg (to read metadata and make thumbnails): there is nothing else to install.
+2. In the web app, open **Administration › Companions** and generate a pairing code.
+3. In the Companion, open **Settings… › Connection**, enter the server URL, paste the code and select **Pair**.
+4. In **Settings… › Browser**, copy the local token and paste it in the web app under **Profile › Local Companion**. That browser can then open, copy and delete files on this PC.
 
 > [!TIP]
 > If you used the portable `.exe` (0.2.2 or earlier), close it, install with Setup.exe and delete the portable file: settings and pairing are kept in `%APPDATA%\VideoCAT Companion`.
@@ -517,7 +511,7 @@ Everything is edited from **Settings…**, organized in pages: Connection, Brows
 | `COMPANION_TOKEN` | Generated | Token for local actions; paste it in Profile › Local Companion. |
 | `AGENT_TOKEN` | — | Shared token, only for legacy unpaired clients. |
 | `COMPANION_DOWNLOAD_DIR` | — | Destination folder for **To download**. |
-| `FFMPEG_PATH`, `FFPROBE_PATH` | Auto-detected | FFmpeg paths when they are not found automatically. |
+| `FFMPEG_PATH`, `FFPROBE_PATH` | The Companion's own | Paths to another FFmpeg, to use it instead of the one the Companion brings (0.2.28+). |
 | `AGENT_STATE_DIR` | `%LOCALAPPDATA%\VideoCAT\agent-state` | Local scan state. |
 | `COMPANION_PORT` | `29429` | Local port (`127.0.0.1` only). |
 | `COMPANION_ALLOWED_ORIGINS` | — | Web origins allowed to call the local listener. |

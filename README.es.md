@@ -232,16 +232,10 @@ Imágenes oficiales (amd64 y arm64): `reiterstahl/videocat-server` y `reiterstah
 
 ### 2. Companion en Windows
 
-1. Instala FFmpeg, que el Companion usa para leer metadatos y generar miniaturas. Lo encuentra solo si lo instalas con WinGet, Scoop o Chocolatey, o en `C:\ffmpeg\bin`:
-
-   ```powershell
-   winget install Gyan.FFmpeg
-   ```
-
-2. Descarga e instala [**VideoCAT-Companion-win-Setup.exe**](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe) y ábrelo desde el menú Inicio. Queda en la bandeja del sistema.
-3. En la web, entra a **Administración › Companions** y genera un código de emparejamiento.
-4. En el Companion, abre **Configuración… › Conexión**, escribe la URL del servidor, pega el código y pulsa **Emparejar**.
-5. En **Configuración… › Navegador**, copia el token local y pégalo en la web en **Perfil › Companion local**. Así ese navegador puede abrir, copiar y borrar archivos en esta PC.
+1. Descarga e instala [**VideoCAT-Companion-win-Setup.exe**](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe) y ábrelo desde el menú Inicio. Queda en la bandeja del sistema. Trae su propio FFmpeg (para leer metadatos y generar miniaturas): no hay que instalar nada más.
+2. En la web, entra a **Administración › Companions** y genera un código de emparejamiento.
+3. En el Companion, abre **Configuración… › Conexión**, escribe la URL del servidor, pega el código y pulsa **Emparejar**.
+4. En **Configuración… › Navegador**, copia el token local y pégalo en la web en **Perfil › Companion local**. Así ese navegador puede abrir, copiar y borrar archivos en esta PC.
 
 > [!TIP]
 > Si usabas el `.exe` portable (0.2.2 o anterior), ciérralo, instala con Setup.exe y borra el portable: la configuración y el emparejamiento se conservan en `%APPDATA%\VideoCAT Companion`.
@@ -515,7 +509,7 @@ Todo se edita desde **Configuración…**, organizada en páginas: Conexión, Na
 | `COMPANION_TOKEN` | Generado | Token de las acciones locales; se pega en Perfil › Companion local. |
 | `AGENT_TOKEN` | — | Token compartido, solo para clientes heredados sin emparejar. |
 | `COMPANION_DOWNLOAD_DIR` | — | Carpeta destino de **A descargar**. |
-| `FFMPEG_PATH`, `FFPROBE_PATH` | Detección automática | Rutas de FFmpeg si no se detectan solas. |
+| `FFMPEG_PATH`, `FFPROBE_PATH` | El del Companion | Rutas de otro FFmpeg, para usarlo en lugar del que trae el Companion (0.2.28+). |
 | `AGENT_STATE_DIR` | `%LOCALAPPDATA%\VideoCAT\agent-state` | Estado local de escaneo. |
 | `COMPANION_PORT` | `29429` | Puerto local (solo `127.0.0.1`). |
 | `COMPANION_ALLOWED_ORIGINS` | — | Orígenes web que pueden llamar al listener local. |

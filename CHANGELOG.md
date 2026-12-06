@@ -2,6 +2,14 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.28 · 2026-12-06
+
+- Comes with its own FFmpeg: there is no need to install it separately to read videos and make frames.
+- While files are being copied to a drive, the ones still being copied wait for the next check, and frames wait until the drive stops receiving data.
+- If a frame cannot be read, it looks for the picture a little further on (2, 10 and 30 s) and then a little before, without repeating the previous frame.
+- A video that stops before its header says is reported as such («has no picture after 1:25»), with the frames it does have.
+- If FFmpeg is missing, one notice, and the videos wait for the next check instead of one error per video.
+
 ## Server and web 0.2.68 · 2026-12-06
 
 - When VideoCAT opens, the logo's cat slowly closes its eyes while the session is checked; in the Android app it is the same one as the starting screen, without a jump.
