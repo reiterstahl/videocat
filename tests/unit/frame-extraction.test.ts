@@ -35,13 +35,22 @@ const before = (timestampSeconds: number, foundAt = timestampSeconds - 5) => ({ 
 const none = (timestampSeconds: number) => ({ timestampSeconds, found: "none" as const });
 
 test("a video whose last frames are missing is cut after the last picture found", () => {
-  assert.equal(videoCutAt([here(10), here(20), here(30), before(40), none(50)]), 35);
-  assert.equal(videoCutAt([here(10), here(20), none(30), none(40), none(50)]), 20);
+  assert.equal(videoCutAt([here(10), here(20), here(30), before(40), none(50)], 60), 35);
+  assert.equal(videoCutAt([here(10), here(20), none(30), none(40), none(50)], 60), 20);
+});
+
+test("a short clip without a picture in its last second is not cut", () => {
+  // 2 s with two frames: nothing to find after 1 s, but nothing is missing.
+  const frames = Array.from({ length: 15 }, (_, index) => (index + 1) * 2 / 16);
+  const outcomes = frames.map((seconds) => (seconds < 1 ? here(seconds) : seconds < 1.4 ? before(seconds, 0.9) : none(seconds)));
+  assert.equal(videoCutAt(outcomes, 2), null);
+  assert.equal(videoCutAt([here(10), here(20), none(24), none(26)], 28), null, "less than 10 s missing");
+  assert.equal(videoCutAt([here(10), here(20), none(30), none(40)], 45), 20, "25 s missing is a cut");
 });
 
 test("scattered failures, a single missing last frame or nothing found at all are not a cut", () => {
-  assert.equal(videoCutAt([here(10), none(20), here(30), none(40), here(50)]), null);
-  assert.equal(videoCutAt([here(10), here(20), here(30), here(40), none(50)]), null);
-  assert.equal(videoCutAt([here(10), here(20), here(30), before(40), before(50)]), null);
-  assert.equal(videoCutAt([none(10), none(20), none(30)]), null);
+  assert.equal(videoCutAt([here(10), none(20), here(30), none(40), here(50)], 60), null);
+  assert.equal(videoCutAt([here(10), here(20), here(30), here(40), none(50)], 60), null);
+  assert.equal(videoCutAt([here(10), here(20), here(30), before(40), before(50)], 60), null);
+  assert.equal(videoCutAt([none(10), none(20), none(30)], 60), null);
 });

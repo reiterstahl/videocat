@@ -273,15 +273,21 @@ const maxFramesMissingInARow = 3;
 
 export type FrameOutcome = { timestampSeconds: number; foundAt?: number; found: "here" | "before" | "none" };
 
+// Less missing than this is not called a cut: a short clip, or one whose last frame stays on screen
+// a while, has no picture to find in its last second or two and is not damaged.
+export const minimumCutSeconds = 10;
+
 // Where the picture stops, when the last two or more frames (and only those) could be found only
-// before their place or not at all, and at least one was not found: a file shorter than its
-// header says (a copy or a recording that was cut). The last second with a picture; null otherwise.
-export function videoCutAt(outcomes: FrameOutcome[]): number | null {
+// before their place or not at all, at least one was not found, and at least minimumCutSeconds of
+// the length its header gives are missing: a file shorter than its header says (a copy or a
+// recording that was cut). The last second with a picture; null otherwise.
+export function videoCutAt(outcomes: FrameOutcome[], durationSeconds: number): number | null {
   let start = outcomes.length;
   while (start > 0 && outcomes[start - 1].found !== "here") start -= 1;
   const tail = outcomes.slice(start);
   if (start === 0 || tail.length < 2 || !tail.some((outcome) => outcome.found === "none")) return null;
-  return Math.max(...outcomes.map((outcome) => outcome.foundAt ?? 0));
+  const cut = Math.max(...outcomes.map((outcome) => outcome.foundAt ?? 0));
+  return durationSeconds - cut >= minimumCutSeconds ? cut : null;
 }
 
 // Metadata, then each of the 15 frames: thumbnails and/or fingerprint, as asked. A damaged or
@@ -365,7 +371,7 @@ export async function analyzeMedia(source: string, options: {
       if (fingerprintFailures > 0 && !createThumbnails) {
         log.warn(fill(log, "Huella visual parcial {length}/{length2} para {label}.", { length: fingerprintFrames.length, length2: thumbnailPercents.length, label: options.label }));
       }
-      const cut = !unreadable && !toolMissing && !signal?.aborted ? videoCutAt(outcomes) : null;
+      const cut = !unreadable && !toolMissing && !signal?.aborted ? videoCutAt(outcomes, durationSeconds) : null;
       if (cut !== null) {
         const values = { cut: formatDuration(cut), duration: formatDuration(durationSeconds) };
         const template = "el video no tiene imagen después de {cut}, aunque su cabecera dice que dura {duration}.";
