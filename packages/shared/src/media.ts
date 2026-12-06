@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { boundedErrorMessage } from "./bounded-text.js";
+import { formatDuration } from "./index.js";
 import { damagedMediaMessage, damagedMediaReason } from "./damaged-media.js";
 import { encodeVisualFingerprint, perceptualHashFromGray9x8, visualFingerprintVersion, type VisualFingerprintFrame } from "./perceptual-fingerprint.js";
 import { defaultThumbnailWidth, isThumbnailWidth } from "./thumbnail-widths.js";
@@ -36,10 +37,20 @@ export const thumbnailPercents = Array.from({ length: 15 }, (_value, index) => {
 
 const minimumTimestampSeconds = 0.1;
 
-export function frameExtractionTimestamps(requestedSeconds: number): number[] {
+// Where to look for a frame: the requested second, then a little further on (+2, +10, +30 s, the
+// nearest frame after a damaged stretch) without reaching the next frame's place or the end, then
+// a little before it (-5, -30 s) and last at three quarters of the way, never back to the previous
+// frame's place (it would repeat that frame).
+export function frameExtractionTimestamps(requestedSeconds: number, limits: { sinceSeconds?: number | null; untilSeconds?: number | null } = {}): number[] {
   const normalized = Math.max(minimumTimestampSeconds, requestedSeconds);
+  const until = limits.untilSeconds ?? null;
+  const since = limits.sinceSeconds ?? null;
+  const ahead = [2, 10, 30]
+    .map((step) => normalized + step)
+    .filter((seconds) => until !== null && seconds < until);
   const candidates = [
     normalized,
+    ...ahead,
     normalized - 5,
     normalized - 30,
     normalized * 0.75
@@ -48,6 +59,7 @@ export function frameExtractionTimestamps(requestedSeconds: number): number[] {
   const unique = new Set<string>();
   return candidates
     .map((seconds) => Math.max(minimumTimestampSeconds, seconds))
+    .filter((seconds) => since === null || seconds === normalized || seconds > since)
     .filter((seconds) => {
       const key = seconds.toFixed(3);
       if (unique.has(key)) return false;
@@ -56,15 +68,15 @@ export function frameExtractionTimestamps(requestedSeconds: number): number[] {
     });
 }
 
+// A frame is looked for elsewhere after any decoding failure (no packets, invalid data, a decoder
+// error in the middle of the file), but not when the tool cannot decode the codec at all, the
+// drive does not answer (see isUnreadableMediaError) or ffmpeg is missing: there, other positions
+// would fail the same way.
 export function shouldRetryFrameExtraction(error: unknown): boolean {
-  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return [
-    "received no packets",
-    "output file is empty",
-    "nothing was encoded",
-    "could not seek",
-    "seek failed"
-  ].some((fragment) => message.includes(fragment));
+  if (isMissingToolError(error) || isUnreadableMediaError(error)) return false;
+  if ((error as Error)?.name === "AbortError") return false;
+  const message = error instanceof Error ? error.message : String(error);
+  return !/unknown decoder|decoder \S+ not found|no decoder|codec not currently supported|not yet implemented|unsupported codec/i.test(message);
 }
 
 // One read of a healthy file (its metadata, one frame) answers in seconds, even from a drive
@@ -186,11 +198,12 @@ export async function extractVisualHash(
   thumbnailDestination?: string,
   signal?: AbortSignal,
   log: MediaLog = consoleLog,
-  thumbnailWidth: number = defaultThumbnailWidth
+  thumbnailWidth: number = defaultThumbnailWidth,
+  slot: { sinceSeconds?: number | null; untilSeconds?: number | null } = {}
 ): Promise<{ hash: string; timestampSeconds: number }> {
   await fs.mkdir(path.dirname(rawDestination), { recursive: true });
   if (thumbnailDestination) await fs.mkdir(path.dirname(thumbnailDestination), { recursive: true });
-  const timestamps = frameExtractionTimestamps(seconds);
+  const timestamps = frameExtractionTimestamps(seconds, slot);
   let lastError: unknown;
 
   for (const [attempt, timestampSeconds] of timestamps.entries()) {
@@ -256,6 +269,21 @@ export function isMissingToolError(error: unknown): boolean {
   return failure?.code === "ENOENT" && typeof failure.syscall === "string" && failure.syscall.startsWith("spawn");
 }
 
+const maxFramesMissingInARow = 3;
+
+export type FrameOutcome = { timestampSeconds: number; foundAt?: number; found: "here" | "before" | "none" };
+
+// Where the picture stops, when the last two or more frames (and only those) could be found only
+// before their place or not at all, and at least one was not found: a file shorter than its
+// header says (a copy or a recording that was cut). The last second with a picture; null otherwise.
+export function videoCutAt(outcomes: FrameOutcome[]): number | null {
+  let start = outcomes.length;
+  while (start > 0 && outcomes[start - 1].found !== "here") start -= 1;
+  const tail = outcomes.slice(start);
+  if (start === 0 || tail.length < 2 || !tail.some((outcome) => outcome.found === "none")) return null;
+  return Math.max(...outcomes.map((outcome) => outcome.foundAt ?? 0));
+}
+
 // Metadata, then each of the 15 frames: thumbnails and/or fingerprint, as asked. A damaged or
 // unfinished file (an interrupted recording or copy) is not a tool failure: it says so plainly,
 // keeps the tool output as detail, and is only read again when the file changes.
@@ -283,21 +311,42 @@ export async function analyzeMedia(source: string, options: {
     let toolMissing: AnalyzedMedia["toolMissing"];
 
     if ((createThumbnails || createFingerprint) && metadata.durationSeconds) {
+      const durationSeconds = metadata.durationSeconds;
       let thumbnailFailures = 0;
       let fingerprintFailures = 0;
-      for (const [kind, percent] of thumbnailPercents) {
+      // Per frame: found where asked (or a little after), only before it, or not at all. A run of
+      // the last frames found only before their place, or not at all, means the video stops there.
+      const outcomes: FrameOutcome[] = [];
+      let lastFailure: unknown = null;
+      for (const [index, [kind, percent]] of thumbnailPercents.entries()) {
         if (signal?.aborted) break;
-        const timestampSeconds = Math.max(0.1, metadata.durationSeconds * percent);
+        const timestampSeconds = Math.max(0.1, durationSeconds * percent);
+        const next = thumbnailPercents[index + 1];
+        const untilSeconds = Math.min(next ? durationSeconds * next[1] : durationSeconds, durationSeconds - 0.5);
+        const sinceSeconds = index > 0 ? durationSeconds * thumbnailPercents[index - 1][1] : null;
         const destination = options.thumbnailPath(kind);
+        // Three frames in a row that could not be found anywhere: the rest of the file will not
+        // give any either, and each try reads the drive again.
+        const hopeless = outcomes.length >= maxFramesMissingInARow
+          && outcomes.slice(-maxFramesMissingInARow).every((outcome) => outcome.found === "none");
+        if (hopeless) {
+          outcomes.push({ timestampSeconds, found: "none" });
+          fingerprintFailures += 1;
+          if (createThumbnails) thumbnailFailures += 1;
+          continue;
+        }
         try {
-          const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log, options.thumbnailWidth);
+          const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log, options.thumbnailWidth, { sinceSeconds, untilSeconds });
           fingerprintFrames.push({ index: Number(kind.slice(-2)), hash: extracted.hash });
           if (createThumbnails) thumbnails.push({ kind, timestampSeconds: extracted.timestampSeconds, filePath: destination });
+          outcomes.push({ timestampSeconds, foundAt: extracted.timestampSeconds, found: extracted.timestampSeconds < timestampSeconds ? "before" : "here" });
         } catch (error) {
           if (isMissingToolError(error)) {
             toolMissing = "ffmpeg";
             break;
           }
+          outcomes.push({ timestampSeconds, found: "none" });
+          lastFailure = error;
           fingerprintFailures += 1;
           if (createThumbnails) {
             thumbnailFailures += 1;
@@ -315,6 +364,19 @@ export async function analyzeMedia(source: string, options: {
       }
       if (fingerprintFailures > 0 && !createThumbnails) {
         log.warn(fill(log, "Huella visual parcial {length}/{length2} para {label}.", { length: fingerprintFrames.length, length2: thumbnailPercents.length, label: options.label }));
+      }
+      const cut = !unreadable && !toolMissing && !signal?.aborted ? videoCutAt(outcomes) : null;
+      if (cut !== null) {
+        const values = { cut: formatDuration(cut), duration: formatDuration(durationSeconds) };
+        const template = "el video no tiene imagen después de {cut}, aunque su cabecera dice que dura {duration}.";
+        // The catalog keeps the Spanish text (the server and the web recognize it); the log speaks
+        // the Companion's language.
+        const reason = template.replace(/\{(\w+)\}/g, (_match, key: "cut" | "duration") => values[key]);
+        log.warn(fill(log, "Video cortado {label}: {reason}", { label: options.label, reason: fill(log, template, values) }));
+        // Frames that are missing for good: the file is only read again when it changes.
+        if (status === "thumbnail_failed") {
+          errorMessage = `${damagedMediaMessage(reason)}\nDetalle: ${boundedErrorMessage(lastFailure, 1500, "thumbnail_failed")}`;
+        }
       }
     }
 

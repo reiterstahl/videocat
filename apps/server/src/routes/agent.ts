@@ -396,6 +396,8 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         isPresent: true,
         NOT: [
           { scanStatus: "metadata_failed", errorMessage: { startsWith: damagedMediaPrefix } },
+          // A video cut short: the frames after the cut do not exist (Companion 0.2.28+).
+          { scanStatus: "thumbnail_failed", errorMessage: { startsWith: damagedMediaPrefix } },
           { scanStatus: "metadata_failed", errorMessage: { startsWith: riskyMediaPrefix } }
         ]
       },

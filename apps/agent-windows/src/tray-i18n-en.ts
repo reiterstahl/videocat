@@ -445,6 +445,8 @@ export const trayEnglish: Record<string, string> = {
   "Metadatos recuperados en intento {attempt}/{maxAttempts} para {label}.": "Metadata read on attempt {attempt}/{maxAttempts} for {label}.",
   "Fotograma recuperado en posicion alternativa ({timestampSeconds}s).": "Frame read at another position ({timestampSeconds}s).",
   "Miniaturas fallidas {thumbnailFailures}/{length} para {label}: {error}": "Failed thumbnails {thumbnailFailures}/{length} for {label}: {error}",
+  "Video cortado {label}: {reason}": "Cut video {label}: {reason}",
+  "el video no tiene imagen después de {cut}, aunque su cabecera dice que dura {duration}.": "the video has no picture after {cut}, although its header says it lasts {duration}.",
   "Huella visual parcial {length}/{length2} para {label}.": "Partial visual fingerprint {length}/{length2} for {label}.",
   "Lectura sin respuesta en {label}: se deja el archivo sin intentar el resto de sus fotogramas.": "No answer reading {label}: the file is left without trying the rest of its frames.",
   "Archivo dañado {label}: {damaged}": "Damaged file {label}: {damaged}",
