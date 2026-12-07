@@ -21,6 +21,7 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
 
 - `install.sh` and `install.ps1` now write `COMPOSE_FILE=docker-compose.hub.yml` to the `.env` they create, so plain `docker compose …` and the backup scripts find the stack. Before, `scripts/backup.sh` stopped with `no configuration file provided` in folders made by the installers.
 - `scripts/backup.sh`, `scripts/backup.ps1` and `scripts/restore.sh` fall back to `docker-compose.hub.yml` when `COMPOSE_FILE` is not set and there is no default compose file, so existing installations need no change. Download the scripts again to get the fix.
+- `scripts/restore.sh` works on a running stack. Before, it failed with `function "immutable_unaccent" already exists`, because the server creates its schema on start and the dump was loaded on top of it. Now it stops the services, loads the dump into an emptied schema in one transaction (a failure leaves the database untouched), restores the thumbnails through a staging folder, starts the services again, and reads `POSTGRES_USER`/`POSTGRES_DB` from `.env`.
 - The installers no longer generate the protected-folder PINs `1234`, `2468` or `9284`, which the server refuses in production (about 1 installation in 3,000 could not start).
 - [DEPLOY_WITH_AI.md](DEPLOY_WITH_AI.md): a step-by-step deployment guide written for an AI agent to follow, linked from the website's **With your AI** tab.
 
@@ -548,13 +549,20 @@ The backup includes a PostgreSQL dump, `thumbnails_data`, checksums and `.env` w
 
 ## Restore Drill
 
-Restoration replaces database contents and thumbnail files. Test it first in a separate Compose project:
+Restoration replaces database contents and thumbnail files. Test it first in a separate Compose project. Run it from the stack folder, with PostgreSQL running:
 
 ```bash
 ./scripts/restore.sh ./backups/videocat-YYYYMMDDTHHMMSSZ --confirm
 ```
 
-Restart the server and web services after a successful restore.
+The script:
+1. verifies the backup;
+2. stops every running service except PostgreSQL;
+3. loads the dump into an emptied `public` schema in a single transaction. If any statement fails, the database is left exactly as it was;
+4. replaces the thumbnails, unpacking them first into a staging folder;
+5. starts the stopped services again, whether the restore worked or not.
+
+Migrations newer than the backup run when the server starts.
 
 ## Proxy And Retention
 
