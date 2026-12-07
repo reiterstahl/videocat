@@ -24,6 +24,12 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
 - `scripts/restore.sh` works on a running stack. Before, it failed with `function "immutable_unaccent" already exists`, because the server creates its schema on start and the dump was loaded on top of it. Now it stops the services, loads the dump into an emptied schema in one transaction (a failure leaves the database untouched), restores the thumbnails through a staging folder, starts the services again, and reads `POSTGRES_USER`/`POSTGRES_DB` from `.env`.
 - The installers no longer generate the protected-folder PINs `1234`, `2468` or `9284`, which the server refuses in production (about 1 installation in 3,000 could not start).
 - [DEPLOY_WITH_AI.md](DEPLOY_WITH_AI.md): a step-by-step deployment guide written for an AI agent to follow, linked from the website's **With your AI** tab.
+  - The tab points at a fixed commit, and the guide downloads everything from that commit.
+  - It inspects read-only first and waits for approval.
+  - Behind a proxy it publishes neither the web port nor the API on the host. Docker proxies join the stack's network as `videocat-web`, and Coolify gets its own section.
+  - It keeps secrets out of the chat and out of command arguments.
+  - It reports a backup as created and integrity-verified, never as restored.
+- The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
 ## Upgrading to 0.2.69
 
@@ -549,7 +555,52 @@ The backup includes a PostgreSQL dump, `thumbnails_data`, checksums and `.env` w
 
 ## Restore Drill
 
-Restoration replaces database contents and thumbnail files. Test it first in a separate Compose project. Run it from the stack folder, with PostgreSQL running:
+`verify-backup.sh` only proves that a backup is complete and readable: checksums, gzip and tar. The drill proves it restores. It restores the backup into a **separate stack, with its own volumes and nothing published**, and compares the result with the backup. The running catalog is never touched.
+
+Run it from the stack folder, right after a backup, so the counts match:
+
+```bash
+backup="$(cd "$(ls -d ./backups/videocat-* | tail -n1)" && pwd)"   # absolute: the drill runs from another folder
+drill="$(cd .. && pwd)/videocat-restore-drill"
+test ! -e "$drill" || { echo "$drill already exists"; exit 1; }
+mkdir -p "$drill/scripts"
+cp docker-compose.hub.yml "$drill/" && cp scripts/restore.sh scripts/verify-backup.sh "$drill/scripts/"
+
+# The drill's own project name, no published ports, no S3 scanner and no proxy or tunnel.
+# Copying the stack's override could start a second Caddy or tunnel connector.
+grep -vE '^(COMPOSE_FILE|COMPOSE_PROJECT_NAME|COMPOSE_PROFILES)=' .env > "$drill/.env"
+printf 'COMPOSE_PROJECT_NAME=videocat-restore-drill\nCOMPOSE_FILE=docker-compose.hub.yml:compose.override.yml\n' >> "$drill/.env"
+chmod 600 "$drill/.env"
+printf 'services:\n  server:\n    ports: !reset []\n  web:\n    ports: !reset []\n' > "$drill/compose.override.yml"
+
+cd "$drill"
+docker compose up -d --wait                       # an empty VideoCAT, migrated by its server
+./scripts/restore.sh "$backup" --confirm
+docker compose up -d --wait
+
+# Compare with the backup
+docker compose exec -T web wget -qO- http://127.0.0.1:8080/api/health; echo
+docker compose exec -T postgres psql -U videocat -d videocat -tAc 'SELECT count(*) FROM "VideoFile"'
+docker compose exec -T server sh -c 'find /data/video-catalog/thumbnails -type f | wc -l'
+tar -tzf "$backup/thumbnails.tar.gz" | grep -vc '/$'
+```
+
+Expected:
+- `{"ok":true}`.
+- The number of videos equals what the stack's own database reports (run the same `psql` line in the stack folder).
+- The two thumbnail counts are equal.
+
+Then remove the drill, from its folder only:
+
+```bash
+docker compose down -v && cd .. && rm -rf videocat-restore-drill
+```
+
+`down -v` deletes the drill's volumes. Run it only inside the drill folder, where `docker compose ls` shows the project as `videocat-restore-drill`.
+
+### Restoring for real
+
+`scripts/restore.sh` replaces the database and thumbnails of the stack in the current folder. Run it from that folder, with PostgreSQL running:
 
 ```bash
 ./scripts/restore.sh ./backups/videocat-YYYYMMDDTHHMMSSZ --confirm

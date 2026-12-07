@@ -212,7 +212,13 @@ powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.c
 
 Open `http://localhost:8081` and sign in as `admin` with the password the installer prints (it is also stored in `videocat/.env`).
 
-**Rather have an AI assistant do it?** Ask your assistant (Claude, ChatGPT, Gemini, Copilot…) to *install VideoCAT on my server following https://raw.githubusercontent.com/reiterstahl/videocat/main/DEPLOY_WITH_AI.md and to ask me before each decision*. That guide has it ask how you will open VideoCAT (local only, your domain behind a proxy, Cloudflare Tunnel, Tailscale), check everything without showing your passwords, and make a first backup.
+**Rather have an AI assistant do it?** Use the **With your AI** button on the [website](https://videocat.centeran.com/), which copies a prompt pointing at a fixed revision of [DEPLOY_WITH_AI.md](DEPLOY_WITH_AI.md). Or give your assistant (Claude, ChatGPT, Gemini, Copilot…) that guide's URL yourself: it pins `main` to a commit before downloading anything.
+
+The guide has the assistant:
+- start with a read-only inspection and wait for your approval;
+- ask how you will open VideoCAT (local only, your domain behind a proxy, Cloudflare Tunnel, Tailscale, Coolify) and publish nothing beyond that;
+- keep your passwords out of the chat;
+- leave a first backup with its integrity verified.
 
 <details>
 <summary>Manual installation with the Docker Hub images</summary>
