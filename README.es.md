@@ -212,6 +212,8 @@ powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.c
 
 Abre `http://localhost:8081` e inicia sesión como `admin` con la contraseña que muestra el instalador (también queda en `videocat/.env`).
 
+**¿Prefieres que lo haga una IA?** Pídele a tu asistente (Claude, ChatGPT, Gemini, Copilot…) que *instale VideoCAT en tu servidor siguiendo https://raw.githubusercontent.com/reiterstahl/videocat/main/DEPLOY_WITH_AI.md y que te pregunte antes de cada decisión*. Con esa guía te pregunta cómo vas a abrir VideoCAT (solo en esa máquina, tu dominio detrás de un proxy, Cloudflare Tunnel, Tailscale), verifica todo sin mostrar tus contraseñas y deja un primer respaldo.
+
 <details>
 <summary>Instalación manual con las imágenes de Docker Hub</summary>
 
@@ -647,6 +649,7 @@ Web (sesión):
 | --- | --- |
 | [CHANGELOG.es.md](CHANGELOG.es.md) | Lo nuevo de cada versión, para quien usa VideoCAT (también en la web, en **Novedades**). |
 | [OPERATIONS.md](OPERATIONS.md) | Actualizaciones, respaldos, restauración y Portainer. |
+| [DEPLOY_WITH_AI.md](DEPLOY_WITH_AI.md) | Guía de despliegue paso a paso escrita para que la siga un agente de IA (en inglés). |
 | [SECURITY.md](SECURITY.md) | Política de seguridad y reporte privado de vulnerabilidades. |
 | [apps/agent-windows/TRAY.md](apps/agent-windows/TRAY.md) | Detalle del Companion de bandeja. |
 | [ROADMAP.es.md](ROADMAP.es.md) | Plan de endurecimiento y fiabilidad. |
