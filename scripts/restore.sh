@@ -7,6 +7,15 @@ test "${2:-}" = "--confirm" || { echo "Refusing to restore without --confirm." >
 "$(dirname "$0")/verify-backup.sh" "$backup_dir"
 
 project="${COMPOSE_PROJECT_NAME:-$(basename "$(pwd)")}" 
+# Installs made by install.sh before it wrote COMPOSE_FILE to .env only have docker-compose.hub.yml,
+# which "docker compose" does not pick up by itself.
+if [[ -z "${COMPOSE_FILE:-}" && -f docker-compose.hub.yml ]] && ! grep -qs '^COMPOSE_FILE=' .env; then
+  default_compose_found=false
+  for candidate in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+    [[ -f "$candidate" ]] && default_compose_found=true
+  done
+  [[ "$default_compose_found" == true ]] || export COMPOSE_FILE=docker-compose.hub.yml
+fi
 postgres_container="$(docker compose ps -q postgres)"
 test -n "$postgres_container" || { echo "PostgreSQL is not running for this Compose project." >&2; exit 1; }
 thumbnail_volume="$(docker volume ls -q --filter "label=com.docker.compose.project=${project}" --filter "label=com.docker.compose.volume=thumbnails_data" | head -n 1)"

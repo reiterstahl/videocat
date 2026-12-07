@@ -7,6 +7,14 @@ $stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
 $folder = Join-Path $Destination "videocat-$stamp"
 New-Item -ItemType Directory -Force -Path $folder | Out-Null
 
+# Installs made by install.ps1 before it wrote COMPOSE_FILE to .env only have docker-compose.hub.yml,
+# which "docker compose" does not pick up by itself.
+$composeFileInEnv = (Test-Path ".env") -and (Select-String -Path ".env" -Pattern '^COMPOSE_FILE=' -Quiet)
+$defaultCompose = @("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml") | Where-Object { Test-Path $_ }
+if (-not $env:COMPOSE_FILE -and -not $composeFileInEnv -and -not $defaultCompose -and (Test-Path "docker-compose.hub.yml")) {
+  $env:COMPOSE_FILE = "docker-compose.hub.yml"
+}
+
 $project = if ($env:COMPOSE_PROJECT_NAME) { $env:COMPOSE_PROJECT_NAME } else { Split-Path (Get-Location) -Leaf }
 $postgres = docker compose ps -q postgres
 if (-not $postgres) { throw "PostgreSQL is not running for this Compose project." }

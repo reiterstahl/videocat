@@ -17,6 +17,13 @@ docker run --rm -v "$(docker volume ls -q --filter label=com.docker.compose.proj
 
 The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volume has the wrong owner.
 
+## Installers and backup scripts (December 2026, no new image)
+
+- `install.sh` and `install.ps1` now write `COMPOSE_FILE=docker-compose.hub.yml` to the `.env` they create, so plain `docker compose …` and the backup scripts find the stack. Before, `scripts/backup.sh` stopped with `no configuration file provided` in folders made by the installers.
+- `scripts/backup.sh`, `scripts/backup.ps1` and `scripts/restore.sh` fall back to `docker-compose.hub.yml` when `COMPOSE_FILE` is not set and there is no default compose file, so existing installations need no change. Download the scripts again to get the fix.
+- The installers no longer generate the protected-folder PINs `1234`, `2468` or `9284`, which the server refuses in production (about 1 installation in 3,000 could not start).
+- [DEPLOY_WITH_AI.md](DEPLOY_WITH_AI.md): a step-by-step deployment guide written for an AI agent to follow, linked from the website's **With your AI** tab.
+
 ## Upgrading to 0.2.69
 
 - **Migration 0036** (applied on start) adds `Disk.lastSeenAt`, empty for every drive. Companions fill it from their heartbeat (at most every 10 minutes); until a drive is connected again its last scan counts.

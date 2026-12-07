@@ -17,7 +17,7 @@ rand_hex() {
   echo "change-this-secret-$(date +%s)"
 }
 
-rand_pin() {
+rand_pin_candidate() {
   if command -v shuf >/dev/null 2>&1; then
     shuf -i 1000-9999 -n 1
     return
@@ -28,6 +28,17 @@ rand_pin() {
     return
   fi
   printf "%04d\n" "$((1000 + ($(date +%s) % 9000)))"
+}
+
+# The server refuses to start in production with a guessable PIN (apps/server/src/lib/env.ts).
+rand_pin() {
+  while :; do
+    pin="$(rand_pin_candidate)"
+    case "$pin" in
+      1234|2468|9284) sleep 1 ;;
+      *) echo "$pin"; return ;;
+    esac
+  done
 }
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -57,6 +68,8 @@ if [ ! -f .env ]; then
   protected_pin="$(rand_pin)"
 
   cat > .env <<EOF
+# Lets plain "docker compose" and scripts/backup.sh find this stack without -f.
+COMPOSE_FILE=$compose_file
 POSTGRES_DB=videocat
 POSTGRES_USER=videocat
 POSTGRES_PASSWORD=$postgres_password

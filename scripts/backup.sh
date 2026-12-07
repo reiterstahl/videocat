@@ -12,6 +12,15 @@ timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 destination="${destination_root%/}/videocat-${timestamp}"
 
 command -v docker >/dev/null || { echo "Docker is required." >&2; exit 1; }
+# Installs made by install.sh before it wrote COMPOSE_FILE to .env only have docker-compose.hub.yml,
+# which "docker compose" does not pick up by itself.
+if [[ -z "${COMPOSE_FILE:-}" && -f docker-compose.hub.yml ]] && ! grep -qs '^COMPOSE_FILE=' .env; then
+  default_compose_found=false
+  for candidate in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+    [[ -f "$candidate" ]] && default_compose_found=true
+  done
+  [[ "$default_compose_found" == true ]] || export COMPOSE_FILE=docker-compose.hub.yml
+fi
 mkdir -p "$destination"
 
 postgres_container="$(docker compose ps -q postgres)"

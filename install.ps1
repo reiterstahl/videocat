@@ -28,6 +28,14 @@ function New-RandomPin {
   return (1000 + ($value % 9000)).ToString()
 }
 
+# The server refuses to start in production with a guessable PIN (apps/server/src/lib/env.ts).
+function New-ProtectedPin {
+  do {
+    $pin = New-RandomPin
+  } while (@("1234", "2468", "9284") -contains $pin)
+  return $pin
+}
+
 function Test-Command {
   param([string] $Name)
   return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
@@ -50,9 +58,11 @@ if (-not (Test-Path ".env")) {
   $agentToken = New-RandomHex
   $postgresPassword = New-RandomHex
   $adminPassword = New-RandomHex
-  $protectedPin = New-RandomPin
+  $protectedPin = New-ProtectedPin
 
   $envContent = @"
+# Lets plain "docker compose" and scripts\backup.ps1 find this stack without -f.
+COMPOSE_FILE=$ComposeFile
 POSTGRES_DB=videocat
 POSTGRES_USER=videocat
 POSTGRES_PASSWORD=$postgresPassword
