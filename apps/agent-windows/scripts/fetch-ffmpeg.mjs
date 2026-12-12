@@ -5,6 +5,9 @@
 // the license. The LGPL build is enough: VideoCAT only scales, writes JPEG frames, reads raw gray
 // frames and copies streams, all in FFmpeg's LGPL code. A month-end build is pinned because the
 // project keeps those for a long time (the daily ones go after a few weeks).
+// TODO(actualizar): the build below is a daily one (12 Dec 2026), taken for the 8.1.4 fixes to the
+// FLAC/JPEG 2000 parsers and the NSV/Bink/DASH demuxers before December's month-end build exists.
+// Pin autobuild-2026-12-31-* once it is published: this one disappears from FFmpeg-Builds in a few weeks.
 //   node scripts/fetch-ffmpeg.mjs [outputDir]
 // Needs 7-Zip (7z on PATH, as on GitHub's Windows runners, or 7-Zip in Program Files).
 import { createHash } from "node:crypto";
@@ -15,13 +18,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ffmpegBuild = {
-  version: "8.1.3 (n8.1.3-1018-g945159fc5b)",
-  release: "autobuild-2026-11-30-12-45",
-  url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1.zip",
-  archiveSha256: "ee25bbe9f737686b2184ff119cada3f3db3371e73d9a5839c63feaee84537d4e",
-  ffmpegSha256: "fba2d2584579a961c879d58491d572fc805ceb60c67c959c4c0d8405d1a65cb9",
-  ffprobeSha256: "1fe13b4565ae136e4f37bc9d6e1f9bf1ffd8986655e95e6b7ae50283f36d9342",
-  source: "https://github.com/FFmpeg/FFmpeg/commit/945159fc5b (build scripts: https://github.com/BtbN/FFmpeg-Builds)"
+  version: "8.1.4 (n8.1.4-18-g22b33bc196)",
+  release: "autobuild-2026-12-12-12-49",
+  url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-n8.1.4-18-g22b33bc196-win64-lgpl-shared-8.1.zip",
+  archiveSha256: "e84d993f221219c0348ddaa4735069d16766ed7c92847000a005ccd82807ff11",
+  ffmpegSha256: "15249e55d74261c735813149347df96e826d1094c6986136c5f0c977d57d8c32",
+  ffprobeSha256: "31e1e5bce1bc97713472133f55ba6301dd24b0739f250f3d77c2c756642f92e2",
+  source: "https://github.com/FFmpeg/FFmpeg/commit/22b33bc196 (build scripts: https://github.com/BtbN/FFmpeg-Builds)"
 };
 
 export const ffmpegFiles = [
