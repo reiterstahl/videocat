@@ -31,6 +31,21 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.70
+
+Security release, no migration and no settings to change: pull and redeploy.
+
+- **Node.js 24.24.0** in the server, scanner and web build images (was 24.22.1). It brings the November and December 2026 security releases, including several TLS client fixes that apply to the server's connections to S3 buckets and Docker Hub. Checksums are pinned from the release's signed `SHASUMS256.txt`.
+- The images' system packages are updated on build: glibc (CVE-2026-136270) in the server and scanner, and dbus (CVE-2026-143951) in the scanner. The web image moves to nginx-unprivileged 1.31.7.
+- Fastify 5.12.9 and its cookie, CORS and multipart plugins.
+
+## Windows Companion 0.2.30
+
+- **Agent on Node.js 24.24.0**, the December 2026 security release; packaging refuses an older one.
+- **Tray on Electron 43.9.2** (embedded Node 24.23.0, with the November fixes). No Electron carries 24.24.0 yet; the tray only shows its own windows and talks to the agent on 127.0.0.1. The requirement rises when Electron catches up.
+- **FFmpeg 8.1.4** (FFmpeg-Builds `autobuild-2026-12-12-12-49`, SHA-256 pinned): parser and demuxer fixes for FLAC, JPEG 2000, NSV, Bink and DASH.
+- Works with any stack from 0.2.63. Installed Companions update on their own.
+
 ## Upgrading to 0.2.69
 
 - **Migration 0036** (applied on start) adds `Disk.lastSeenAt`, empty for every drive. Companions fill it from their heartbeat (at most every 10 minutes); until a drive is connected again its last scan counts.

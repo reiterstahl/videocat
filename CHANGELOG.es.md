@@ -2,6 +2,15 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Companion de Windows 0.2.30 · 2026-12-12
+
+- Versión de seguridad: el Companion corre sobre Node.js 24.24.0, con los arreglos de diciembre en las conexiones cifradas, y la bandeja sobre Electron 43.9.2.
+- FFmpeg 8.1.4: lee con más cuidado archivos FLAC, JPEG 2000, NSV, Bink y DASH dañados o raros.
+
+## Servidor y web 0.2.70 · 2026-12-12
+
+- Versión de seguridad: Node.js 24.24.0 en el servidor, con los arreglos de noviembre y diciembre (entre ellos, las conexiones cifradas a buckets S3), más las actualizaciones del sistema de las imágenes y de Fastify.
+
 ## Servidor y web 0.2.69 · 2026-12-06
 
 - **Administración › Discos** marca cada disco con un chip: «Al día» en verde si se conectó o escaneó hace poco, y «Reconectar» en rojo cuando lleva demasiado sin conectarse. Los días de cada uno se eligen ahí mismo (30 y 60 por defecto).

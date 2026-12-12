@@ -25,6 +25,23 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "companion",
+    version: "0.2.30",
+    date: "2026-12-12",
+    items: [
+      { es: "Versión de seguridad: el Companion corre sobre Node.js 24.24.0, con los arreglos de diciembre en las conexiones cifradas, y la bandeja sobre Electron 43.9.2.", en: "Security release: the Companion runs on Node.js 24.24.0, with December's fixes to encrypted connections, and the tray on Electron 43.9.2." },
+      { es: "FFmpeg 8.1.4: lee con más cuidado archivos FLAC, JPEG 2000, NSV, Bink y DASH dañados o raros.", en: "FFmpeg 8.1.4: reads damaged or unusual FLAC, JPEG 2000, NSV, Bink and DASH files more carefully." }
+    ]
+  },
+  {
+    product: "stack",
+    version: "0.2.70",
+    date: "2026-12-12",
+    items: [
+      { es: "Versión de seguridad: Node.js 24.24.0 en el servidor, con los arreglos de noviembre y diciembre (entre ellos, las conexiones cifradas a buckets S3), más las actualizaciones del sistema de las imágenes y de Fastify.", en: "Security release: Node.js 24.24.0 in the server, with November's and December's fixes (among them, encrypted connections to S3 buckets), plus the images' system updates and Fastify's." }
+    ]
+  },
+  {
     product: "stack",
     version: "0.2.69",
     date: "2026-12-06",

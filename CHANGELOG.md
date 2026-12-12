@@ -2,6 +2,15 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.30 · 2026-12-12
+
+- Security release: the Companion runs on Node.js 24.24.0, with December's fixes to encrypted connections, and the tray on Electron 43.9.2.
+- FFmpeg 8.1.4: reads damaged or unusual FLAC, JPEG 2000, NSV, Bink and DASH files more carefully.
+
+## Server and web 0.2.70 · 2026-12-12
+
+- Security release: Node.js 24.24.0 in the server, with November's and December's fixes (among them, encrypted connections to S3 buckets), plus the images' system updates and Fastify's.
+
 ## Server and web 0.2.69 · 2026-12-06
 
 - **Administration › Drives** marks each drive with a chip: «Up to date» in green when it was connected or scanned recently, and «Reconnect» in red when it has been away too long. The days for each are chosen right there (30 and 60 by default).
