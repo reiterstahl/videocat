@@ -1,7 +1,7 @@
 FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS node-security
-ENV NODE_VERSION=24.22.1
+ENV NODE_VERSION=24.24.0
 COPY docker/install-node-security.sh /tmp/install-node-security.sh
-RUN sh /tmp/install-node-security.sh 24.22.1 && rm /tmp/install-node-security.sh
+RUN sh /tmp/install-node-security.sh 24.24.0 && rm /tmp/install-node-security.sh
 
 # The build output is static files, the same for every platform: build once on the native
 # platform instead of under emulation (much faster and far less memory for multi-arch images).
@@ -22,7 +22,7 @@ ARG VITE_VIDEOCAT_VERSION=0.2.69
 ENV VITE_VIDEOCAT_VERSION=$VITE_VIDEOCAT_VERSION
 RUN npm run build -w @videocat/shared && npm run build -w @videocat/web
 
-FROM nginxinc/nginx-unprivileged:1.31.6-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.7-alpine AS runtime
 # Security updates for the base packages on every build, then back to the unprivileged user.
 USER root
 RUN apk upgrade --no-cache

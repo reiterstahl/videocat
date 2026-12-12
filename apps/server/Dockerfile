@@ -1,7 +1,7 @@
 FROM node:24-trixie-slim AS node-security
-ENV NODE_VERSION=24.22.1
+ENV NODE_VERSION=24.24.0
 COPY docker/install-node-security.sh /tmp/install-node-security.sh
-RUN sh /tmp/install-node-security.sh 24.22.1 && rm /tmp/install-node-security.sh
+RUN sh /tmp/install-node-security.sh 24.24.0 && rm /tmp/install-node-security.sh
 
 FROM node-security AS base
 WORKDIR /app

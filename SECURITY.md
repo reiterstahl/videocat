@@ -26,10 +26,19 @@ Include the affected component and version, deployment topology, reproduction st
 
 ## Node.js runtimes
 
-The server and build images install Node 24.22.1 from the official archive and verify its SHA-256
-checksum; `.nvmrc` and CI select the same release. The Windows Companion ships Electron 43.8.4,
-whose embedded Node is 24.22.1, and its agent executable is built with the same release (since
-Companion 0.2.24). Packaging refuses an Electron or an agent whose Node lacks the latest security
-fixes: `npm run check:node-security -w @videocat/agent-windows`.
+The server and build images install Node 24.24.0 from the official archive and verify its SHA-256
+checksum, taken from the release's signed `SHASUMS256.txt`. `.nvmrc` and CI select the same release.
 
-Advisory: https://nodejs.org/en/blog/vulnerability/october-2026-security-releases
+The Windows Companion has two runtimes:
+
+- **The agent executable** (scans, tunnel, uploads, deletions, local listener) is built with Node
+  24.24.0. Packaging refuses an agent without the December 2026 security release.
+- **The tray** ships Electron 43.9.2, whose embedded Node is 24.23.0. It only shows its own windows
+  and talks to the agent on 127.0.0.1. No Electron carries the December release yet, so packaging
+  requires the November one for the tray, and the requirement rises when Electron catches up.
+
+Check: `npm run check:node-security -w @videocat/agent-windows`.
+
+Advisories:
+- https://nodejs.org/en/blog/vulnerability/december-2026-security-releases
+- https://nodejs.org/en/blog/vulnerability/november-2026-security-releases
