@@ -25,6 +25,14 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "stack",
+    version: "0.2.71",
+    date: "2026-12-12",
+    items: [
+      { es: "Versión de seguridad: corrige dos fallos publicados el 9 de diciembre en la librería del canal remoto (ws) con los que alguien podía agotar la memoria del servidor o hacerlo caer.", en: "Security release: fixes two flaws published on 9 December in the remote channel's library (ws) that let someone exhaust the server's memory or bring it down." }
+    ]
+  },
+  {
     product: "companion",
     version: "0.2.30",
     date: "2026-12-12",

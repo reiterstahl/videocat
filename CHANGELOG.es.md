@@ -2,6 +2,10 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.71 · 2026-12-12
+
+- Versión de seguridad: corrige dos fallos publicados el 9 de diciembre en la librería del canal remoto (ws) con los que alguien podía agotar la memoria del servidor o hacerlo caer.
+
 ## Companion de Windows 0.2.30 · 2026-12-12
 
 - Versión de seguridad: el Companion corre sobre Node.js 24.24.0, con los arreglos de diciembre en las conexiones cifradas, y la bandeja sobre Electron 43.9.2.

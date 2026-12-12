@@ -31,6 +31,15 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.71
+
+Security release, no migration and no settings to change: pull and redeploy. Comes right after 0.2.70: whoever is on 0.2.69 can go straight to 0.2.71.
+
+- **ws 8.23.2** in the server, for the Companion tunnel (`/api/agent/tunnel`):
+  - GHSA-rx28-c24h-x234 (high): a peer could make the server hold large buffers with a message sent in small fragments, until memory ran out. The tunnel accepts the upgrade before the Companion authenticates, so this was reachable without credentials during the handshake window.
+  - GHSA-w7p6-25gg-jppr (high): crash through an uncaught `TypeError` while parsing frames. Its proof of concept needs compression, which the tunnel already has off (`perMessageDeflate: false`).
+- The Companion only uses ws as a client to your own server; it gets 8.23.2 in its next release.
+
 ## Upgrading to 0.2.70
 
 Security release, no migration and no settings to change: pull and redeploy.

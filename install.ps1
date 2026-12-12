@@ -82,7 +82,7 @@ PROTECTED_FOLDER_PIN=$protectedPin
 PROTECTED_FOLDER_PATTERNS=Private,Protected
 ADMIN_USER=admin
 ADMIN_PASSWORD=$adminPassword
-VIDEOCAT_VERSION=0.2.70
+VIDEOCAT_VERSION=0.2.71
 "@
 
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)

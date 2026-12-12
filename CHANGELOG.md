@@ -2,6 +2,10 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.71 · 2026-12-12
+
+- Security release: fixes two flaws published on 9 December in the remote channel's library (ws) that let someone exhaust the server's memory or bring it down.
+
 ## Windows Companion 0.2.30 · 2026-12-12
 
 - Security release: the Companion runs on Node.js 24.24.0, with December's fixes to encrypted connections, and the tray on Electron 43.9.2.
