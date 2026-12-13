@@ -79,6 +79,7 @@ export function FileDetail({
   onOpenFile,
   onNext,
   onRandom,
+  onContinue,
   onClose,
   categories,
   companionOnline,
@@ -101,6 +102,9 @@ export function FileDetail({
   onOpenFile: (file: Pick<VideoFile, "id">) => Promise<void> | void;
   onNext: () => Promise<void> | void;
   onRandom: (excludeId: string) => Promise<void> | void;
+  // Opened from the catalog's grid: the next video of its view (a folder, a search, a filter) that
+  // can play now, across its pages; false at the end of the view. Playback keeps going with it.
+  onContinue?: (currentId: string) => Promise<boolean>;
   onClose: () => void;
   categories: CurationCategory[];
   companionOnline: boolean;
@@ -472,7 +476,7 @@ export function FileDetail({
       subtitle: file.disk?.name ?? "",
       position: remoteResumeTimeRef.current,
       shuffle: remoteShuffleEnabled,
-      canNext: canOpenNext,
+      canNext: canOpenNext || Boolean(onContinue),
       // What moveToRandomDetail needs to choose another video.
       canRandom: companionOnline && companionMountedDiskIds.length > 0,
       canPrevious: history.length > 1
@@ -498,6 +502,7 @@ export function FileDetail({
         return;
       case "ended":
         if (remoteShuffleEnabled || shuffleQueue) void moveToRandomDetail(true);
+        else if (onContinue) void continueInView();
         else {
           playedHistoryRef.current = [];
           void stopRemotePlayback("Reproducción remota finalizada.");
@@ -840,7 +845,30 @@ export function FileDetail({
       void moveToRandomDetail(true);
       return;
     }
+    if (onContinue) {
+      void continueInView();
+      return;
+    }
     void moveDetail(1, true);
+  }
+
+  // Playing from the grid: on to the next video of its view that can play, past its page and past
+  // drives that are not connected. At the end of the view, playback ends.
+  async function continueInView() {
+    if (!onContinue) return;
+    const wasRemote = Boolean(remoteSessionId || remoteUrl);
+    if (wasRemote) prepareRemoteTransition();
+    try {
+      if (await onContinue(file.id)) return;
+      remotePlayNextRef.current = null;
+      playedHistoryRef.current = [];
+      await stopRemotePlayback("Reproducción remota finalizada.");
+    } catch (error) {
+      remotePlayNextRef.current = null;
+      setRemoteState("error");
+      closeNativePlayerAfterError();
+      setRemoteMessage(error instanceof Error ? error.message : "No se pudo abrir el siguiente video.");
+    }
   }
 
   function handleRemoteVideoPointerUp(event: ReactPointerEvent<HTMLVideoElement>) {
@@ -1023,7 +1051,7 @@ export function FileDetail({
   );
   const remotePoster = mainThumbnail(file);
   const remoteLoading = remoteState === "preparing" || remoteState === "buffering";
-  const remoteNextDisabled = remoteShuffleEnabled ? !objectStorage && (!companionOnline || companionMountedDiskIds.length === 0) : !canOpenNext;
+  const remoteNextDisabled = remoteShuffleEnabled ? !objectStorage && (!companionOnline || companionMountedDiskIds.length === 0) : !canOpenNext && !onContinue;
   const remotePlayer = (
     <>
       {remoteUrl || remoteState === "preparing" ? (
@@ -1091,6 +1119,8 @@ export function FileDetail({
               onEnded={() => {
                 if (remoteShuffleEnabled || shuffleQueue) {
                   void moveToRandomDetail(true);
+                } else if (onContinue) {
+                  void continueInView();
                 } else {
                   playedHistoryRef.current = [];
                   void stopRemotePlayback("Reproducción remota finalizada.");

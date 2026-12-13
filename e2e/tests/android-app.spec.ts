@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openView } from "./helpers";
+import { openView, serverHearsEveryDriveConnected } from "./helpers";
+
+const agentToken = process.env.AGENT_TOKEN ?? "";
 
 // The Android app opens this page in a WebView and announces itself with window.VideoCatAndroid.
 async function asAndroidApp(page: Page, capabilities: string[] = []) {
@@ -155,8 +157,10 @@ async function asAndroidAppWithPlayer(page: Page) {
   });
 }
 
-// A Companion online with every drive connected, and stream sessions answered without one.
+// A Companion online with every drive connected, and stream sessions answered without one. The
+// server hears it too (a real heartbeat), since it picks the next and random videos it can play.
 async function withRemotePlayback(page: Page) {
+  await serverHearsEveryDriveConnected(page);
   const sessions: string[] = [];
   const deleted: string[] = [];
   await page.route("**/api/companion/status", async (route) => {
@@ -221,6 +225,54 @@ test("inside the app the video plays in the native player, and Next and closing 
   await expect.poll(() => deleted).toContain(sessions[2]);
   expect((await nativeState(page)).stops).toBe(0);
   await expect(page.getByText("Reproduciendo en el reproductor de la app.")).toHaveCount(0);
+});
+
+test("played from a folder, the next videos come from that folder, in order and at random, and the folder's end stops", async ({ page }) => {
+  test.skip(!agentToken, "Needs AGENT_TOKEN so the server sees the drives connected");
+  await asAndroidAppWithPlayer(page);
+  await withRemotePlayback(page);
+  await openView(page, "/catalogo");
+  await page.getByRole("button", { name: "Carpetas" }).click();
+
+  // A folder with a few videos, all on one page of the grid.
+  const rows = page.locator(".vc-folder-row");
+  await expect(rows.first()).toBeVisible();
+  const counts = await rows.locator(".vc-folder-row-meta span:first-child").allTextContents();
+  const index = counts.findIndex((text) => { const count = Number.parseInt(text, 10); return count >= 3 && count <= 20; });
+  expect(index).toBeGreaterThanOrEqual(0);
+  await rows.nth(index).click();
+  await expect(page.locator(".vc-card-title").first()).toBeVisible();
+  const inFolder = await page.locator(".vc-card-title").allTextContents();
+  expect(inFolder.length).toBeGreaterThanOrEqual(3);
+
+  // The first one plays; at its end the next one of the folder follows.
+  await page.locator(".vc-card-open").first().click();
+  await page.locator(".vc-detail .detail-primary-action.is-remote").click();
+  await expect.poll(async () => (await nativeState(page)).plays.length).toBe(1);
+  expect((await nativeState(page)).plays[0].title).toBe(inFolder[0]);
+  await sendNative(page, { type: "ended" });
+  await expect.poll(async () => (await nativeState(page)).plays.length).toBe(2);
+  expect((await nativeState(page)).plays[1].title).toBe(inFolder[1]);
+
+  // At random: still from the folder.
+  await sendNative(page, { type: "shuffle", enabled: true });
+  for (let played = 3; played <= 5; played += 1) {
+    await sendNative(page, { type: "ended" });
+    await expect.poll(async () => (await nativeState(page)).plays.length).toBe(played);
+    expect(inFolder).toContain((await nativeState(page)).plays[played - 1].title);
+  }
+
+  // In order again from the folder's last video: its end stops playback.
+  await sendNative(page, { type: "shuffle", enabled: false });
+  await sendNative(page, { type: "closed", position: 0 });
+  await page.keyboard.press("Escape");
+  await page.locator(".vc-card-open").last().click();
+  await expect(page.locator(".vc-detail .vc-detail-title h2")).toHaveText(inFolder[inFolder.length - 1]);
+  await page.locator(".vc-detail .detail-primary-action.is-remote").click();
+  await expect.poll(async () => (await nativeState(page)).plays.length).toBe(6);
+  await sendNative(page, { type: "ended" });
+  await expect(page.getByText("Reproducción remota finalizada.")).toBeVisible();
+  expect((await nativeState(page)).plays.length).toBe(6);
 });
 
 test("a dropped stream resumes once where it stopped; a second failure closes the native player", async ({ page }) => {

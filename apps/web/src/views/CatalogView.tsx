@@ -72,6 +72,8 @@ export type CatalogViewProps = {
   openAdjacentDetail: (offset: -1 | 1) => Promise<void>;
   openDetail: (file: Pick<VideoFile, "id">) => Promise<void>;
   openRandomConnectedDetail: (excludeId: string) => Promise<void>;
+  // The next video of the grid that can play now (false at the end): playback keeps to the view.
+  openNextInView: (currentId: string) => Promise<boolean>;
   page: number;
   pageCount: number;
   pageSize: number;
@@ -116,7 +118,7 @@ export type CatalogViewProps = {
 
 type DetailView = "panel" | "full";
 
-export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBulkCategory, beginFilterResize, bulkBusy, bulkCategoryKey, bulkMessage, canOpenNext, canOpenPrevious, catalogView, categoryError, categorySubmitting, changeSort, clearCatalogFilters, clearFileSelection, compactLayout, companionLocalOnline, companionMountedDiskIds, companionOnline, createCategory, curationStatus, deleteCategory, duplicateOnly, duplicates, extension, extensions, facets, files, filterWidth, folderBackLabel, folderDiskQuery, shuffleDetail, folderRefreshKey, folderSearch, groupFolderFiles, handlePageInput, handlePageSizeChange, loading, locale, maxTagCount, newCategoryColor, newCategoryLabel, openAdjacentDetail, openDetail, openRandomConnectedDetail, page, pageCount, pageSize, profileSecurity, queueSelectedDownloads, regenerateSelectedThumbnails, removeDeletedFile, selected, selectedFileIdSet, selectedFileIds, selectedFolders, selectedTags, setBulkCategoryKey, setCatalogView, setCurationStatus, setDuplicateOnly, setExtension, readProblemOnly, setReadProblemOnly, setFiltersOpen, setFolderSearch, setSelectedFolders, onFolderBack, setNewCategoryColor, setNewCategoryLabel, setPage, setSelected, setSortBy, setSortDirection, showCatalogFilters, sortBy, sortDirection, toggleFileCategory, toggleFileSelection, toggleFolder, toggleFolderExpansion, toggleTag, toggleVisibleSelection, total, totalBytes, visibleFolders, visibleSelectedCount }: CatalogViewProps) {
+export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBulkCategory, beginFilterResize, bulkBusy, bulkCategoryKey, bulkMessage, canOpenNext, canOpenPrevious, catalogView, categoryError, categorySubmitting, changeSort, clearCatalogFilters, clearFileSelection, compactLayout, companionLocalOnline, companionMountedDiskIds, companionOnline, createCategory, curationStatus, deleteCategory, duplicateOnly, duplicates, extension, extensions, facets, files, filterWidth, folderBackLabel, folderDiskQuery, shuffleDetail, folderRefreshKey, folderSearch, groupFolderFiles, handlePageInput, handlePageSizeChange, loading, locale, maxTagCount, newCategoryColor, newCategoryLabel, openAdjacentDetail, openDetail, openNextInView, openRandomConnectedDetail, page, pageCount, pageSize, profileSecurity, queueSelectedDownloads, regenerateSelectedThumbnails, removeDeletedFile, selected, selectedFileIdSet, selectedFileIds, selectedFolders, selectedTags, setBulkCategoryKey, setCatalogView, setCurationStatus, setDuplicateOnly, setExtension, readProblemOnly, setReadProblemOnly, setFiltersOpen, setFolderSearch, setSelectedFolders, onFolderBack, setNewCategoryColor, setNewCategoryLabel, setPage, setSelected, setSortBy, setSortDirection, showCatalogFilters, sortBy, sortDirection, toggleFileCategory, toggleFileSelection, toggleFolder, toggleFolderExpansion, toggleTag, toggleVisibleSelection, total, totalBytes, visibleFolders, visibleSelectedCount }: CatalogViewProps) {
   // Where a video opens: the side panel or the full-screen view. Kept per browser, so a phone and a
   // PC can differ. The open video can switch for itself (button or F) without changing it.
   const [detailOpenMode, setDetailOpenMode] = useState<DetailView>(() =>
@@ -666,6 +668,7 @@ export function CatalogView({ activeCatalogFilters, allVisibleSelected, applyBul
             onOpenFile={openDetail}
             onNext={() => (shuffleDetail ? shuffleDetail.advance() : openAdjacentDetail(1))}
             onRandom={(excludeId) => (shuffleDetail ? shuffleDetail.advance() : openRandomConnectedDetail(excludeId))}
+            onContinue={shuffleDetail ? undefined : openNextInView}
             shuffleQueue={shuffleDetail ? { label: shuffleDetail.label, autoPlay: shuffleDetail.autoPlay } : undefined}
             onClose={() => setSelected(null)}
             categories={facets.curationStatuses}

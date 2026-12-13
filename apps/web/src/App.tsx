@@ -712,21 +712,9 @@ export function App() {
       setTotal(0);
       return;
     }
-    const params = new URLSearchParams({
-      page: String(page),
-      pageSize: String(pageSize),
-      sortBy,
-      sortDirection
-    });
-    if (q.trim()) params.set("q", q.trim());
-    if (locationScope) params.set("locations", JSON.stringify(locationScope.locations));
-    else if (diskQuery) params.set("diskIds", diskQuery);
-    if (extension) params.set("extension", extension);
-    if (selectedFolders.length > 0) params.set("folders", selectedFolders.join(","));
-    if (selectedTags.length > 0) params.set("tags", selectedTags.join(","));
-    if (duplicateOnly) params.set("duplicateOnly", "true");
-    if (readProblemOnly) params.set("readProblemOnly", "true");
-    if (curationStatus) params.set("curationStatus", curationStatus);
+    const params = catalogFilterParams();
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
 
     setLoading(true);
     api<FileResponse>(`/api/files?${params.toString()}`)
@@ -1063,10 +1051,40 @@ export function App() {
     if (!selected || selected.id !== shuffleQueueRef.current[shuffleIndexRef.current]) stopShuffle();
   }, [selected?.id]);
 
-  async function openRandomConnectedDetail(excludeId: string) {
-    const response = await api<{ file: VideoFile }>(`/api/playback/random?excludeId=${encodeURIComponent(excludeId)}`);
+  // The grid's filters and order, without its page: the catalog asks for its pages with them, and
+  // a video opened from the grid keeps to them (next and random stay in that folder, search…).
+  function catalogFilterParams() {
+    const params = new URLSearchParams({ sortBy, sortDirection });
+    if (q.trim()) params.set("q", q.trim());
+    if (locationScope) params.set("locations", JSON.stringify(locationScope.locations));
+    else if (diskQuery) params.set("diskIds", diskQuery);
+    if (extension) params.set("extension", extension);
+    if (selectedFolders.length > 0) params.set("folders", selectedFolders.join(","));
+    if (selectedTags.length > 0) params.set("tags", selectedTags.join(","));
+    if (duplicateOnly) params.set("duplicateOnly", "true");
+    if (readProblemOnly) params.set("readProblemOnly", "true");
+    if (curationStatus) params.set("curationStatus", curationStatus);
+    return params;
+  }
+
+  // Another video at random that can play now; [inView]: one of what the grid shows.
+  async function openRandomConnectedDetail(excludeId: string, inView = false) {
+    const params = inView ? catalogFilterParams() : new URLSearchParams();
+    params.set("excludeId", excludeId);
+    const response = await api<{ file: VideoFile }>(`/api/playback/random?${params.toString()}`);
     setSelected(response.file);
     setDuplicates([]);
+  }
+
+  // The next video of the grid that can play now, across its pages; false at the end of the view.
+  async function openNextInView(currentId: string): Promise<boolean> {
+    const params = catalogFilterParams();
+    params.set("currentId", currentId);
+    const response = await api<{ file: VideoFile | null }>(`/api/playback/next?${params.toString()}`);
+    if (!response.file) return false;
+    setSelected(response.file);
+    setDuplicates([]);
+    return true;
   }
 
   async function loadReviewSummary() {
@@ -2460,7 +2478,8 @@ export function App() {
             newCategoryLabel,
             openAdjacentDetail,
             openDetail,
-            openRandomConnectedDetail,
+            openRandomConnectedDetail: (excludeId: string) => openRandomConnectedDetail(excludeId, true),
+            openNextInView,
             page,
             pageCount,
             pageSize,

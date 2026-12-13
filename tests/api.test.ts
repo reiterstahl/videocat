@@ -1752,6 +1752,63 @@ test("random playback hands out batches without repeats from what can play", { s
   }
 });
 
+test("the player keeps to the grid's view: next and random stay in its folder and skip drives that cannot play", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const bucketDisk = await prisma.disk.create({ data: { name: `Bucket ${suffix}`, volumeId: `sv-${suffix}`, kind: "s3", totalBytes: 10n, freeBytes: 10n } });
+  const bucket = await prisma.storageBucket.create({ data: { name: `v-${suffix}`, endpoint: "https://s3.example.com", region: "us-east-1", bucket: `v-${suffix}`, accessKeyId: "key", secretSealed: "sealed", diskId: bucketDisk.id } });
+  // A drive no Companion reports connected: its videos are in the view but cannot play.
+  const offline = await prisma.disk.create({ data: { name: `Offline ${suffix}`, volumeId: `off-${suffix}`, totalBytes: 10n, freeBytes: 10n } });
+  const cookie = await authenticatedCookie();
+  const folder = `Viaje${suffix}`;
+  try {
+    const add = (diskId: string, relativePath: string) => ({ diskId, filename: relativePath.split("/").pop()!, extension: "mp4", absolutePath: `x://${relativePath}`, relativePath, sizeBytes: 1n });
+    await prisma.videoFile.createMany({
+      data: [
+        add(bucketDisk.id, `${folder}/a.mp4`),
+        add(bucketDisk.id, `${folder}/b.mp4`),
+        add(offline.id, `${folder}/m.mp4`),
+        add(bucketDisk.id, `${folder}/c.mp4`),
+        add(bucketDisk.id, `Otro${suffix}/x.mp4`)
+      ]
+    });
+    const ids = Object.fromEntries((await prisma.videoFile.findMany({ where: { diskId: { in: [bucketDisk.id, offline.id] } }, select: { id: true, filename: true } })).map((file) => [file.filename, file.id]));
+    const view = `diskIds=${bucketDisk.id},${offline.id}&folders=${encodeURIComponent(folder)}&sortBy=filename&sortDirection=asc`;
+    const get = (url: string) => app.inject({ method: "GET", url, headers: { cookie } });
+
+    // The grid's order is the player's order: a, b, m, c.
+    const grid = (await get(`/api/files?${view}&page=1&pageSize=2`)).json() as { files: Array<{ filename: string }>; total: number };
+    assert.deepEqual([grid.files.map((file) => file.filename), grid.total], [["a.mp4", "b.mp4"], 4]);
+
+    const next = async (currentId: string, direction = "1") => {
+      const response = await get(`/api/playback/next?${view}&currentId=${currentId}&direction=${direction}`);
+      assert.equal(response.statusCode, 200, response.body);
+      const body = response.json() as { file: { filename: string } | null; reason?: string };
+      return body.file?.filename ?? body.reason;
+    };
+    assert.equal(await next(ids["a.mp4"]), "b.mp4");
+    assert.equal(await next(ids["b.mp4"]), "c.mp4", "past the grid's page, and past the drive that is not connected");
+    assert.equal(await next(ids["c.mp4"]), "end", "the end of the folder");
+    assert.equal(await next(ids["c.mp4"], "-1"), "b.mp4");
+    assert.equal(await next(ids["x.mp4"]), "outside", "a video outside the view");
+
+    // Random: only this folder's videos that can play, never the one playing.
+    const picks = new Set<string>();
+    for (let round = 0; round < 30; round += 1) {
+      const response = await get(`/api/playback/random?${view}&excludeId=${ids["a.mp4"]}`);
+      assert.equal(response.statusCode, 200, response.body);
+      const body = response.json() as { file: { filename: string }; available: number };
+      assert.equal(body.available, 2);
+      picks.add(body.file.filename);
+    }
+    assert.deepEqual([...picks].sort(), ["b.mp4", "c.mp4"]);
+    // Without filters it still picks from anything that can play, as before.
+    assert.equal((await get(`/api/playback/random?excludeId=${ids["a.mp4"]}`)).statusCode, 200);
+  } finally {
+    await prisma.storageBucket.delete({ where: { id: bucket.id } }).catch(() => undefined);
+    await prisma.disk.deleteMany({ where: { id: { in: [bucketDisk.id, offline.id] } } }).catch(() => undefined);
+  }
+});
+
 test("after an access proxy sign-in the server sends people back to the same page of this site", async () => {
   const back = await app.inject({ method: "GET", url: "/api/session/return?to=%2Fcatalogo%3Fq%3Dboda" });
   assert.equal(back.statusCode, 303);

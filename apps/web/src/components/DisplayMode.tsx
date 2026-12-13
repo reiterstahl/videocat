@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Sun, X } from "lucide-react";
 import { androidDisplayMode, displayModeMinLevel, type DisplayModeState } from "../lib/android-app";
 
@@ -42,7 +43,9 @@ export function DisplayModeSheet({ open, onClose }: { open: boolean; onClose: ()
     control!.set(next);
   }
 
-  return (
+  // On the body: the sidebar that opens it on a tablet is sticky, so inside it the sheet's z-index
+  // only counted within the sidebar and the catalog's thumbnails were painted over the sheet.
+  return createPortal(
     <>
       <button className="vc-sheet-scrim" type="button" aria-label="Cerrar modo visualización" onClick={onClose} />
       <div className="vc-sheet vc-display-sheet" role="dialog" aria-modal="true" aria-label="Modo visualización">
@@ -82,6 +85,7 @@ export function DisplayModeSheet({ open, onClose }: { open: boolean; onClose: ()
           <button className="vc-button is-primary" onClick={onClose} type="button">Listo</button>
         </div>
       </div>
-    </>
+    </>,
+    document.body
   );
 }

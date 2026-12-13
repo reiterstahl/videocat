@@ -1,10 +1,13 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import { serverHearsEveryDriveConnected } from "./helpers";
 
-// The browser's own player, without a Companion: every drive reported connected, stream sessions
+// The browser's own player, without a Companion: every drive reported connected (to the page, and
+// to the server, which picks the next video that can play), stream sessions
 // answered here (the first one after [delayMs], to see it load) and the stream served from a short
 // clip in e2e/fixtures.
 export async function withWebPlayback(page: Page, delayMs = 0) {
+  await serverHearsEveryDriveConnected(page);
   await page.route("**/api/companion/status", async (route) => {
     const { disks } = await (await page.request.get("/api/disks")).json() as { disks: Array<{ id: string }> };
     await route.fulfill({ json: { online: true, staleAfterMs: 60_000, version: 99, mountedDiskCount: disks.length, mountedDiskIds: disks.map((disk) => disk.id) } });
