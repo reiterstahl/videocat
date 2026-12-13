@@ -31,6 +31,15 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.72
+
+No migration and no settings to change: pull and redeploy.
+
+- New `GET /api/playback/next` (signed-in, same filters as `/api/files` plus `currentId` and `direction`): the next or previous video of the grid's view on a connected drive or S3 bucket. It answers `{ file: null, reason: "end" | "outside" }` instead of an error when there is none.
+- `GET /api/playback/random` takes the same filters, so random playback opened from the grid stays inside that view. Without filters it behaves as before.
+- `/api/files` breaks ties by `id`, so the order of videos with the same sort value no longer changes between pages.
+- Clients that play in order (web, Android app with the Companion) now continue to the next video of the view when one ends, and stop at the end of the view. Before 0.2.72, playback in order stopped after each video.
+
 ## Upgrading to 0.2.71
 
 Security release, no migration and no settings to change: pull and redeploy. Comes right after 0.2.70: whoever is on 0.2.69 can go straight to 0.2.71.

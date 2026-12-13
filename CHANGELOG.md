@@ -2,6 +2,12 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.72 · 2026-12-13
+
+- A video you open from the catalog keeps to what you are viewing: in a folder, or with a search or a filter, the next one (in order or at random) comes from there, among the connected drives.
+- In order, when a video ends the next one in the view plays, even if it is on another page, and playback stops at the end.
+- On tablets, the «Modo visualización» (display mode) sheet now shows above the thumbnails.
+
 ## Server and web 0.2.71 · 2026-12-12
 
 - Security release: fixes two flaws published on 9 December in the remote channel's library (ws) that let someone exhaust the server's memory or bring it down.

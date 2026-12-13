@@ -26,6 +26,16 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.72",
+    date: "2026-12-13",
+    items: [
+      { es: "Un video que abrís desde el catálogo sigue con lo que estás viendo: en una carpeta, o con una búsqueda o un filtro, el siguiente (en orden o aleatorio) sale de ahí, entre los discos conectados.", en: "A video you open from the catalog keeps to what you are viewing: in a folder, or with a search or a filter, the next one (in order or at random) comes from there, among the connected drives." },
+      { es: "En orden, al terminar un video sigue el próximo de la vista, aunque esté en otra página, y se detiene al llegar al final.", en: "In order, when a video ends the next one in the view plays, even if it is on another page, and playback stops at the end." },
+      { es: "En tablet, la hoja de «Modo visualización» ya se muestra por encima de las miniaturas.", en: "On tablets, the «Modo visualización» (display mode) sheet now shows above the thumbnails." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.71",
     date: "2026-12-12",
     items: [

@@ -2,6 +2,12 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.72 · 2026-12-13
+
+- Un video que abrís desde el catálogo sigue con lo que estás viendo: en una carpeta, o con una búsqueda o un filtro, el siguiente (en orden o aleatorio) sale de ahí, entre los discos conectados.
+- En orden, al terminar un video sigue el próximo de la vista, aunque esté en otra página, y se detiene al llegar al final.
+- En tablet, la hoja de «Modo visualización» ya se muestra por encima de las miniaturas.
+
 ## Servidor y web 0.2.71 · 2026-12-12
 
 - Versión de seguridad: corrige dos fallos publicados el 9 de diciembre en la librería del canal remoto (ws) con los que alguien podía agotar la memoria del servidor o hacerlo caer.
