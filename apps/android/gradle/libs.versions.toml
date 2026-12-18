@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 activity = "1.13.0"
 core = "1.18.0"
 splashscreen = "1.2.0"
@@ -7,7 +7,7 @@ media3 = "1.11.1"
 # Prebuilt FFmpeg audio decoder (AC3, E-AC3, DTS, TrueHD...), built against Media3 1.9.0: every
 # Media3 API it calls exists unchanged in 1.11 (checked member by member before adopting it).
 jellyfinFfmpeg = "1.9.0+1"
-biometric = "1.1.0"
+biometric = "1.4.0"
 junit = "4.13.2"
 json = "20260814"
 
