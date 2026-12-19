@@ -141,6 +141,10 @@ export type TransferDestination = {
   path: string;
   nameKey: string;
   groupKeywords: string[];
+  // "Agrupar automáticamente" and what it has done: files on their way, already moved, and files
+  // that also match another automatic folder (they wait for a decision in Agrupar archivos).
+  autoGroup: boolean;
+  auto: { onTheirWay: number; moved: number; conflicts: number };
   freeBytes: number | null;
   totalBytes: number | null;
   // Size of the starred folder and its namesakes on other drives (what Consolidar brings in).
@@ -148,6 +152,14 @@ export type TransferDestination = {
   fileCount: number;
   namesakes: Array<{ diskId: string; diskName: string; path: string; sizeBytes: number }>;
   largest: boolean;
+};
+
+export type AutoGroupPreview = {
+  files: number;
+  bytes: number;
+  keywords: string[];
+  skipped: { conflicts: number; inStarred: number; ignored: number; inTransfer: number; favorites: number; duplicates: number; objectStorage: number };
+  spaceWarning: { reason: "unknown_space" | "no_space"; shortBytes: number } | null;
 };
 
 export type ConsolidatePlan = {
@@ -202,6 +214,8 @@ export type TransferSummary = {
 export type TransferJob = {
   id: string;
   kind: "consolidate" | "group" | "tag";
+  // The "group" transfer that automatic grouping fills.
+  autoGroup?: boolean;
   label: string | null;
   status: "active" | "paused" | "cancelled" | "done";
   createdAt: string;

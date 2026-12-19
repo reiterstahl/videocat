@@ -306,7 +306,7 @@ const en: Record<string, string> = {
   "Dentro de una carpeta favorita": "Inside a favorite folder",
   "Está dentro de una carpeta favorita": "It is inside a favorite folder",
   "Marcar como favorita: sus videos nunca se ofrecen para moverse": "Mark as favorite: its videos are never offered to move",
-  "Los videos de una carpeta favorita nunca se ofrecen para moverse a otra carpeta.": "Videos in a favorite folder are never offered to move to another folder.",
+  "Los videos de una carpeta favorita nunca se ofrecen para moverse a otra carpeta. No es la estrella: la favorita no recibe archivos.": "Videos in a favorite folder are never offered to move to another folder. It is not the star: a favorite folder receives no files.",
   "Carpeta quitada de favoritas: sus videos vuelven a poder moverse.": "Folder removed from favorites: its videos can move again.",
   "Carpeta favorita: sus videos ya no se ofrecen para moverse a otra carpeta.": "Favorite folder: its videos are no longer offered to move to another folder.",
   "No se pudo cambiar la carpeta favorita.": "The favorite folder could not be changed.",
@@ -353,7 +353,7 @@ const en: Record<string, string> = {
   "Configura la carpeta temporal en el Companion": "Set the staging folder in the Companion",
   "Elige una carpeta en Companion › Configuración › Archivos › Carpeta temporal de traslados. Hasta entonces los traslados no avanzan.": "Choose a folder in Companion › Settings › Files › Transfer staging folder. Until then transfers do not move.",
   "El Companion todavía no informó su carpeta temporal: actualízalo a la última versión, conéctalo y elige la carpeta en Configuración › Archivos.": "The Companion has not reported its staging folder yet: update it to the latest version, connect it and choose the folder in Settings › Files.",
-  "Son las únicas que pueden recibir archivos. Desde cada una puedes consolidar sus carpetas iguales o agrupar archivos parecidos.": "They are the only folders that can receive files. From each one you can consolidate its namesakes or group similar files.",
+  "Son las únicas que pueden recibir archivos. Desde cada una puedes consolidar sus carpetas iguales o agrupar archivos parecidos, a mano o automáticamente.": "They are the only ones that can receive files. From each one you can consolidate its namesake folders or group similar files, by hand or automatically.",
   "Ninguna todavía. Márcalas en Uso por carpeta › Carpetas repetidas o elige una carpeta en Agrupar archivos.": "None yet. Star them in Folder usage › Repeated folders or choose a folder in Group files.",
   "Contenido": "Contents",
   "Libre en el disco": "Free on the drive",
@@ -428,6 +428,36 @@ const en: Record<string, string> = {
   "Disponible": "Available",
   "Reserva (5 %)": "Reserve (5 %)",
   "Carpetas con estrella": "Starred folders",
+  "No se mueven solos:": "Not moved on their own:",
+  "Coinciden también con otra carpeta automática (se deciden en Agrupar archivos)": "Also match another automatic folder (decided in Group files)",
+  "Ya están en otra carpeta con estrella": "Already in another starred folder",
+  "Ignorados con J en Agrupar archivos": "Left alone with J in Group files",
+  "Con una copia igual en la carpeta (quedan para Duplicados)": "With an identical copy in the folder (left for Duplicates)",
+  "Agrupar automáticamente": "Group automatically",
+  "Calculando…": "Working it out…",
+  "Activar": "Turn on",
+  "Qué hace Agrupar automáticamente": "What Group automatically does",
+  "Los videos cuyo nombre trae el nombre de esta carpeta o una de sus palabras clave, como palabras completas, se suman solos a un traslado hacia aquí: los que ya están en tus discos y los que lleguen después.": "Videos whose name has this folder's name or one of its keywords, as whole words, join a transfer to here on their own: the ones already on your drives and the ones that arrive later.",
+  "Lo parecido (plurales, una letra de diferencia) sigue siendo a mano en Agrupar archivos. Nunca toca carpetas favoritas, videos que ya están en otra carpeta con estrella ni lo que ignoraste con J.": "Similar names (plurals, one letter of difference) are still decided by hand in Group files. It never touches favorite folders, videos already in another starred folder or what you left alone with J.",
+  "Nada en camino": "Nothing on its way",
+  "Agrupar automáticamente apagado.": "Group automatically turned off.",
+  "No se pudo calcular qué se agruparía.": "What would be grouped could not be worked out.",
+  "No se pudo cambiar Agrupar automáticamente.": "Group automatically could not be changed.",
+  "Ningún video de tus discos coincide todavía. Desde ahora, lo que llegue con ese nombre se suma solo a un traslado hacia esta carpeta.": "No video on your drives matches yet. From now on, what arrives with that name joins a transfer to this folder on its own.",
+  "Los archivos salen de su disco y esperan en la carpeta temporal; llegan cuando haya espacio y conectes el disco.": "The files leave their drive and wait in the staging folder; they arrive when there is room and you connect the drive.",
+  "Agrupar · automático": "Group · automatic",
+  "No son las favoritas": "Not the favorites",
+  "Diferencia entre carpetas con estrella y favoritas": "Difference between starred and favorite folders",
+  "Con estrella o favorita": "Starred or favorite",
+  "La estrella marca una carpeta que recibe archivos: es el destino de Consolidar, Agrupar archivos y Mover por etiqueta.": "The star marks a folder that receives files: the destination of Consolidate, Group files and Move by tag.",
+  "La favorita (corazón, en Uso por carpeta) protege una carpeta: sus videos nunca se ofrecen para moverse a otra. No recibe nada, por eso no aparece aquí.": "A favorite (heart, in Folder usage) protects a folder: its videos are never offered to move to another one. It receives nothing, so it does not show here.",
+  "Sin favoritas": "No favorites",
+  "1 favorita": "1 favorite",
+  "Qué hace una carpeta favorita": "What a favorite folder does",
+  "Carpeta favorita": "Favorite folder",
+  "Protege la carpeta: sus videos, y los de sus subcarpetas, nunca se ofrecen para moverse a otra carpeta, ni en Consolidar, ni en Agrupar archivos, ni por etiqueta. Si alguno ya esperaba en un traslado que no había empezado, sale de él.": "Protects the folder: its videos, and those of its subfolders, are never offered to move to another folder, not in Consolidate, Group files or by tag. Any that were waiting in a transfer that had not started leave it.",
+  "No es lo mismo que la estrella: la estrella marca una carpeta que recibe archivos (Traslados › Carpetas con estrella). Una favorita no recibe nada.": "It is not the same as the star: the star marks a folder that receives files (Transfers › Starred folders). A favorite receives nothing.",
+  "Se marca con clic derecho sobre un bloque, o con el corazón en Carpetas repetidas.": "Mark it with a right click on a block, or with the heart in Repeated folders.",
   "Ninguna todavía. Márcalas en Uso por carpeta › Carpetas repetidas.": "None yet. Star them in Folder usage › Repeated folders.",
   "Quitar estrella": "Remove star",
   "Cancelar traslado": "Cancel transfer",
@@ -1822,6 +1852,37 @@ function translateDynamicText(text: string, language: Language): string | null {
 
   match = text.match(/^(\d+) descarga\(s\) completada\(s\) eliminadas del historial\.$/);
   if (match) return `${match[1]} completed download(s) removed from history.`;
+
+  // Traslados › Carpetas con estrella › Agrupar automáticamente (components/AutoGroupControl.tsx).
+  match = text.match(/^([\d.,\s]+) favoritas$/);
+  if (match) return `${match[1]} favorites`;
+
+  match = text.match(/^Agrupar automáticamente activado: ([\d.,\s]+) (?:video se sumó|videos se sumaron) a un traslado hacia (.+)\.$/);
+  if (match) return `Group automatically turned on: ${match[1]} ${match[1].trim() === "1" ? "video joined" : "videos joined"} a transfer to ${match[2]}.`;
+
+  match = text.match(/^Agrupar automáticamente activado en (.+): lo que llegue con ese nombre se suma solo\.$/);
+  if (match) return `Group automatically turned on in ${match[1]}: what arrives with that name joins on its own.`;
+
+  match = text.match(/^Agrupar automáticamente apagado: ([\d.,\s]+) (?:archivo que no había salido de su disco se queda donde está|archivos que no habían salido de su disco se quedan donde están)\.$/);
+  if (match) return `Group automatically turned off: ${match[1]} ${match[1].trim() === "1" ? "file that had not left its drive stays where it is" : "files that had not left their drive stay where they are"}.`;
+
+  match = text.match(/^([\d.,\s]+) en camino$/);
+  if (match) return `${match[1]} on their way`;
+
+  match = text.match(/^([\d.,\s]+) ya agrupados?$/);
+  if (match) return `${match[1]} already grouped`;
+
+  match = text.match(/^([\d.,\s]+) coinciden? también con otra carpeta automática$/);
+  if (match) return `${match[1]} also ${match[1].trim() === "1" ? "matches" : "match"} another automatic folder`;
+
+  match = text.match(/^Ya hay ([\d.,\s]+) videos? \((.+)\) en tus discos que se suman? ahora a un traslado hacia esta carpeta\. Desde ahora, lo que llegue con ese nombre también\.$/);
+  if (match) return `${match[1].trim() === "1" ? "There is 1 video" : `There are ${match[1]} videos`} (${match[2]}) on your drives that ${match[1].trim() === "1" ? "joins" : "join"} a transfer to this folder now. From now on, what arrives with that name joins too.`;
+
+  match = text.match(/^Busca como palabras completas: (.+)\.$/);
+  if (match) return `Looks for whole words: ${match[1]}.`;
+
+  match = text.match(/^Hoy no cabe todo: faltan (.+)\.$/);
+  if (match) return `It does not all fit today: ${match[1]} short.`;
 
   match = text.match(/^([A-Z]:|-) · ([\d.,]+) archivo\(s\) · Sin etiqueta$/);
   if (match) return `${match[1]} · ${match[2]} file(s) · No label`;

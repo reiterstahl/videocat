@@ -8,6 +8,7 @@ import { squarify } from "../lib/treemap";
 import { filterFolderNodes, matchesSearch, searchKey } from "../lib/folder-search";
 import { ConsolidateDialog } from "../components/ConsolidateDialog";
 import { GroupSession } from "../components/GroupSession";
+import { HelpHint } from "../components/HelpHint";
 import type { CatalogLocationScope, FolderFavorite, FolderGroupLocation, FolderGroupMap, FolderGroupNode, FolderGroupSummary, TransferDestination, VideoFile } from "../types";
 import { CanvasSkeleton, LoadingState } from "../components/Skeleton";
 
@@ -447,6 +448,21 @@ export function FolderUsageView({ diskQuery, noDisksSelected, refreshKey, onOpen
           <span>{`${formatCount(map?.fileCount ?? 0)} videos`}</span>
           <span>{`${formatCount(mergedCount)} carpetas agrupadas`}</span>
           {freeBytes > 0 ? <span className="vc-usage-free"><i aria-hidden="true" />{`${formatBytes(freeBytes)} libres`}</span> : null}
+          <span className="vc-usage-favorites">
+            <Heart size={12} aria-hidden="true" className="vc-favorite-mark" />
+            {favorites.length === 0 ? "Sin favoritas" : favorites.length === 1 ? "1 favorita" : `${formatCount(favorites.length)} favoritas`}
+            <HelpHint label="Qué hace una carpeta favorita">
+              <strong>Carpeta favorita</strong>
+              <p>Protege la carpeta: sus videos, y los de sus subcarpetas, nunca se ofrecen para moverse a otra carpeta, ni en Consolidar, ni en Agrupar archivos, ni por etiqueta. Si alguno ya esperaba en un traslado que no había empezado, sale de él.</p>
+              <p>No es lo mismo que la estrella: la estrella marca una carpeta que recibe archivos (Traslados › Carpetas con estrella). Una favorita no recibe nada.</p>
+              <p>Se marca con clic derecho sobre un bloque, o con el corazón en Carpetas repetidas.</p>
+              {favorites.length > 0 ? (
+                <ul className="vc-help-hint-list">
+                  {favorites.map((favorite) => <li key={favorite.id}>{`${favorite.diskName} › ${favorite.path}`}</li>)}
+                </ul>
+              ) : null}
+            </HelpHint>
+          </span>
         </div>
       </div>
 
@@ -734,7 +750,7 @@ export function FolderUsageView({ diskQuery, noDisksSelected, refreshKey, onOpen
                 <ExternalLink size={15} aria-hidden="true" /> Ir al catálogo
               </button>
             ) : null}
-            <small>Los videos de una carpeta favorita nunca se ofrecen para moverse a otra carpeta.</small>
+            <small>Los videos de una carpeta favorita nunca se ofrecen para moverse a otra carpeta. No es la estrella: la favorita no recibe archivos.</small>
           </div>
         );
       })() : null}

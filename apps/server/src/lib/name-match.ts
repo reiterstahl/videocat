@@ -100,3 +100,13 @@ export function bestNameMatch(filename: string, keys: readonly SearchKey[]): { m
   }
   return similar;
 }
+
+// Automatic grouping only trusts whole words, for the folder name too: a file joins on its own
+// only when one of the keys appears as complete words of its name (never "similar" matches,
+// which stay for the person to decide in the grouping session). Returns the key's label.
+export function wholeWordMatch(filename: string, keys: readonly SearchKey[]): string | null {
+  for (const entry of keys) {
+    if (wordMatch(filename, entry.key)) return entry.label;
+  }
+  return null;
+}

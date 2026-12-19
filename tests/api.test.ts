@@ -21,6 +21,7 @@ process.env.STORAGE_SECRET_KEY ??= "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a
 const { buildApp } = await import("../apps/server/src/app.ts");
 const { prisma } = await import("../apps/server/src/lib/prisma.ts");
 const { clearProtectedSettingsCache } = await import("../apps/server/src/lib/protected-settings.ts");
+const { forgetLastAutoGroupPass } = await import("../apps/server/src/routes/transfers.ts");
 const app = await buildApp({ logger: false });
 let liveServerUrl: string | null = null;
 test.after(async () => {
@@ -1996,6 +1997,90 @@ test("a tag rule moves every video with that tag to a starred folder, now and la
     await prisma.transferJob.deleteMany({ where: { destination: { diskId: target.id } } });
     for (const disk of [source, target]) await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
     await prisma.curationCategory.deleteMany({ where: { key: tag } });
+    await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
+  }
+});
+
+test("automatic grouping moves whole-word matches to a starred folder, now and later, and leaves the doubtful ones alone", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).replace(/[^a-z]/g, "").slice(0, 6).padEnd(6, "q");
+  const folder = `Boda${suffix}`;
+  const client = `Cliente${suffix}`;
+  const companionId = crypto.randomUUID();
+  const agent = { ...agentHeaders, "x-videocat-companion-id": companionId };
+  const target = await prisma.disk.create({ data: { name: `Auto destino ${suffix}`, volumeId: `at-${suffix}`, totalBytes: 4_000_000_000_000n, freeBytes: 1_000_000_000_000n } });
+  const source = await prisma.disk.create({ data: { name: `Auto origen ${suffix}`, volumeId: `as-${suffix}`, totalBytes: 1_000_000_000_000n, freeBytes: 10n } });
+  const cookie = await authenticatedCookie();
+  const file = (diskId: string, relativePath: string, sizeBytes = 10n) => ({ diskId, filename: relativePath.split("/").pop()!, extension: "mp4", absolutePath: `X:/${relativePath}`, relativePath, sizeBytes });
+  try {
+    await prisma.videoFile.createMany({
+      data: [
+        file(target.id, `Proyectos/${folder}/${folder} base.mp4`),
+        file(target.id, `Clientes/${client}/${client} base.mp4`),
+        file(source.id, `Sueltos/${folder.toUpperCase()}_toma1.mp4`),
+        file(source.id, `Sueltos/Bodas${suffix} parecida.mp4`),
+        file(source.id, `Favorita/${folder} fav.mp4`),
+        file(source.id, `Otra/${folder} otra.mp4`),
+        file(source.id, `Sueltos/${folder} ignorado.mp4`),
+        file(source.id, `Sueltos/${folder} ${client}.mp4`),
+        file(source.id, `Sueltos/${folder} borrar.mp4`)
+      ]
+    });
+    const files = await prisma.videoFile.findMany({ where: { diskId: source.id } });
+    const id = (name: string) => files.find((entry) => entry.filename === name)!.id;
+    await prisma.videoFile.update({ where: { id: id(`${folder} borrar.mp4`) }, data: { curationStatus: "delete" } });
+    await app.inject({ method: "POST", url: "/api/folder-favorites", headers: webMutationHeaders(cookie), payload: { locations: [{ d: source.id, p: "Favorita" }] } });
+    const star = async (diskId: string, path: string) => (await app.inject({ method: "POST", url: "/api/transfers/destinations", headers: webMutationHeaders(cookie), payload: { diskId, path } })).json().destination.id as string;
+    const destinationId = await star(target.id, `Proyectos/${folder}`);
+    const clientId = await star(target.id, `Clientes/${client}`);
+    await star(source.id, "Otra");
+    await app.inject({ method: "POST", url: "/api/transfers/group/decide", headers: webMutationHeaders(cookie), payload: { destinationId, fileId: id(`${folder} ignorado.mp4`), decision: "ignore" } });
+
+    const preview = (await app.inject({ method: "GET", url: `/api/transfers/destinations/${destinationId}/auto-group/preview`, headers: { cookie } })).json();
+    assert.equal(preview.files, 2, "the whole-word match and the one that also names the client");
+    assert.deepEqual(preview.keywords, [folder]);
+    assert.deepEqual([preview.skipped.favorites, preview.skipped.inStarred, preview.skipped.ignored, preview.skipped.conflicts], [1, 1, 1, 0]);
+
+    const toggle = (target: string, enabled: boolean) => app.inject({ method: "PUT", url: `/api/transfers/destinations/${target}/auto-group`, headers: webMutationHeaders(cookie), payload: { enabled } });
+    const on = await toggle(destinationId, true);
+    assert.equal(on.statusCode, 200);
+    assert.equal(on.json().added, 2);
+    const autoJob = await prisma.transferJob.findFirstOrThrow({ where: { destinationId, autoGroup: true }, include: { items: true } });
+    assert.equal(autoJob.kind, "group");
+    assert.deepEqual(autoJob.items.map((item) => item.filename).sort(), [`${folder.toUpperCase()}_toma1.mp4`, `${folder} ${client}.mp4`].sort());
+
+    // A manual F goes to its own grouping transfer, never to the automatic one.
+    await app.inject({ method: "POST", url: "/api/transfers/group/decide", headers: webMutationHeaders(cookie), payload: { destinationId, fileId: id(`Bodas${suffix} parecida.mp4`), decision: "group" } });
+    const manual = await prisma.transferJob.findFirstOrThrow({ where: { destinationId, autoGroup: false, kind: "group" }, include: { items: true } });
+    assert.equal(manual.items.length, 1);
+
+    // A second automatic folder that also matches a queued file: that file leaves, nobody takes it.
+    assert.equal((await toggle(clientId, true)).json().added, 0, "its only file is shared with the first folder");
+    const shared = await prisma.transferItem.findFirstOrThrow({ where: { videoFileId: id(`${folder} ${client}.mp4`) } });
+    assert.equal(shared.state, "cancelled");
+    assert.match(shared.error ?? "", /más de una carpeta automática/);
+    const card = (await app.inject({ method: "GET", url: "/api/transfers/destinations", headers: { cookie } })).json().destinations.find((entry: { id: string }) => entry.id === destinationId);
+    assert.deepEqual([card.autoGroup, card.auto.onTheirWay, card.auto.conflicts], [true, 1, 1]);
+    assert.equal((await toggle(clientId, false)).statusCode, 200);
+
+    // New material: it joins when the Companion next asks for work, with nothing else to do.
+    const newcomer = await prisma.videoFile.create({ data: file(source.id, `Nuevo/${folder}-final.mp4`) });
+    forgetLastAutoGroupPass();
+    await app.inject({ method: "GET", url: `/api/agent/transfers/work?mounted=as-${suffix}`, headers: agent });
+    const joined = await prisma.transferItem.findFirstOrThrow({ where: { videoFileId: newcomer.id } });
+    assert.equal(joined.jobId, autoJob.id);
+    assert.equal(joined.state, "pending");
+
+    // Turning it off withdraws what had not left its drive; the manual F stays.
+    await prisma.transferItem.updateMany({ where: { videoFileId: id(`${folder.toUpperCase()}_toma1.mp4`) }, data: { state: "staging" } });
+    const off = await toggle(destinationId, false);
+    assert.equal(off.json().withdrawn, 2, "the newcomer and the shared file (back once the client folder stopped), both still pending");
+    assert.equal((await prisma.transferItem.findFirstOrThrow({ where: { videoFileId: newcomer.id } })).state, "cancelled");
+    assert.equal((await prisma.transferItem.findFirstOrThrow({ where: { videoFileId: id(`${folder.toUpperCase()}_toma1.mp4`) } })).state, "staging", "already in staging: it finishes its way");
+    assert.equal((await prisma.transferItem.findFirstOrThrow({ where: { videoFileId: id(`Bodas${suffix} parecida.mp4`) } })).state, "pending");
+  } finally {
+    await prisma.transferItem.deleteMany({ where: { OR: [{ sourceDiskId: source.id }, { targetDiskId: target.id }] } });
+    await prisma.transferJob.deleteMany({ where: { destination: { diskId: { in: [target.id, source.id] } } } });
+    for (const disk of [source, target]) await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
     await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
   }
 });

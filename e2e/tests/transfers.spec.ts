@@ -177,3 +177,89 @@ test("the header shows what the Companion is doing and opens the live movement p
   await page.keyboard.press("Escape");
   await expect(indicator).not.toHaveClass(/is-busy/);
 });
+
+test("a starred folder groups matching videos on its own, now and when new ones are scanned", async ({ page, request }) => {
+  test.skip(!agentToken, "Needs AGENT_TOKEN to act as the Companion");
+  const suffix = randomUUID().replace(/[^a-z]/g, "").slice(0, 6).padEnd(6, "q");
+  const folder = `Boda${suffix}`;
+  const sourceVolume = `e2e-auto-src-${suffix}`;
+  const targetVolume = `e2e-auto-dst-${suffix}`;
+  const companion = simulatedCompanion(request, os.tmpdir(), new Map());
+  const diskIds: string[] = [];
+  const scan = async (diskId: string, root: string, relativePaths: string[]) => {
+    const { scan: started } = await companion.agent<{ scan: { id: string } }>("/api/agent/scan/start", { diskId, rootPath: root });
+    const files = relativePaths.map((relativePath) => ({
+      filename: relativePath.split("/").pop()!, extension: ".mp4", absolutePath: `${root}/${relativePath}`, relativePath, sizeBytes: 1_000_000, modifiedAt: new Date().toISOString(), status: "scanned"
+    }));
+    await companion.agent("/api/agent/files/batch", { scanId: started.id, diskId, files });
+    await companion.agent("/api/agent/scan/finish", { scanId: started.id });
+  };
+
+  try {
+    for (const [name, volumeId] of [[`Auto origen ${suffix}`, sourceVolume], [`Auto destino ${suffix}`, targetVolume]]) {
+      const { disk } = await companion.agent<{ disk: { id: string } }>("/api/agent/register-disk", { name, volumeId, totalBytes: 1_000_000_000_000, freeBytes: 500_000_000_000 });
+      diskIds.push(disk.id);
+    }
+    const [sourceId, targetId] = diskIds;
+    await scan(targetId, "E:", [`Proyectos/${folder}/${folder} base.mp4`]);
+    await scan(sourceId, "F:", [`Sueltos/${folder}_toma1.mp4`, `Sueltos/${folder} toma2.mp4`, `Sueltos/Bodas${suffix} parecida.mp4`]);
+    const starred = await request.post("/api/transfers/destinations", { headers: { origin }, data: { diskId: targetId, path: `Proyectos/${folder}` } });
+    expect(starred.ok()).toBe(true);
+
+    await openView(page, "/traslados");
+    const card = page.locator(".vc-starred-card", { hasText: folder });
+    // The "?" explains what it does before turning it on.
+    await card.getByRole("button", { name: "Qué hace Agrupar automáticamente" }).click();
+    await expect(page.locator(".vc-help-hint-panel")).toContainText("como palabras completas");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".vc-help-hint-panel")).toHaveCount(0);
+
+    // The switch stays off until the confirmation: a plain click opens it.
+    await card.getByRole("switch", { name: "Agrupar automáticamente" }).click();
+    await expect(card.getByRole("switch", { name: "Agrupar automáticamente" })).not.toBeChecked();
+    const dialog = page.getByRole("dialog", { name: folder });
+    await expect(dialog).toContainText("Ya hay 2 videos");
+    await expect(dialog).toContainText(`Busca como palabras completas: ${folder}.`);
+    await dialog.getByRole("button", { name: "Activar" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toContainText("2 videos se sumaron a un traslado");
+    await expect(card.getByRole("switch", { name: "Agrupar automáticamente" })).toBeChecked();
+    await expect(card.locator(".vc-autogroup-status")).toContainText("2 en camino");
+    await expect(page.locator(".vc-transfers-list > li", { hasText: folder }).locator(".vc-kind-tag")).toHaveText("Agrupar · automático");
+
+    // New material on the source drive joins by itself as soon as its scan finishes.
+    await scan(sourceId, "F:", [`Sueltos/${folder}_toma1.mp4`, `Sueltos/${folder} toma2.mp4`, `Sueltos/Bodas${suffix} parecida.mp4`, `Nuevo/${folder}-final.mp4`]);
+    await companion.heartbeat([sourceVolume]);
+    await expect.poll(async () => {
+      const { items } = await companion.agent<{ items: Array<{ filename: string }> }>(`/api/agent/transfers/work?mounted=${sourceVolume}`);
+      return items.map((item) => item.filename).sort();
+    }, { timeout: 15_000 }).toEqual([`${folder} toma2.mp4`, `${folder}-final.mp4`, `${folder}_toma1.mp4`].sort());
+
+    // Turned off: what had not left its drive stays where it is.
+    await page.reload();
+    await card.getByRole("switch", { name: "Agrupar automáticamente" }).click();
+    await expect(card).toContainText("3 archivos que no habían salido de su disco se quedan donde están");
+  } finally {
+    const listed = await request.get("/api/transfers/destinations").then((response) => response.json()).catch(() => ({ destinations: [] }));
+    for (const destination of (listed.destinations ?? []) as Array<{ id: string; diskId: string }>) {
+      if (diskIds.includes(destination.diskId)) await request.delete(`/api/transfers/destinations/${destination.id}`, { headers: { origin } }).catch(() => undefined);
+    }
+    for (const id of diskIds) await request.delete(`/api/admin/disks/${id}/catalog`, { headers: { origin } }).catch(() => undefined);
+  }
+});
+
+test("Uso por carpeta tells what a favorite folder does, and that it is not the star", async ({ page }) => {
+  await openView(page, "/uso-por-carpeta");
+  const chip = page.locator(".vc-usage-favorites");
+  await expect(chip).toContainText(/favorita/);
+  await chip.getByRole("button", { name: "Qué hace una carpeta favorita" }).click();
+  const panel = page.locator(".vc-help-hint-panel");
+  await expect(panel).toContainText("nunca se ofrecen para moverse");
+  await expect(panel).toContainText("No es lo mismo que la estrella");
+  const box = await panel.boundingBox();
+  const width = await page.evaluate(() => window.innerWidth);
+  expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+  // A click outside closes it.
+  await page.locator(".vc-folders-title h2").click();
+  await expect(panel).toHaveCount(0);
+});

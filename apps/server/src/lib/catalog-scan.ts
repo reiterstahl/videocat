@@ -9,7 +9,7 @@ import { catalogFileIdentityChanged } from "./catalog-file-identity.js";
 import { isStoragePermissionError } from "./thumbnail-storage.js";
 import { jpegDimensions } from "./jpeg-dimensions.js";
 import { inTransitStates, unfinishedStates } from "./transfer-states.js";
-import { cancelVanishedTransfers } from "../routes/transfers.js";
+import { cancelVanishedTransfers, syncAutoGroups } from "../routes/transfers.js";
 
 // How a scan writes the catalog, shared by the Companion's agent routes and the server's own
 // scanner of S3 buckets (src/scanner.ts): start with a lease, write files and thumbnails, mark
@@ -434,5 +434,9 @@ export async function finishScan(
     metadata: { generation: current.generation, reconciled: options.reconcile },
     result: { fileCount: scan.fileCount, errorCount: scan.errorCount, markedAbsent, cancelledTransfers }
   });
+  // New material may match a folder with «Agrupar automáticamente»: it joins right away instead of
+  // at the next periodic pass. Not awaited, so the Companion's scan is not held up; if this pass
+  // fails, the next one (web or Companion polling, at most a minute later) does the same work.
+  void syncAutoGroups({ force: true }).catch(() => undefined);
   return { scan, reconciliation: { markedAbsent, cancelledTransfers } };
 }

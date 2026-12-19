@@ -27,6 +27,8 @@ import { ConsolidateDialog } from "../components/ConsolidateDialog";
 import { GroupSession } from "../components/GroupSession";
 import { GroupKeywordsEditor } from "../components/GroupKeywordsEditor";
 import { TagRulesSection } from "../components/TagRulesSection";
+import { AutoGroupControl } from "../components/AutoGroupControl";
+import { HelpHint } from "../components/HelpHint";
 import type { GroupFolder, TransferDestination, TransferItem, TransferJob, TransferNeed, TransferState, TransferSummary } from "../types";
 import { LoadingState } from "../components/Skeleton";
 
@@ -279,7 +281,7 @@ export function TransfersView({ refreshKey, onOpenFolders, onOpenDownloads, onCh
           <span className={`vc-badge ${job.status === "paused" ? "is-warning" : job.status === "done" ? "is-success" : ""}`}>{jobStatusLabels[job.status]}</span>
         </div>
         <p className="vc-transfers-job-route">
-          <span className={`vc-kind-tag is-${job.kind}`}>{job.kind === "consolidate" ? "Consolidar" : job.kind === "group" ? "Agrupar" : "Etiqueta"}</span>
+          <span className={`vc-kind-tag is-${job.kind}`}>{job.kind === "consolidate" ? "Consolidar" : job.kind === "group" ? (job.autoGroup ? "Agrupar · automático" : "Agrupar") : "Etiqueta"}</span>
           <Star size={12} aria-hidden="true" />
           <span>{`${job.destination.diskName}: ${job.destination.path}`}</span>
         </p>
@@ -495,7 +497,17 @@ export function TransfersView({ refreshKey, onOpenFolders, onOpenDownloads, onCh
       <section className="vc-panel vc-transfers-destinations" aria-label="Carpetas con estrella">
         <div className="vc-transfers-section-head">
           <h3><Star size={17} aria-hidden="true" className="vc-star-icon" /> Carpetas con estrella</h3>
-          <p>Son las únicas que pueden recibir archivos. Desde cada una puedes consolidar sus carpetas iguales o agrupar archivos parecidos.</p>
+          <p>
+            Son las únicas que pueden recibir archivos. Desde cada una puedes consolidar sus carpetas iguales o agrupar archivos parecidos, a mano o automáticamente.{" "}
+            <span className="vc-inline-hint">
+              No son las favoritas
+              <HelpHint label="Diferencia entre carpetas con estrella y favoritas">
+                <strong>Con estrella o favorita</strong>
+                <p>La estrella marca una carpeta que recibe archivos: es el destino de Consolidar, Agrupar archivos y Mover por etiqueta.</p>
+                <p>La favorita (corazón, en Uso por carpeta) protege una carpeta: sus videos nunca se ofrecen para moverse a otra. No recibe nada, por eso no aparece aquí.</p>
+              </HelpHint>
+            </span>
+          </p>
         </div>
         {destinations === null ? <LoadingState /> : destinations.length === 0 ? (
           <p className="vc-folders-empty">Ninguna todavía. Márcalas en Uso por carpeta › Carpetas repetidas o elige una carpeta en Agrupar archivos.</p>
@@ -534,8 +546,13 @@ export function TransfersView({ refreshKey, onOpenFolders, onOpenDownloads, onCh
                   <GroupKeywordsEditor
                     destinationId={destination.id}
                     keywords={destination.groupKeywords}
-                    onSaved={(keywords) => setDestinations((current) => current?.map((entry) => (entry.id === destination.id ? { ...entry, groupKeywords: keywords } : entry)) ?? current)}
+                    onSaved={(keywords) => {
+                      setDestinations((current) => current?.map((entry) => (entry.id === destination.id ? { ...entry, groupKeywords: keywords } : entry)) ?? current);
+                      // With automatic grouping on, the new words already brought files in or took them out.
+                      if (destination.autoGroup) void reload();
+                    }}
                   />
+                  <AutoGroupControl destination={destination} disabled={busy} onChanged={reload} />
                   <div className="vc-starred-actions">
                     <button className="vc-button is-small vc-kind-button is-consolidate" disabled={busy || destination.namesakes.length === 0} onClick={() => setConsolidating(destination)} type="button" title={destination.namesakes.length === 0 ? "No hay carpetas con este nombre en otros discos" : "Traer aquí el contenido de las carpetas iguales"}>
                       <FolderInput size={14} /> Consolidar

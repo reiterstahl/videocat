@@ -10,6 +10,7 @@ import { prisma } from "../lib/prisma.js";
 import { companionStagingKey, stagingBytes, transferNeeds } from "../lib/transfer-summary.js";
 import { orderTransferWork, stagingRoom } from "../lib/transfer-order.js";
 import { companionTransfers, transfersWaitingForDownloads } from "../lib/companion-activity.js";
+import { autoGroupOutcome, ignoreKey, type AutoGroupDestination, type AutoGroupOutcome } from "../lib/auto-group.js";
 import { bestNameMatch, matchKey, minSearchKeyLength, searchKeys, type NameMatch } from "../lib/name-match.js";
 import { canCompanionTransition, isTransferState, unfinishedStates, type TransferState } from "../lib/transfer-states.js";
 import { folderGroupExclusions, visibleFilesWhere } from "./catalog.js";
@@ -254,6 +255,8 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     const mounted = mountedDisks.map((disk) => disk.id);
     // Tagged videos on the drives that just connected join their "Mover por etiqueta" transfer.
     if (mounted.length > 0) await syncTagRules({ diskIds: mounted });
+    // New material that matches an automatic folder joins its transfer (at most once a minute).
+    await syncAutoGroups();
 
     const items = await prisma.transferItem.findMany({
       where: {
@@ -425,6 +428,15 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       files.map((file) => ({ diskId: file.diskId, diskName: file.disk.name, relativePath: file.relativePath, sizeBytes: Number(file.sizeBytes) })),
       { excludedNames, maxDepth: 1, maxChildren: 1 }
     );
+    const autoItems = await prisma.transferItem.groupBy({
+      by: ["jobId", "state"],
+      where: { job: { autoGroup: true, destinationId: { in: destinations.map((destination) => destination.id) } } },
+      _count: { _all: true }
+    });
+    const autoJobs = await prisma.transferJob.findMany({ where: { id: { in: [...new Set(autoItems.map((row) => row.jobId))] } }, select: { id: true, destinationId: true } });
+    const autoCount = (destinationId: string, states: string[]) => autoItems
+      .filter((row) => states.includes(row.state) && autoJobs.some((job) => job.id === row.jobId && job.destinationId === destinationId))
+      .reduce((sum, row) => sum + row._count._all, 0);
     const samePlace = (diskId: string, path: string, other: { diskId: string; path: string }) =>
       other.diskId === diskId && cleanFolder(other.path).toLowerCase() === path.toLowerCase();
     return {
@@ -442,6 +454,12 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
           path: destination.path,
           nameKey: destination.nameKey,
           groupKeywords: destination.groupKeywords,
+          autoGroup: destination.autoGroup,
+          auto: {
+            onTheirWay: autoCount(destination.id, unfinishedStates),
+            moved: autoCount(destination.id, ["done"]),
+            conflicts: destination.autoGroup ? autoGroupConflictCount(destination.id) : 0
+          },
           freeBytes: destination.disk.freeBytes == null ? null : Number(destination.disk.freeBytes),
           totalBytes: destination.disk.totalBytes == null ? null : Number(destination.disk.totalBytes),
           sizeBytes,
@@ -477,6 +495,8 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/api/transfers/destinations/:id", { preHandler: requireWebAuth }, async (request, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await prisma.transferDestination.updateMany({ where: { id }, data: { autoGroup: false } });
+    await withdrawAutoGroup(id, "Se quitó la estrella de la carpeta.");
     const busy = await prisma.transferItem.count({ where: { job: { destinationId: id }, state: { in: unfinishedStates } } });
     if (busy > 0) return reply.code(409).send({ message: "This destination still has files on their way" });
     await prisma.transferJob.deleteMany({ where: { destinationId: id } });
@@ -594,6 +614,62 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, withdrawn };
   });
 
+  // ------------------------------------------------------------ Agrupar automáticamente
+  // What turning it on would do: files already catalogued that would join now, and why others not.
+  app.get("/api/transfers/destinations/:id/auto-group/preview", { preHandler: requireWebAuth }, async (request, reply) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const destination = await prisma.transferDestination.findUnique({ where: { id }, include: { disk: true } });
+    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    const others = await prisma.transferDestination.findMany({ where: { autoGroup: true, id: { not: id } } });
+    const targets = autoGroupTargets([destination, ...others]);
+    if (!targets.some((target) => target.id === id)) return reply.code(400).send({ message: "The folder name is too short to search for similar files" });
+    const state = await autoGroupState(targets);
+    const counts = { conflicts: 0, inStarred: 0, ignored: 0, inTransfer: 0 };
+    const files: PlannedFile[] = [];
+    for (const [fileId, outcome] of state.outcomes) {
+      if (outcome.kind === "assigned" && outcome.destinationId === id) {
+        const file = state.files.get(fileId);
+        if (state.busy.has(fileId)) counts.inTransfer += 1;
+        else if (file) files.push(file);
+      } else if (outcome.kind === "conflict" && outcome.destinationIds.includes(id)) counts.conflicts += 1;
+      else if (outcome.kind === "in_starred" && outcome.destinationIds.includes(id)) counts.inStarred += 1;
+      else if (outcome.kind === "ignored" && outcome.destinationId === id) counts.ignored += 1;
+    }
+    const plan = await planTransfer(destination, files);
+    const skippedBy = (reason: SkipReason) => plan.skipped.filter((entry) => entry.reason === reason).length;
+    return {
+      files: plan.movable.length,
+      bytes: plan.neededBytes,
+      keywords: targets.find((target) => target.id === id)?.keys.map((key) => key.label) ?? [],
+      skipped: {
+        ...counts,
+        favorites: skippedBy("favorite"),
+        duplicates: skippedBy("duplicate_at_destination"),
+        objectStorage: skippedBy("object_storage")
+      },
+      spaceWarning: plan.fits || plan.movable.length === 0 ? null : plan.spaceWarning
+    };
+  });
+
+  app.put("/api/transfers/destinations/:id/auto-group", { preHandler: requireWebAuth }, async (request, reply) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const body = z.object({ enabled: z.boolean() }).parse(request.body);
+    const destination = await prisma.transferDestination.findUnique({ where: { id } });
+    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (body.enabled && autoGroupTargets([destination]).length === 0) return reply.code(400).send({ message: "The folder name is too short to search for similar files" });
+    await prisma.transferDestination.update({ where: { id }, data: { autoGroup: body.enabled } });
+    if (body.enabled) {
+      const sync = await syncAutoGroups({ force: true });
+      await recordAction({ action: "transfer.autogroup.on", actorType: "web", actorId: "admin", target: destination.path, result: { added: sync.added } });
+      return { autoGroup: true, added: sync.added, withdrawn: 0 };
+    }
+    const withdrawn = await withdrawAutoGroup(id, "Se apagó Agrupar automáticamente en la carpeta.");
+    // Files another automatic folder shared with this one are no longer a conflict.
+    await syncAutoGroups({ force: true });
+    await recordAction({ action: "transfer.autogroup.off", actorType: "web", actorId: "admin", target: destination.path, result: { withdrawn } });
+    return { autoGroup: false, added: 0, withdrawn };
+  });
+
   // Optional extra words for "Agrupar archivos"; the folder name is always searched.
   app.put("/api/transfers/destinations/:id/keywords", { preHandler: requireWebAuth }, async (request, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
@@ -610,9 +686,11 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       seen.add(key);
       keywords.push(keyword.replace(/\s+/g, " "));
     }
-    await prisma.transferDestination.update({ where: { id }, data: { groupKeywords: keywords } });
+    const updated = await prisma.transferDestination.update({ where: { id }, data: { groupKeywords: keywords } });
     await recordAction({ action: "transfer.destination.keywords", actorType: "web", actorId: "admin", target: destination.path, result: { count: keywords.length } });
-    return { keywords };
+    // With automatic grouping on, new words bring their files in and removed ones take theirs out.
+    const sync = updated.autoGroup ? await syncAutoGroups({ force: true }) : null;
+    return { keywords, ...(sync ? { added: sync.added, withdrawn: sync.withdrawn } : {}) };
   });
 
   app.post("/api/transfers", { preHandler: requireWebAuth }, async (request, reply) => {
@@ -805,7 +883,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(409).send({ message: groupSkipMessages[reason], reason });
     }
     const open = await prisma.transferJob.findFirst({
-      where: { destinationId: destination.id, kind: "group", status: { in: ["active", "paused"] } },
+      where: { destinationId: destination.id, kind: "group", autoGroup: false, status: { in: ["active", "paused"] } },
       orderBy: { createdAt: "desc" },
       select: { id: true }
     });
@@ -822,7 +900,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       return { ok: true };
     }
     const item = await prisma.transferItem.findFirst({
-      where: { videoFileId: body.fileId, state: { in: unfinishedStates }, job: { destinationId: body.destinationId, kind: "group" } },
+      where: { videoFileId: body.fileId, state: { in: unfinishedStates }, job: { destinationId: body.destinationId, kind: "group", autoGroup: false } },
       select: { id: true, jobId: true, filename: true }
     });
     if (!item) return reply.code(404).send({ message: "That file is not in a grouping transfer" });
@@ -839,6 +917,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/transfers/summary", { preHandler: requireWebAuth }, async () => {
     await cancelVanishedTransfers();
     await syncTagRules();
+    await syncAutoGroups();
     const items = await prisma.transferItem.findMany({
       where: { state: { in: unfinishedStates } },
       select: { state: true, sourceDiskId: true, targetDiskId: true, sizeBytes: true, error: true, updatedAt: true, filename: true, job: { select: { status: true } } }
@@ -894,6 +973,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       jobs: jobs.map((job) => ({
         id: job.id,
         kind: job.kind,
+        autoGroup: job.autoGroup,
         label: job.label,
         status: job.status,
         createdAt: job.createdAt,
@@ -939,6 +1019,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       }
       const status = action === "pause" ? "paused" : action === "resume" ? "active" : "cancelled";
       await prisma.transferJob.update({ where: { id }, data: { status } });
+      if (action === "cancel" && job.autoGroup) await prisma.transferDestination.update({ where: { id: job.destinationId }, data: { autoGroup: false } });
       await recordAction({ action: `transfer.${action}`, actorType: "web", actorId: "admin", target: job.label, result: { jobId: id, cancelledFiles } });
       if (action === "cancel") await closeFinishedJob(id);
       return { ok: true, status, cancelledFiles };
@@ -1020,6 +1101,165 @@ export async function syncTagRules(options: { diskIds?: string[]; force?: boolea
     await recordAction({ action: "transfer.tag.sync", actorType: "system", result: { added, withdrawn, diskIds: options.diskIds?.length ?? null } });
   }
   return { added, withdrawn };
+}
+
+// ------------------------------------------------------------ Agrupar automáticamente
+const autoGroupIntervalMs = 60_000;
+let lastAutoGroupSync = 0;
+let autoGroupQueue: Promise<unknown> = Promise.resolve();
+// Files of the last pass that match more than one automatic folder, per folder (shown on its card).
+const autoGroupConflicts = new Map<string, number>();
+
+// Tests: the next unforced pass runs right away instead of waiting out the minute.
+export function forgetLastAutoGroupPass(): void {
+  lastAutoGroupSync = 0;
+}
+
+export function autoGroupConflictCount(destinationId: string): number {
+  return autoGroupConflicts.get(destinationId) ?? 0;
+}
+
+function folderLabel(path: string): string {
+  return path.split("/").filter(Boolean).pop() ?? path;
+}
+
+function autoGroupTargets(destinations: Array<{ id: string; diskId: string; path: string; groupKeywords: string[] }>): AutoGroupDestination[] {
+  return destinations
+    .map((destination) => ({ id: destination.id, diskId: destination.diskId, path: destination.path, keys: searchKeys(folderLabel(destination.path), destination.groupKeywords) }))
+    .filter((destination) => destination.keys.length > 0);
+}
+
+type AutoGroupState = {
+  files: Map<string, PlannedFile>;
+  outcomes: Map<string, AutoGroupOutcome>;
+  busy: Set<string>;
+};
+
+// Every visible file on the drives with its outcome for the given automatic folders. Videos marked
+// for deletion and locked protected folders never move on their own.
+async function autoGroupState(targets: AutoGroupDestination[]): Promise<AutoGroupState> {
+  const [files, starred, ignores, busy] = await Promise.all([
+    prisma.videoFile.findMany({ where: visibleFilesWhere(false, { isPresent: true, NOT: withTag("delete") }), select: plannedFileSelect }),
+    prisma.transferDestination.findMany({ select: { diskId: true, path: true } }),
+    prisma.transferGroupIgnore.findMany({ where: { destinationId: { in: targets.map((target) => target.id) } }, select: { destinationId: true, videoFileId: true } }),
+    prisma.transferItem.findMany({ where: { state: { in: unfinishedStates }, videoFileId: { not: null } }, select: { videoFileId: true } })
+  ]);
+  const ignored = new Set(ignores.map((entry) => ignoreKey(entry.destinationId, entry.videoFileId)));
+  const outcomes = new Map<string, AutoGroupOutcome>();
+  for (const file of files) outcomes.set(file.id, autoGroupOutcome(file, targets, starred, ignored));
+  return {
+    files: new Map(files.map((file) => [file.id, file])),
+    outcomes,
+    busy: new Set(busy.map((item) => item.videoFileId as string))
+  };
+}
+
+// Brings automatic grouping up to date: files that match one automatic folder join its transfer,
+// and files queued that no longer match (keywords changed, a second folder matches too, marked
+// for deletion) leave it while nothing has happened to them. A pass runs at most every minute
+// unless forced; passes never overlap.
+export function syncAutoGroups(options: { force?: boolean } = {}): Promise<{ added: number; withdrawn: number }> {
+  if (!options.force) {
+    if (Date.now() - lastAutoGroupSync < autoGroupIntervalMs) return Promise.resolve({ added: 0, withdrawn: 0 });
+    lastAutoGroupSync = Date.now();
+  }
+  const run = autoGroupQueue.then(runAutoGroupPass, runAutoGroupPass);
+  autoGroupQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function runAutoGroupPass(): Promise<{ added: number; withdrawn: number }> {
+  const destinations = await prisma.transferDestination.findMany({ where: { autoGroup: true }, include: { disk: true } });
+  if (destinations.length === 0) {
+    autoGroupConflicts.clear();
+    return { added: 0, withdrawn: 0 };
+  }
+  const targets = autoGroupTargets(destinations);
+  const state = await autoGroupState(targets);
+
+  let withdrawn = 0;
+  const queued = await prisma.transferItem.findMany({
+    where: { state: "pending", job: { autoGroup: true } },
+    select: { id: true, jobId: true, videoFileId: true, job: { select: { destinationId: true } } }
+  });
+  const stale = new Map<string, string[]>();
+  for (const item of queued) {
+    const outcome = item.videoFileId ? state.outcomes.get(item.videoFileId) : undefined;
+    if (outcome?.kind === "assigned" && outcome.destinationId === item.job.destinationId) continue;
+    const reason = outcome?.kind === "conflict"
+      ? "Coincide con más de una carpeta automática: decídelo en Agrupar archivos."
+      : "Ya no coincide con el nombre ni con las palabras clave de la carpeta.";
+    stale.set(reason, [...(stale.get(reason) ?? []), item.id]);
+  }
+  for (const [reason, ids] of stale) {
+    withdrawn += (await prisma.transferItem.updateMany({ where: { id: { in: ids }, state: "pending" }, data: { state: "cancelled", error: reason } })).count;
+  }
+  if (stale.size > 0) {
+    const jobIds = new Set(queued.filter((item) => [...stale.values()].some((ids) => ids.includes(item.id))).map((item) => item.jobId));
+    for (const jobId of jobIds) await closeFinishedJob(jobId);
+  }
+
+  autoGroupConflicts.clear();
+  const assigned = new Map<string, PlannedFile[]>();
+  for (const [fileId, outcome] of state.outcomes) {
+    if (outcome.kind === "conflict") {
+      for (const id of outcome.destinationIds) autoGroupConflicts.set(id, (autoGroupConflicts.get(id) ?? 0) + 1);
+      continue;
+    }
+    if (outcome.kind !== "assigned" || state.busy.has(fileId)) continue;
+    const file = state.files.get(fileId);
+    if (file) assigned.set(outcome.destinationId, [...(assigned.get(outcome.destinationId) ?? []), file]);
+  }
+
+  let added = 0;
+  for (const destination of destinations) {
+    const files = (assigned.get(destination.id) ?? []).slice(0, tagRuleBatch);
+    if (files.length === 0) continue;
+    const plan = await planTransfer(destination, files);
+    if (plan.movable.length === 0) continue;
+    const open = await prisma.transferJob.findFirst({
+      where: { destinationId: destination.id, kind: "group", autoGroup: true, status: { in: ["active", "paused"] } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true }
+    });
+    const jobId = open?.id ?? (await prisma.transferJob.create({
+      data: { kind: "group", autoGroup: true, destinationId: destination.id, label: folderLabel(destination.path) }
+    })).id;
+    // A manual decision may have queued some of them meanwhile: those are skipped, never duplicated.
+    const created = await prisma.transferItem.createMany({
+      data: plan.movable.map((file) => ({
+        jobId,
+        videoFileId: file.id,
+        filename: file.filename,
+        sourceDiskId: file.diskId,
+        sourceRelativePath: file.relativePath,
+        targetDiskId: destination.diskId,
+        targetFolder: destination.path,
+        sizeBytes: file.sizeBytes,
+        expectedModifiedAt: file.modifiedAt
+      })),
+      skipDuplicates: true
+    });
+    added += created.count;
+    if (created.count === 0 && !open) await prisma.transferJob.deleteMany({ where: { id: jobId, items: { none: {} } } });
+  }
+  if (added > 0 || withdrawn > 0) {
+    await recordAction({ action: "transfer.autogroup.sync", actorType: "system", result: { added, withdrawn } });
+  }
+  return { added, withdrawn };
+}
+
+// Turning it off (or removing the star) withdraws what has not left its drive yet; files already
+// in staging finish their way to the folder.
+async function withdrawAutoGroup(destinationId: string, reason: string): Promise<number> {
+  const pending = await prisma.transferItem.findMany({ where: { state: "pending", job: { destinationId, autoGroup: true } }, select: { jobId: true } });
+  if (pending.length === 0) return 0;
+  const withdrawn = (await prisma.transferItem.updateMany({
+    where: { state: "pending", job: { destinationId, autoGroup: true } },
+    data: { state: "cancelled", error: reason }
+  })).count;
+  for (const jobId of new Set(pending.map((item) => item.jobId))) await closeFinishedJob(jobId);
+  return withdrawn;
 }
 
 // A file that a scan no longer found (moved or deleted by hand) cannot leave its drive: its

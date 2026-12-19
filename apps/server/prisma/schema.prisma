@@ -392,6 +392,9 @@ model TransferDestination {
   nameKey       String
   // Optional extra words that "Agrupar archivos" also looks for, besides the folder name.
   groupKeywords String[]              @default([])
+  // "Agrupar automáticamente": files whose name has the folder name or a keyword as whole words
+  // join a transfer to this folder on their own, the ones already catalogued and the ones to come.
+  autoGroup     Boolean               @default(false)
   createdAt     DateTime              @default(now())
   disk          Disk                  @relation(fields: [diskId], references: [id], onDelete: Cascade)
   jobs          TransferJob[]
@@ -445,6 +448,8 @@ model TransferJob {
   // Set for transfers created by a "Mover por etiqueta" rule.
   tagRuleId     String?             @db.Uuid
   tagRule       TransferTagRule?    @relation(fields: [tagRuleId], references: [id], onDelete: SetNull)
+  // Set for the "group" transfer that automatic grouping fills (manual decisions use another one).
+  autoGroup     Boolean             @default(false)
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
   destination   TransferDestination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
