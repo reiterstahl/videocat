@@ -14,12 +14,13 @@ process.env.ADMIN_PASSWORD ??= "test-password-12345";
 process.env.PROTECTED_FOLDER_PIN ??= "5678";
 process.env.PROTECTED_FOLDER_PATTERNS ??= "Private,Protected";
 process.env.WEB_ORIGIN ??= "http://localhost:5173";
-process.env.TRUST_PROXY ??= "false";
+process.env.TRUST_PROXY ??= "true";
 process.env.COOKIE_SECURE ??= "false";
 process.env.STORAGE_SECRET_KEY ??= "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
 const { buildApp } = await import("../apps/server/src/app.ts");
 const { prisma } = await import("../apps/server/src/lib/prisma.ts");
+const { clearProtectedSettingsCache } = await import("../apps/server/src/lib/protected-settings.ts");
 const app = await buildApp({ logger: false });
 let liveServerUrl: string | null = null;
 test.after(async () => {
@@ -346,6 +347,85 @@ test("a paired Companion opens a control tunnel and revocation closes it", { ski
     tunnel?.terminate();
     await prisma.companionPairingCode.deleteMany({ where: { claimedById: companionId } });
     await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
+  }
+});
+
+test("a stranger's failed tunnel hellos behind the web proxy do not lock the Companion out", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const companionId = crypto.randomUUID();
+  try {
+    const cookie = await authenticatedCookie();
+    const codeResponse = await app.inject({ method: "POST", url: "/api/companions/pairing-code", headers: webMutationHeaders(cookie), payload: {} });
+    const pairResponse = await app.inject({
+      method: "POST",
+      url: "/api/agent/pair",
+      payload: { code: codeResponse.json().code, companionId, companionName: "Proxy CI Companion", version: 14 }
+    });
+    assert.equal(pairResponse.statusCode, 200, pairResponse.body);
+    const tunnelUrl = `${(await websocketServerUrl()).replace(/^http/, "ws")}/api/agent/tunnel`;
+
+    // Like the web container: every tunnel arrives from the proxy, with the visitor in X-Forwarded-For.
+    const hello = async (forwardedFor: string, id: string, credential: string): Promise<string> => {
+      const tunnel = new WebSocket(tunnelUrl, { headers: { "x-forwarded-for": forwardedFor } });
+      await once(tunnel, "open");
+      tunnel.send(JSON.stringify({
+        type: "tunnel.hello",
+        protocolVersion: 1,
+        companionId: id,
+        credential,
+        companionName: "Proxy CI Companion",
+        version: 14,
+        capabilities: { control: true, streamRead: false, streamRemux: false }
+      }));
+      return new Promise((resolve) => {
+        tunnel.on("message", (data) => {
+          if (JSON.parse(String(data)).type === "tunnel.ready") {
+            tunnel.close();
+            resolve("ready");
+          }
+        });
+        tunnel.on("close", (_code, reason) => resolve(String(reason)));
+      });
+    };
+
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      assert.equal(await hello("198.51.100.7", crypto.randomUUID(), "vcat_agent_not_a_real_credential"), "authentication failed");
+    }
+    assert.equal(await hello("198.51.100.7", crypto.randomUUID(), "vcat_agent_not_a_real_credential"), "too many authentication attempts");
+    assert.equal(await hello("203.0.113.9", companionId, pairResponse.json().credential), "ready");
+  } finally {
+    await prisma.companionPairingCode.deleteMany({ where: { claimedById: companionId } });
+    await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
+  }
+});
+
+test("changing the PIN closes the protected folders in every browser", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const previousPin = await prisma.appSetting.findUnique({ where: { key: "protected_folder_pin_hash" } });
+  try {
+    const phone = await authenticatedCookie();
+    const unlock = await app.inject({ method: "POST", url: "/api/protected-folder/unlock", headers: webMutationHeaders(phone), payload: { pin: "5678" } });
+    assert.equal(unlock.statusCode, 200, unlock.body);
+    const phoneUnlock = cookieFrom(unlock, "videocat_protected_folder")!;
+    const statusOnPhone = async () => (await app.inject({
+      method: "GET",
+      url: "/api/protected-folder/status",
+      headers: { cookie: `${phone}; ${phoneUnlock}` }
+    })).json().unlocked;
+    assert.equal(await statusOnPhone(), true);
+
+    // Changed from another browser: the phone's unlock, made with the old PIN, stops counting.
+    const computer = await authenticatedCookie();
+    const changed = await app.inject({
+      method: "PATCH",
+      url: "/api/profile/security",
+      headers: webMutationHeaders(computer),
+      payload: { currentPin: "5678", newPin: "4321", protectedFolderPatterns: ["Private", "Protected"] }
+    });
+    assert.equal(changed.statusCode, 200, changed.body);
+    assert.equal(await statusOnPhone(), false);
+  } finally {
+    if (previousPin) await prisma.appSetting.upsert({ where: { key: "protected_folder_pin_hash" }, create: previousPin, update: { value: previousPin.value } });
+    else await prisma.appSetting.deleteMany({ where: { key: "protected_folder_pin_hash" } });
+    clearProtectedSettingsCache();
   }
 });
 

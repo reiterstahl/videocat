@@ -19,9 +19,22 @@ import {
   companionStreamRequestTimeoutMs,
   type CompanionTunnelCapabilities
 } from "@videocat/shared";
+import proxyAddr from "@fastify/proxy-addr";
 import { verifyAgentCredentials } from "./auth.js";
+import { env } from "./env.js";
 import { prisma } from "./prisma.js";
 import { clearRateLimit, rateLimit } from "./security.js";
+import { trustProxySetting } from "./trust-proxy.js";
+
+const forwardedTrust = trustProxySetting(env.TRUST_PROXY, env.TRUST_PROXY_CIDRS).trust;
+const trustsForwarder = forwardedTrust ? proxyAddr.compile(forwardedTrust) : null;
+
+// The same address Fastify gives the rest of the API (request.ip). Behind the web container every
+// tunnel arrives from its address: counting attempts by the socket made one limit for everyone, and
+// a stranger's bad hellos kept the Companion from reconnecting.
+function clientAddress(request: IncomingMessage): string {
+  return (trustsForwarder ? proxyAddr(request, trustsForwarder) : request.socket.remoteAddress) ?? "unknown";
+}
 
 type TunnelConnection = {
   socket: WebSocket;
@@ -188,7 +201,7 @@ class CompanionControlTunnelRegistry {
   private accept(socket: WebSocket, request: IncomingMessage): void {
     let companionId: string | null = null;
     let authenticating = false;
-    const remoteAddress = request.socket.remoteAddress ?? "unknown";
+    const remoteAddress = clientAddress(request);
     const handshakeTimer = setTimeout(() => {
       if (!companionId) socket.close(4001, "authentication timeout");
     }, companionTunnelHandshakeTimeoutMs);

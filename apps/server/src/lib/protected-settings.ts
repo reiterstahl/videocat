@@ -17,6 +17,7 @@ type SettingRow = {
 
 let patternsCache: { value: string[]; expiresAt: number } | null = null;
 let streamBufferCache: { value: number; expiresAt: number } | null = null;
+let pinKeyCache: { value: string; expiresAt: number } | null = null;
 
 function envPatterns(): string[] {
   return normalizeProtectedPatterns(env.PROTECTED_FOLDER_PATTERNS.split(","));
@@ -71,6 +72,7 @@ export function relativePathMatchesProtectedPatterns(relativePath: string, patte
 export function clearProtectedSettingsCache(): void {
   patternsCache = null;
   streamBufferCache = null;
+  pinKeyCache = null;
 }
 
 export async function protectedFolderPatterns(): Promise<string[]> {
@@ -97,10 +99,14 @@ export async function isValidProtectedFolderPin(pin: string): Promise<boolean> {
 
 // Stands for the current PIN without revealing it: it changes when the PIN does. An unlock (and a
 // phone given the protected folders) carries it, and stops counting once the PIN changes.
+// Read on every request that carries an unlock, so it is cached briefly; a PIN change clears it.
 export async function protectedPinKey(): Promise<string> {
+  if (pinKeyCache && pinKeyCache.expiresAt > Date.now()) return pinKeyCache.value;
   const storedHash = await getSetting(pinHashKey);
   const source = storedHash ? `hash\n${storedHash}` : `env\n${env.PROTECTED_FOLDER_PIN}`;
-  return crypto.createHmac("sha256", env.JWT_SECRET).update(`protected-pin\n${source}`).digest("base64url").slice(0, 22);
+  const value = crypto.createHmac("sha256", env.JWT_SECRET).update(`protected-pin\n${source}`).digest("base64url").slice(0, 22);
+  pinKeyCache = { value, expiresAt: Date.now() + 10_000 };
+  return value;
 }
 
 export async function chromecastStreamingEnabled(): Promise<boolean> {

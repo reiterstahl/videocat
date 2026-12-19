@@ -7,6 +7,14 @@ import { clearRateLimit, rateLimit } from "./security.js";
 import { constantTimeHashEqual, hashAgentSecret } from "./agent-credentials.js";
 import { isSessionRevoked, revokeSession } from "./session-revocation.js";
 import { isDeviceRevoked } from "./app-devices.js";
+import { protectedPinKey } from "./protected-settings.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** The current PIN's key, read only when the request carries a protected-folder unlock. */
+    currentProtectedPinKey?: string;
+  }
+}
 
 const cookieName = "videocat_session";
 const protectedFolderCookieName = "videocat_protected_folder";
@@ -130,13 +138,19 @@ export function protectedFolderUnlockKey(request: FastifyRequest): string | null
   }
 }
 
+// Every request that carries an unlock reads the current PIN's key first (a hook in app.ts), so the
+// synchronous check below can refuse an unlock made with an earlier PIN.
+export async function loadCurrentProtectedPinKey(request: FastifyRequest): Promise<void> {
+  if (request.cookies[protectedFolderCookieName]) request.currentProtectedPinKey = await protectedPinKey();
+}
+
 export function isProtectedFolderUnlocked(request: FastifyRequest): boolean {
   const token = request.cookies[protectedFolderCookieName];
-  if (!token) return false;
+  if (!token || !request.currentProtectedPinKey) return false;
 
   try {
     const payload = verifyJwt(token, protectedAudience);
-    return payload.scope === "protected-folder";
+    return payload.scope === "protected-folder" && payload.pk === request.currentProtectedPinKey;
   } catch {
     return false;
   }

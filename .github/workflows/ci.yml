@@ -35,7 +35,7 @@ jobs:
       ADMIN_USER: admin
       ADMIN_PASSWORD: test-password-12345
       WEB_ORIGIN: http://localhost:5173
-      TRUST_PROXY: "false"
+      TRUST_PROXY: "true"
       COOKIE_SECURE: "false"
       THUMBNAILS_DIR: /tmp/videocat-thumbnails
       RUN_DB_TESTS: "true"

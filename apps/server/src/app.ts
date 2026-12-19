@@ -8,6 +8,7 @@ import { trustProxySetting } from "./lib/trust-proxy.js";
 import { loadRevokedSessions } from "./lib/session-revocation.js";
 import { loadRevokedDevices } from "./lib/app-devices.js";
 import { applySecurityHeaders, redactUrlSecrets, requireTrustedOrigin } from "./lib/security.js";
+import { loadCurrentProtectedPinKey } from "./lib/auth.js";
 import { agentRoutes } from "./routes/agent.js";
 import { authRoutes } from "./routes/auth.js";
 import { catalogRoutes } from "./routes/catalog.js";
@@ -58,6 +59,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
     reply.header("X-Request-Id", request.id);
   });
   app.addHook("preHandler", requireTrustedOrigin);
+  app.addHook("preHandler", loadCurrentProtectedPinKey);
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) {
