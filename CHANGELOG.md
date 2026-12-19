@@ -2,6 +2,11 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.73 · 2026-12-19
+
+- Changing the PIN of the private folders now closes them in every browser and phone that had them open, not only the one you changed it from.
+- Someone else's failed attempts to connect as a Companion no longer keep your Companion from reconnecting for a few minutes.
+
 ## Server and web 0.2.72 · 2026-12-13
 
 - A video you open from the catalog keeps to what you are viewing: in a folder, or with a search or a filter, the next one (in order or at random) comes from there, among the connected drives.

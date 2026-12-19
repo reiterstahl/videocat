@@ -2,6 +2,11 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.73 · 2026-12-19
+
+- Al cambiar el PIN de las carpetas privadas, se cierran en todos los navegadores y teléfonos que las tenían abiertas, no solo en el que lo cambiaste.
+- Los intentos fallidos de otra persona de conectarse como Companion ya no dejan a tu Companion sin poder reconectarse por unos minutos.
+
 ## Servidor y web 0.2.72 · 2026-12-13
 
 - Un video que abrís desde el catálogo sigue con lo que estás viendo: en una carpeta, o con una búsqueda o un filtro, el siguiente (en orden o aleatorio) sale de ahí, entre los discos conectados.

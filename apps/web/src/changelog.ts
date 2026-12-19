@@ -26,6 +26,15 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.73",
+    date: "2026-12-19",
+    items: [
+      { es: "Al cambiar el PIN de las carpetas privadas, se cierran en todos los navegadores y teléfonos que las tenían abiertas, no solo en el que lo cambiaste.", en: "Changing the PIN of the private folders now closes them in every browser and phone that had them open, not only the one you changed it from." },
+      { es: "Los intentos fallidos de otra persona de conectarse como Companion ya no dejan a tu Companion sin poder reconectarse por unos minutos.", en: "Someone else's failed attempts to connect as a Companion no longer keep your Companion from reconnecting for a few minutes." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.72",
     date: "2026-12-13",
     items: [

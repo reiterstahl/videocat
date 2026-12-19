@@ -31,6 +31,13 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.73
+
+No migration and no settings to change: pull and redeploy. Security fixes:
+
+- A protected-folder unlock now counts only while the PIN it was made with is the current one. Changing the PIN used to clear the unlock of the browser that changed it only; every other browser and phone kept the protected folders for up to 12 hours. Unlocks made before the upgrade with the current PIN stay valid.
+- The Companion tunnel counts failed authentication attempts per visitor address, with the same `TRUST_PROXY` / `TRUST_PROXY_CIDRS` rule as the rest of the API. It counted by the socket's address, which behind the web container is the same for everyone: twelve bad hellos from anywhere kept every Companion from reconnecting for five minutes. Behind a reverse proxy with a public address, list it in `TRUST_PROXY_CIDRS` (for example `cloudflare`), as for the sign-in limits.
+
 ## Upgrading to 0.2.72
 
 No migration and no settings to change: pull and redeploy.
