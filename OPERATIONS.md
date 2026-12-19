@@ -31,6 +31,10 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.74
+
+Pull and redeploy. Migration `0037_auto_group` applies itself when the server starts: it adds two columns (`TransferDestination.autoGroup`, `TransferJob.autoGroup`) that default to `false`, so the 0.2.73 image keeps working with the migrated database. Nothing turns on by itself: «Agrupar automáticamente» stays off on every starred folder until you switch it on.
+
 ## Upgrading to 0.2.73
 
 No migration and no settings to change: pull and redeploy. Security fixes:

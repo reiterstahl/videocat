@@ -2,6 +2,12 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.74 · 2026-12-19
+
+- Starred folders can group on their own: with «Agrupar automáticamente», videos whose names carry the folder's name or keywords as whole words join a transfer, both those already on your drives and the ones that arrive later.
+- Before turning it on you see how many videos join and which ones don't move on their own: favorites, those in another starred folder, those you ignored and those that match two automatic folders.
+- Help hints explain what each option does and how favorite folders differ from starred folders; Uso por carpeta shows how many favorites you have and which ones.
+
 ## Server and web 0.2.73 · 2026-12-19
 
 - Changing the PIN of the private folders now closes them in every browser and phone that had them open, not only the one you changed it from.

@@ -2,6 +2,12 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.74 · 2026-12-19
+
+- Las carpetas con estrella pueden agrupar solas: con «Agrupar automáticamente», los videos que llevan su nombre o sus palabras clave como palabras completas se suman a un traslado, los que ya están en tus discos y los que vayan llegando.
+- Antes de activarlo ves cuántos videos se suman y cuáles no se mueven solos: favoritas, los que están en otra carpeta con estrella, los que ignoraste y los que coinciden con dos carpetas automáticas.
+- Unas ayudas explican qué hace cada cosa y en qué se diferencian las carpetas favoritas de las carpetas con estrella; Uso por carpeta muestra cuántas favoritas tienes y cuáles son.
+
 ## Servidor y web 0.2.73 · 2026-12-19
 
 - Al cambiar el PIN de las carpetas privadas, se cierran en todos los navegadores y teléfonos que las tenían abiertas, no solo en el que lo cambiaste.

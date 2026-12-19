@@ -26,6 +26,16 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.74",
+    date: "2026-12-19",
+    items: [
+      { es: "Las carpetas con estrella pueden agrupar solas: con «Agrupar automáticamente», los videos que llevan su nombre o sus palabras clave como palabras completas se suman a un traslado, los que ya están en tus discos y los que vayan llegando.", en: "Starred folders can group on their own: with «Agrupar automáticamente», videos whose names carry the folder's name or keywords as whole words join a transfer, both those already on your drives and the ones that arrive later." },
+      { es: "Antes de activarlo ves cuántos videos se suman y cuáles no se mueven solos: favoritas, los que están en otra carpeta con estrella, los que ignoraste y los que coinciden con dos carpetas automáticas.", en: "Before turning it on you see how many videos join and which ones don't move on their own: favorites, those in another starred folder, those you ignored and those that match two automatic folders." },
+      { es: "Unas ayudas explican qué hace cada cosa y en qué se diferencian las carpetas favoritas de las carpetas con estrella; Uso por carpeta muestra cuántas favoritas tienes y cuáles son.", en: "Help hints explain what each option does and how favorite folders differ from starred folders; Uso por carpeta shows how many favorites you have and which ones." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.73",
     date: "2026-12-19",
     items: [
