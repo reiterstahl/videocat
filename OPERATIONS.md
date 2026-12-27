@@ -92,6 +92,7 @@ Security release, no migration and no settings to change: pull and redeploy.
 - **The agent serves the Companion's windows** (phase 1b of the move to Tauri, `COMPANION_TAURI_PLAN.es.md`), on 127.0.0.1 under `/ui/`. They only open from the tray, through a link that works once and for 30 seconds; the browser's `COMPANION_TOKEN` does not open them. Nothing changes on screen, except that Activity shows a notice with the latest lines while the agent is down.
 - **Times**: a scan that read new videos and a round of transfers end with a line in the activity log saying how long each part took. **Activity › Copy times** copies the latest ones, without names or paths; they are kept in `times.log` in the state folder.
 - **Faster scans after a copy**: files copied in the last five minutes no longer cost a 1.5 s pause each. Transfers and downloads read 1 MB at a time instead of 64 KB.
+- **FFmpeg 8.1.4** from a newer build (`autobuild-2026-12-27-12-42`, SHA-256 pinned), 31 fixes ahead: the previous one is no longer published.
 - No new settings. Works with any stack from 0.2.63.
 
 ## Windows Companion 0.2.30
