@@ -2,6 +2,14 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Companion de Windows 0.2.31-beta.1 (versión de prueba) · 2026-12-27
+
+- Los traslados y las descargas copian los archivos en bloques más grandes, así que verificar cada copia tarda menos.
+- Los videos que acabas de copiar a un disco se catalogan sin una pausa por cada archivo.
+- **Actividad** dice cuánto tardó cada parte de un escaneo o un traslado, y **Copiar tiempos** copia los últimos, sin nombres ni rutas.
+- Si el Companion se detiene, **Actividad** lo avisa, muestra las últimas líneas y vuelve sola cuando responde.
+- Por dentro, las ventanas las sirve el propio Companion y ya no dependen de Electron: es un paso más hacia una versión más liviana.
+
 ## Servidor y web 0.2.75 · 2026-12-27
 
 - Mucho más rápido con catálogos grandes: con 50 000 videos, los contadores y Duplicados responden en unas décimas de segundo en vez de 4 o 5 s, buscar un nombre es casi inmediato y Carpetas y Uso por carpeta descargan una décima parte.

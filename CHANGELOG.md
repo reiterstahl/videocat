@@ -2,6 +2,14 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.31-beta.1 (test release) · 2026-12-27
+
+- Transfers and downloads copy files in larger blocks, so checking each copy takes less time.
+- Videos you have just copied to a drive are catalogued without a pause for each file.
+- **Activity** says how long each part of a scan or a transfer took, and **Copy times** copies the latest ones, without names or paths.
+- If the Companion stops, **Activity** says so, shows the latest lines and comes back by itself when it answers.
+- Inside, the Companion itself serves its windows, which no longer depend on Electron: one more step towards a lighter version.
+
 ## Server and web 0.2.75 · 2026-12-27
 
 - Much faster with large catalogs: with 50,000 videos, the counters and Duplicados answer in a few tenths of a second instead of 4 or 5 s, searching for a name is almost instant, and Carpetas and Uso por carpeta download a tenth of what they did.

@@ -25,6 +25,19 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "companion",
+    version: "0.2.31-beta.1",
+    date: "2026-12-27",
+    prerelease: true,
+    items: [
+      { es: "Los traslados y las descargas copian los archivos en bloques más grandes, así que verificar cada copia tarda menos.", en: "Transfers and downloads copy files in larger blocks, so checking each copy takes less time." },
+      { es: "Los videos que acabas de copiar a un disco se catalogan sin una pausa por cada archivo.", en: "Videos you have just copied to a drive are catalogued without a pause for each file." },
+      { es: "**Actividad** dice cuánto tardó cada parte de un escaneo o un traslado, y **Copiar tiempos** copia los últimos, sin nombres ni rutas.", en: "**Activity** says how long each part of a scan or a transfer took, and **Copy times** copies the latest ones, without names or paths." },
+      { es: "Si el Companion se detiene, **Actividad** lo avisa, muestra las últimas líneas y vuelve sola cuando responde.", en: "If the Companion stops, **Activity** says so, shows the latest lines and comes back by itself when it answers." },
+      { es: "Por dentro, las ventanas las sirve el propio Companion y ya no dependen de Electron: es un paso más hacia una versión más liviana.", en: "Inside, the Companion itself serves its windows, which no longer depend on Electron: one more step towards a lighter version." }
+    ]
+  },
+  {
     product: "stack",
     version: "0.2.75",
     date: "2026-12-27",

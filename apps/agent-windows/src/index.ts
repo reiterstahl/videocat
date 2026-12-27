@@ -247,7 +247,7 @@ const skippedDirectoryNames = new Set(["$recycle.bin", "system volume informatio
 const loadedEnvFiles: string[] = [];
 const envSources = new Map<string, string>();
 const companionAppName = "videocat-companion";
-const companionVersion = 30;
+const companionVersion = 31;
 let downloadProcessingRunning = false;
 // Downloads come before transfers; see work-priority.ts.
 const downloadPriority = new DownloadPriority();
