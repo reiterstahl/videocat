@@ -1757,9 +1757,14 @@ function translateDynamicText(text: string, language: Language): string | null {
       "falta el índice del MP4 (moov): la grabación o la copia se cortó antes de terminar.": "the MP4 index (moov) is missing: the recording or the copy stopped before it finished.",
       "la cabecera del archivo MKV está dañada.": "the MKV header is damaged.",
       "el archivo está cortado: termina antes de lo que indica su contenido.": "the file is cut short: it ends before its content says it should.",
-      "sus datos no se pueden leer como video.": "its data cannot be read as video."
+      "sus datos no se pueden leer como video.": "its data cannot be read as video.",
+      "buena parte del video está dañada; sus capturas son de justo después de cada tramo dañado.": "much of the video is damaged; its frames were taken right after each damaged part."
     };
-    return `Incomplete or damaged video file: ${reasons[match[1]] ?? match[1]} If it is still being copied, it is read again when it changes.`;
+    const reason = reasons[match[1]] ?? match[1]
+      .replace(/^el video (?:no tiene imagen después de|se queda sin imagen en) (.+), aunque su cabecera dice que dura (.+)\.$/, "the video has no picture after $1, although its header says it lasts $2.")
+      .replace(/^1 de (\d+) capturas no salió: ese tramo del video está dañado\.$/, "1 of $1 frames could not be read: that part of the video is damaged.")
+      .replace(/^(\d+) de (\d+) capturas no salieron: esos tramos del video están dañados\.$/, "$1 of $2 frames could not be read: those parts of the video are damaged.");
+    return `Incomplete or damaged video file: ${reason} If it is still being copied, it is read again when it changes.`;
   }
 
   match = text.match(/^Archivo en riesgo: la lectura no respondió en (\d+) s aunque el disco seguía conectado; puede tener sectores dañados\. Los próximos escaneos no lo leen durante (\d+) días\. Conviene copiarlo o revisar el disco\.$/);

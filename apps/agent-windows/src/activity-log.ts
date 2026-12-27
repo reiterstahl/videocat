@@ -2,6 +2,24 @@
 // the agent is down (that is when it is needed), and sends it to the agent, which serves the window.
 
 export type LogLevel = "info" | "warn" | "error";
+
+// A line the agent prints for the log as a warning (a damaged video): what it writes to stderr is an error.
+export const warnLinePrefix = "@@videocat-warn ";
+
+// The agent's output as log entries, in order: consecutive lines of one level stay together.
+export function logEntriesFrom(lines: string[]): Array<{ level: LogLevel; text: string }> {
+  const entries: Array<{ level: LogLevel; text: string }> = [];
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const warn = line.startsWith(warnLinePrefix);
+    const text = warn ? line.slice(warnLinePrefix.length) : line;
+    const last = entries.at(-1);
+    if (last && !warn && last.level === "info") last.text += `\n${text}`;
+    else entries.push({ level: warn ? "warn" : "info", text });
+  }
+  return entries;
+}
+
 export type LogEntry = { id: number; timestamp: string; level: LogLevel; source: string; message: string };
 
 export const maxLogEntries = 1000;

@@ -4,7 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { boundedErrorMessage } from "./bounded-text.js";
 import { formatDuration } from "./index.js";
-import { damagedMediaMessage, damagedMediaReason } from "./damaged-media.js";
+import { damagedMediaMessage, damagedMediaReason, framesWithoutPictureMessage } from "./damaged-media.js";
 import { encodeVisualFingerprint, perceptualHashFromGray9x8, visualFingerprintVersion, type VisualFingerprintFrame } from "./perceptual-fingerprint.js";
 import { defaultThumbnailWidth, isThumbnailWidth } from "./thumbnail-widths.js";
 
@@ -21,13 +21,18 @@ export type MediaTools = { ffmpeg: string; ffprobe: string };
 export type MediaLog = {
   info: (message: string) => void;
   warn: (message: string) => void;
+  // Something about the video itself (a damaged stretch), not a failure of VideoCAT; warn when not given.
+  notice?: (message: string) => void;
   translate?: (template: string, values?: Record<string, string | number>) => string;
 };
 const consoleLog: MediaLog = { info: (message) => console.log(message), warn: (message) => console.warn(message) };
 
+function fillSpanish(template: string, values: Record<string, string | number> = {}): string {
+  return template.replace(/\{(\w+)\}/g, (match: string, key: string) => (key in values ? String(values[key]) : match));
+}
+
 function fill(log: MediaLog, template: string, values?: Record<string, string | number>): string {
-  if (log.translate) return log.translate(template, values);
-  return values ? template.replace(/\{(\w+)\}/g, (match: string, key: string) => (key in values ? String(values[key]) : match)) : template;
+  return log.translate ? log.translate(template, values) : fillSpanish(template, values);
 }
 
 export const thumbnailPercents = Array.from({ length: 15 }, (_value, index) => {
@@ -89,6 +94,42 @@ export function isUnreadableMediaError(error: unknown): boolean {
   if ((error as { killed?: boolean })?.killed || (error as NodeJS.ErrnoException)?.code === "ETIMEDOUT") return true;
   const message = error instanceof Error ? error.message : String(error);
   return /input\/output error|i\/o error|i\/o device error|error number -5 occurred/i.test(message);
+}
+
+// Why a frame could not be read: its stretch of the video is damaged, there is no picture there, or
+// something else (a full disk, a missing codec) that may work another time. Only what the tool
+// answered counts: the message also carries the command, with the file's name.
+export type FrameFailure = "damaged" | "empty" | "other";
+
+export function frameFailureKind(error: unknown): FrameFailure {
+  const failure = error as { code?: unknown; stderr?: unknown };
+  const answer = typeof failure?.stderr === "string" ? failure.stderr : "";
+  if (!shouldRetryFrameExtraction(error) || /no space left|permission denied|cannot allocate memory/i.test(answer)) return "other";
+  // 69: more than two thirds of what ffmpeg read there could not be decoded.
+  if (failure?.code === 69 || /invalid data found|error while decoding/i.test(answer)) return "damaged";
+  const message = error instanceof Error ? error.message : String(error);
+  if (/received no packets/i.test(answer) || message === "Expected 72 grayscale pixels, received 0") return "empty";
+  return "other";
+}
+
+// ffmpeg calls a read failed (code 69) when most of what it read was damaged, even if it went on and
+// wrote the first picture after the damage.
+async function wrotePictureAfterDamage(error: unknown, rawDestination: string): Promise<boolean> {
+  if ((error as { code?: unknown })?.code !== 69) return false;
+  return (await fs.stat(rawDestination).catch(() => null))?.size === 72;
+}
+
+// Second of the first frame written, from showinfo's report (counted from where the read started), and
+// whether it is a complete picture on its own: one that needs earlier ones may be smeared after damage.
+export function pictureFromReport(report: string, startSeconds: number): { seconds: number; whole: boolean } | null {
+  const line = report.split(/\r?\n/).find((item) => /showinfo.*\bn: *0 /.test(item));
+  const seconds = Number(line?.match(/pts_time: *(-?[\d.]+)/)?.[1] ?? Number.NaN);
+  return line && Number.isFinite(seconds) ? { seconds: startSeconds + seconds, whole: /iskey: *1/.test(line) } : null;
+}
+
+// Where the picture comes back after the damage a frame fell in, on the error of that frame.
+function pictureBackAt(error: unknown): number | null {
+  return (error as { pictureBackAt?: number } | null)?.pictureBackAt ?? null;
 }
 
 export function compactToolError(error: unknown): string {
@@ -200,22 +241,20 @@ export async function extractVisualHash(
   log: MediaLog = consoleLog,
   thumbnailWidth: number = defaultThumbnailWidth,
   slot: { sinceSeconds?: number | null; untilSeconds?: number | null } = {}
-): Promise<{ hash: string; timestampSeconds: number }> {
+): Promise<{ hash: string; timestampSeconds: number; afterDamage?: boolean }> {
   await fs.mkdir(path.dirname(rawDestination), { recursive: true });
   if (thumbnailDestination) await fs.mkdir(path.dirname(thumbnailDestination), { recursive: true });
   const timestamps = frameExtractionTimestamps(seconds, slot);
   let lastError: unknown;
+  let damageError: unknown;
+  let pictureBack: { seconds: number; whole: boolean } | null = null;
 
-  for (const [attempt, timestampSeconds] of timestamps.entries()) {
-    if (signal?.aborted) throw new Error("Lectura detenida por tiempo máximo");
-    await fs.rm(rawDestination, { force: true }).catch(() => undefined);
-    if (thumbnailDestination) await fs.rm(thumbnailDestination, { force: true }).catch(() => undefined);
-
-    const args = ["-hide_banner", "-loglevel", "error", "-y", "-ss", String(timestampSeconds), "-i", source];
+  const frameArgs = (timestampSeconds: number, report: boolean): string[] => {
+    const args = ["-hide_banner", "-nostats", "-loglevel", report ? "info" : "error", ...(report ? ["-max_error_rate", "1"] : []), "-y", "-ss", String(timestampSeconds), "-i", source];
     if (thumbnailDestination) {
       args.push(
         "-filter_complex",
-        `[0:v:0]split=2[thumbsrc][hashsrc];[thumbsrc]${thumbnailScaleFilter(thumbnailWidth)}[thumb];[hashsrc]scale=9:8,format=gray[hash]`,
+        `[0:v:0]split=2[thumbsrc][hashsrc];[thumbsrc]${thumbnailScaleFilter(thumbnailWidth)}[thumb];[hashsrc]${report ? "showinfo," : ""}scale=9:8,format=gray[hash]`,
         "-map", "[thumb]", "-frames:v", "1", "-update", "1", "-q:v", "3", thumbnailDestination,
         "-map", "[hash]", "-frames:v", "1", "-f", "rawvideo", rawDestination
       );
@@ -224,9 +263,28 @@ export async function extractVisualHash(
         "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=9:8,format=gray", "-f", "rawvideo", rawDestination
       );
     }
+    return args;
+  };
+  const clearDestinations = async () => {
+    await fs.rm(rawDestination, { force: true }).catch(() => undefined);
+    if (thumbnailDestination) await fs.rm(thumbnailDestination, { force: true }).catch(() => undefined);
+  };
+
+  // Reads on from the first place past the damage, up to the first picture.
+  const readPastDamage = async () => {
+    await clearDestinations();
+    const { stderr } = await execFileAsync(tools.ffmpeg, frameArgs(timestamps[0], true), { maxBuffer: 1024 * 1024 * 10, timeout: mediaReadTimeoutMs, signal });
+    return pictureFromReport(String(stderr), timestamps[0]);
+  };
+
+  for (const [attempt, timestampSeconds] of timestamps.entries()) {
+    if (signal?.aborted) throw new Error("Lectura detenida por tiempo máximo");
+    // Still inside the damage: it would fail the same way.
+    if (pictureBack && timestampSeconds > timestamps[0] && timestampSeconds < pictureBack.seconds) continue;
+    await clearDestinations();
 
     try {
-      await execFileAsync(tools.ffmpeg, args, { maxBuffer: 1024 * 1024 * 10, timeout: mediaReadTimeoutMs, signal });
+      await execFileAsync(tools.ffmpeg, frameArgs(timestampSeconds, false), { maxBuffer: 1024 * 1024 * 10, timeout: mediaReadTimeoutMs, signal });
       const pixels = await fs.readFile(rawDestination);
       const hash = perceptualHashFromGray9x8(pixels);
       await fs.rm(rawDestination, { force: true }).catch(() => undefined);
@@ -236,13 +294,44 @@ export async function extractVisualHash(
       return { hash, timestampSeconds };
     } catch (error) {
       lastError = error;
-      if (signal?.aborted || !shouldRetryFrameExtraction(error)) break;
+      if (signal?.aborted || !shouldRetryFrameExtraction(error)) {
+        damageError = undefined;
+        pictureBack = null;
+        break;
+      }
+      if (damageError === undefined && frameFailureKind(error) === "damaged") damageError = error;
+      if (attempt === 0 && slot.untilSeconds != null && await wrotePictureAfterDamage(error, rawDestination)) {
+        try {
+          pictureBack = await readPastDamage();
+        } catch (failure) {
+          if (signal?.aborted || isUnreadableMediaError(failure) || isMissingToolError(failure)) {
+            await clearDestinations();
+            throw failure;
+          }
+        }
+        if (pictureBack && damageError instanceof Error) Object.assign(damageError, { pictureBackAt: pictureBack.seconds });
+      }
     }
   }
 
-  await fs.rm(rawDestination, { force: true }).catch(() => undefined);
-  if (thumbnailDestination) await fs.rm(thumbnailDestination, { force: true }).catch(() => undefined);
-  throw lastError;
+  // Last, the first whole picture after the damage, when it comes before the next frame's place. Its
+  // hash stays out of the fingerprint (afterDamage): other copies of the video have their frame here.
+  if (pictureBack?.whole && thumbnailDestination && slot.untilSeconds != null && pictureBack.seconds < slot.untilSeconds && !signal?.aborted) {
+    try {
+      const picture = await readPastDamage();
+      if (picture && (await fs.stat(thumbnailDestination)).size > 0) {
+        const hash = perceptualHashFromGray9x8(await fs.readFile(rawDestination));
+        await fs.rm(rawDestination, { force: true }).catch(() => undefined);
+        log.info(fill(log, "Fotograma recuperado en posicion alternativa ({timestampSeconds}s).", { timestampSeconds: picture.seconds.toFixed(1) }));
+        return { hash, timestampSeconds: picture.seconds, afterDamage: true };
+      }
+    } catch (error) {
+      if (isUnreadableMediaError(error) || isMissingToolError(error)) damageError = error;
+    }
+  }
+
+  await clearDestinations();
+  throw damageError ?? lastError;
 }
 
 export type MediaThumbnail = { kind: string; timestampSeconds: number; filePath: string };
@@ -319,6 +408,7 @@ export async function analyzeMedia(source: string, options: {
     let errorMessage: string | null = null;
     let unreadable = false;
     let toolMissing: AnalyzedMedia["toolMissing"];
+    let framesAfterDamage = 0;
 
     if ((createThumbnails || createFingerprint) && metadata.durationSeconds) {
       const durationSeconds = metadata.durationSeconds;
@@ -328,6 +418,9 @@ export async function analyzeMedia(source: string, options: {
       // the last frames found only before their place, or not at all, means the video stops there.
       const outcomes: FrameOutcome[] = [];
       let lastFailure: unknown = null;
+      const failureKinds = new Set<FrameFailure>();
+      let missingInARow = 0;
+      let damagedUntil: number | null = null;
       for (const [index, [kind, percent]] of thumbnailPercents.entries()) {
         if (signal?.aborted) break;
         const timestampSeconds = Math.max(0.1, durationSeconds * percent);
@@ -335,11 +428,10 @@ export async function analyzeMedia(source: string, options: {
         const untilSeconds = Math.min(next ? durationSeconds * next[1] : durationSeconds, durationSeconds - 0.5);
         const sinceSeconds = index > 0 ? durationSeconds * thumbnailPercents[index - 1][1] : null;
         const destination = options.thumbnailPath(kind);
-        // Three frames in a row that could not be found anywhere: the rest of the file will not
-        // give any either, and each try reads the drive again.
-        const hopeless = outcomes.length >= maxFramesMissingInARow
-          && outcomes.slice(-maxFramesMissingInARow).every((outcome) => outcome.found === "none");
-        if (hopeless) {
+        // Three frames in a row that could not be found anywhere, with no picture known to come after:
+        // the rest of the file will not give any either, and each try reads the drive again. Nor will
+        // a place inside a damaged stretch whose end is known.
+        if (missingInARow >= maxFramesMissingInARow || (damagedUntil !== null && untilSeconds <= damagedUntil)) {
           outcomes.push({ timestampSeconds, found: "none" });
           fingerprintFailures += 1;
           if (createThumbnails) thumbnailFailures += 1;
@@ -349,8 +441,10 @@ export async function analyzeMedia(source: string, options: {
         try {
           const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log, options.thumbnailWidth, { sinceSeconds, untilSeconds })
             .finally(() => options.onStage?.("frames", performance.now() - frameAt));
-          fingerprintFrames.push({ index: Number(kind.slice(-2)), hash: extracted.hash });
+          if (extracted.afterDamage) framesAfterDamage += 1;
+          else fingerprintFrames.push({ index: Number(kind.slice(-2)), hash: extracted.hash });
           if (createThumbnails) thumbnails.push({ kind, timestampSeconds: extracted.timestampSeconds, filePath: destination });
+          missingInARow = 0;
           outcomes.push({ timestampSeconds, foundAt: extracted.timestampSeconds, found: extracted.timestampSeconds < timestampSeconds ? "before" : "here" });
         } catch (error) {
           if (isMissingToolError(error)) {
@@ -359,6 +453,9 @@ export async function analyzeMedia(source: string, options: {
           }
           outcomes.push({ timestampSeconds, found: "none" });
           lastFailure = error;
+          failureKinds.add(frameFailureKind(error));
+          damagedUntil = pictureBackAt(error);
+          missingInARow = damagedUntil === null ? missingInARow + 1 : 0;
           fingerprintFailures += 1;
           if (createThumbnails) {
             thumbnailFailures += 1;
@@ -371,20 +468,33 @@ export async function analyzeMedia(source: string, options: {
           }
         }
       }
-      if (thumbnailFailures > 0) {
+      const cut = !unreadable && !toolMissing && !signal?.aborted ? videoCutAt(outcomes, durationSeconds) : null;
+      // Every failure is in the video itself: reading it again gives the same until it changes.
+      const forGood = thumbnailFailures > 0 && !unreadable && !toolMissing && !signal?.aborted && !failureKinds.has("other");
+      if (cut === null && forGood) {
+        const total = thumbnailPercents.length;
+        const damaged = failureKinds.has("damaged");
+        const one = thumbnailFailures === 1;
+        const template = damaged
+          ? one ? "1 de {total} capturas no salió: ese tramo del video está dañado." : "{missing} de {total} capturas no salieron: esos tramos del video están dañados."
+          : one ? "1 de {total} capturas no existe: el video no tiene imagen en ese punto." : "{missing} de {total} capturas no existen: el video no tiene imagen en esos puntos.";
+        const values = { missing: thumbnailFailures, total };
+        (log.notice ?? log.warn)(`${options.label}: ${fill(log, template, values)}`);
+        const reason = damaged ? damagedMediaMessage(fillSpanish(template, values)) : framesWithoutPictureMessage(thumbnailFailures, total);
+        errorMessage = `${reason}\nDetalle: ${boundedErrorMessage(lastFailure, 1500, "thumbnail_failed")}`;
+      } else if (thumbnailFailures > 0 && cut === null) {
         log.warn(fill(log, "Miniaturas fallidas {thumbnailFailures}/{length} para {label}: {error}", { thumbnailFailures, length: thumbnailPercents.length, label: options.label, error: compactToolError(errorMessage) }));
       }
       if (fingerprintFailures > 0 && !createThumbnails) {
         log.warn(fill(log, "Huella visual parcial {length}/{length2} para {label}.", { length: fingerprintFrames.length, length2: thumbnailPercents.length, label: options.label }));
       }
-      const cut = !unreadable && !toolMissing && !signal?.aborted ? videoCutAt(outcomes, durationSeconds) : null;
       if (cut !== null) {
         const values = { cut: formatDuration(cut), duration: formatDuration(durationSeconds) };
-        const template = "el video no tiene imagen después de {cut}, aunque su cabecera dice que dura {duration}.";
+        const template = "el video se queda sin imagen en {cut}, aunque su cabecera dice que dura {duration}.";
         // The catalog keeps the Spanish text (the server and the web recognize it); the log speaks
         // the Companion's language.
-        const reason = template.replace(/\{(\w+)\}/g, (_match, key: "cut" | "duration") => values[key]);
-        log.warn(fill(log, "Video cortado {label}: {reason}", { label: options.label, reason: fill(log, template, values) }));
+        const reason = fillSpanish(template, values);
+        (log.notice ?? log.warn)(fill(log, "Video cortado {label}: {reason}", { label: options.label, reason: fill(log, template, values) }));
         // Frames that are missing for good: the file is only read again when it changes.
         if (status === "thumbnail_failed") {
           errorMessage = `${damagedMediaMessage(reason)}\nDetalle: ${boundedErrorMessage(lastFailure, 1500, "thumbnail_failed")}`;
@@ -394,6 +504,10 @@ export async function analyzeMedia(source: string, options: {
 
     if (unreadable) log.warn(fill(log, "Lectura sin respuesta en {label}: se deja el archivo sin intentar el resto de sus fotogramas.", { label: options.label }));
     const visualFingerprint = createFingerprint ? encodeVisualFingerprint(fingerprintFrames) : undefined;
+    // All its frames were found, but too few of them where they belong to tell it apart from others.
+    if (visualFingerprint === null && framesAfterDamage > 0 && status === "scanned") {
+      errorMessage = damagedMediaMessage("buena parte del video está dañada; sus capturas son de justo después de cada tramo dañado.");
+    }
     return {
       status,
       errorMessage,

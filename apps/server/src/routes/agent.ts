@@ -8,6 +8,8 @@ import { z } from "zod";
 import {
   agentErrorsBatchSchema,
   damagedMediaPrefix,
+  framesWithoutPicturePrefix,
+  uncertainCutPrefix,
   filesBatchSchema,
   riskyMediaPrefix,
   registerDiskSchema,
@@ -132,6 +134,14 @@ const deletionResultSchema = z.discriminatedUnion("status", [
 const companionMountedDiskIdsKey = "companion_mounted_disk_ids";
 const expectedThumbnailKinds = Array.from({ length: 15 }, (_value, index) => `frame_${String(index + 1).padStart(2, "0")}`);
 const thumbnailRepairConcurrency = 32;
+
+// Videos whose missing frames will not appear by reading them again: a cut or damaged one (Companion
+// 0.2.28+), or one without a picture in places.
+const framesMissingForGood = [damagedMediaPrefix, framesWithoutPicturePrefix].map((prefix) => ({ errorMessage: { startsWith: prefix } }));
+
+function isMissingFramesForGood(errorMessage: string | null): boolean {
+  return framesMissingForGood.some((item) => errorMessage?.startsWith(item.errorMessage.startsWith));
+}
 
 async function missingThumbnailKindsOnDisk(
   thumbnails: Array<{ kind: string; relativePath: string }>,
@@ -359,6 +369,16 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         ],
         scanStatus: { in: ["scanned", "thumbnail_failed"] },
         AND: [
+          // A video whose damage leaves too few frames for a fingerprint: once tried, it is only read
+          // again when it changes.
+          {
+            OR: [
+              { errorMessage: null },
+              { visualFingerprint: { not: null } },
+              { fingerprintedAt: null },
+              { NOT: { OR: framesMissingForGood } }
+            ]
+          },
           {
             NOT: [
               { relativePath: { equals: "$RECYCLE.BIN", mode: "insensitive" } },
@@ -386,7 +406,9 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const { id } = z.object({ id: agentDiskIdentifierSchema }).parse(request.params);
     // Companion 0.2.27+ asks with widths=1: it makes frames at the width given back, so frames made
     // at another width are queued too. Older ones only get the missing frames.
-    const { widths } = z.object({ widths: z.literal("1").optional() }).parse(request.query);
+    // cuts=1 (0.2.31-beta.2+): it tells a cut video from one with a long damaged stretch, so what
+    // earlier ones called cut is queued once more.
+    const { widths, cuts } = z.object({ widths: z.literal("1").optional(), cuts: z.literal("1").optional() }).parse(request.query);
     const disk = await diskByAgentIdentifier(id);
     if (!disk) return reply.code(404).send({ message: "Disk not found" });
     const thumbnailWidth = effectiveThumbnailWidth(disk.thumbnailWidth, await generalThumbnailWidth());
@@ -399,13 +421,12 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
         isPresent: true,
         NOT: [
           { scanStatus: "metadata_failed", errorMessage: { startsWith: damagedMediaPrefix } },
-          // A video cut short: the frames after the cut do not exist (Companion 0.2.28+).
-          { scanStatus: "thumbnail_failed", errorMessage: { startsWith: damagedMediaPrefix } },
           { scanStatus: "metadata_failed", errorMessage: { startsWith: riskyMediaPrefix } }
         ]
       },
       select: {
         relativePath: true,
+        errorMessage: true,
         thumbnails: { select: { kind: true, relativePath: true, targetWidth: true } }
       },
       orderBy: { relativePath: "asc" }
@@ -415,11 +436,24 @@ export async function agentRoutes(app: FastifyInstance): Promise<void> {
     const repairFiles: Array<{ relativePath: string; missingKinds: string[] }> = [];
     for (let index = 0; index < files.length; index += thumbnailRepairConcurrency) {
       const batch = files.slice(index, index + thumbnailRepairConcurrency);
-      const checked = await Promise.all(batch.map(async (file) => ({
-        relativePath: file.relativePath,
-        missingKinds: await missingThumbnailKindsOnDisk(file.thumbnails, thumbnailsBaseDir),
-        resize: widths === "1" && file.thumbnails.some((thumbnail) => thumbnail.targetWidth !== thumbnailWidth)
-      })));
+      const checked = await Promise.all(batch.map(async (file) => {
+        const missingKinds = await missingThumbnailKindsOnDisk(file.thumbnails, thumbnailsBaseDir);
+        const otherWidth = file.thumbnails.filter((thumbnail) => thumbnail.targetWidth !== thumbnailWidth).length;
+        const uncertain = cuts === "1" && file.errorMessage?.startsWith(uncertainCutPrefix);
+        if (uncertain || !isMissingFramesForGood(file.errorMessage)) {
+          return { relativePath: file.relativePath, missingKinds, resize: widths === "1" && otherWidth > 0 };
+        }
+        // Damaged or without a picture in places: the frames it lacks do not exist. It is read again
+        // only when all the ones it had were lost or have another width: "all", because one that
+        // cannot be read any more would otherwise bring it back on every scan.
+        const had = new Set(file.thumbnails.map((thumbnail) => thumbnail.kind));
+        const lost = missingKinds.filter((kind) => had.has(kind));
+        return {
+          relativePath: file.relativePath,
+          missingKinds: had.size > 0 && lost.length === had.size ? lost : [],
+          resize: widths === "1" && had.size > 0 && otherWidth === file.thumbnails.length
+        };
+      }));
       repairFiles.push(...checked
         .filter((file) => file.missingKinds.length > 0 || file.resize)
         .map(({ relativePath, missingKinds }) => ({ relativePath, missingKinds })));

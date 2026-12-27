@@ -11,7 +11,7 @@ import { formatTrayTooltip, LineSplitter, parseAccent, parseTrayStatus, prepareT
 import { loadOrCreateCompanionIdentity } from "./identity.js";
 import { generateCompanionToken, minimumCompanionTokenLength } from "./local-auth.js";
 import { configFrom, configKeys, normalizeConfig, parseEnvText, parseTargets, trayClickActions, writeConfig, type TrayClickAction } from "./config-store.js";
-import { ActivityLog, logPushSize, type LogLevel } from "./activity-log.js";
+import { ActivityLog, logEntriesFrom, logPushSize, type LogLevel } from "./activity-log.js";
 import { waitingPageHtml } from "./shell-pages.js";
 import { parseShellAskLine, type CompanionPage, type PairingStatus, type ShellAsk, type UpdateStatus } from "./shell-link.js";
 import { parseTrayApiLine } from "./tray-api.js";
@@ -401,11 +401,14 @@ function runAgentTask(label: string, args: string[]): void {
   const child = spawnAgent(args);
   let output = "";
 
-  child.stdout.on("data", (chunk) => {
-    const text = String(chunk);
-    output += text;
-    addLog("info", label, text);
-  });
+  const lines = new LineSplitter();
+  const logLines = (printed: string[]) => {
+    for (const { level, text } of logEntriesFrom(printed)) {
+      output += `${text}\n`;
+      addLog(level, label, text);
+    }
+  };
+  child.stdout.on("data", (chunk) => logLines(lines.push(String(chunk))));
   child.stderr.on("data", (chunk) => {
     const text = String(chunk);
     output += text;
@@ -414,6 +417,7 @@ function runAgentTask(label: string, args: string[]): void {
   child.once("close", (code) => {
     busy = false;
     void refreshMountedDisks().finally(updateMenu);
+    logLines(lines.flush());
     const tail = output.trim().split(/\r?\n/).slice(-3).join("\n");
     addLog(code === 0 ? "info" : "error", label, `Terminado con código ${code ?? "desconocido"}.`);
     notify("VideoCAT", code === 0 ? t("{task}: terminado.", { task: label }) : `${t("{task}: falló.", { task: label })}\n${tail}`.slice(0, 240));
@@ -511,10 +515,10 @@ function startCompanion(): void {
       else if (ask) void answerAgent(ask);
       else if (line.trim()) logged.push(line);
     }
-    if (logged.length === 0) return;
-    const text = logged.join("\n");
-    console.log(text.trim());
-    addLog("info", "companion", text);
+    for (const { level, text } of logEntriesFrom(logged)) {
+      console.log(text.trim());
+      addLog(level, "companion", text);
+    }
   });
   child.stderr.on("data", (chunk) => {
     const text = String(chunk);

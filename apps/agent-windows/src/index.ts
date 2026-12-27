@@ -24,6 +24,7 @@ import {
   type VisualFingerprintFrame
 } from "@videocat/shared";
 import { copyHasStalled, uniqueDestinationPath } from "./file-transfer.js";
+import { warnLinePrefix } from "./activity-log.js";
 import { analyzeMedia, compactToolError, extractVisualHash, isUnreadableMediaError, mediaReadTimeoutMs, type MediaLog, type MediaTools } from "@videocat/shared/media";
 import { loadOrCreateCompanionIdentity } from "./identity.js";
 import { startCompanionControlTunnel, type CompanionControlTunnel } from "./control-tunnel.js";
@@ -2565,7 +2566,13 @@ async function processFile(
 }
 
 // The video pipeline's messages, in the Companion's language.
-const mediaLog: MediaLog = { info: (message) => console.log(message), warn: (message) => console.warn(message), translate: tl };
+const mediaLog: MediaLog = {
+  info: (message) => console.log(message),
+  warn: (message) => console.warn(message),
+  // Under the tray, amber in Actividad; from a console, a plain line.
+  notice: (message) => console.log(process.env.VIDEOCAT_TRAY_TOKEN ? `${warnLinePrefix}${message}` : message),
+  translate: tl
+};
 
 // A read of the file did not answer in mediaReadTimeoutMs or failed with an I/O error: the file
 // goes at risk right away instead of waiting for its whole deadline.
@@ -2644,7 +2651,7 @@ async function uploadSeenPaths(scanId: string, paths: string[]): Promise<number>
 // (640 with servers before 0.2.63, which neither ask for another one nor queue for it).
 async function thumbnailRepairPaths(diskId: string): Promise<{ paths: Set<string>; width: number }> {
   try {
-    const response = await api<ThumbnailRepairQueueResponse>(`/api/agent/disks/${diskId}/thumbnail-repair-queue?widths=1`, {
+    const response = await api<ThumbnailRepairQueueResponse>(`/api/agent/disks/${diskId}/thumbnail-repair-queue?widths=1&cuts=1`, {
       method: "GET",
       headers: authHeaders()
     });

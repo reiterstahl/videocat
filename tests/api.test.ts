@@ -1248,6 +1248,27 @@ test("a damaged video is reported as such and not retried on every scan", { skip
     assert.deepEqual(errors.map((error) => [error.relativePath, error.category]), [["cut.mp4", "damaged_file"], ["probe.mp4", "metadata"], ["short.mp4", "damaged_file"], ["stuck.mp4", "at_risk_file"]]);
     const queue = (await app.inject({ method: "GET", url: `/api/agent/disks/${disk.id}/thumbnail-repair-queue`, headers: agentHeaders })).json();
     assert.deepEqual(queue.files.map((file: { relativePath: string }) => file.relativePath), ["probe.mp4"], "a tool failure is retried, a damaged or at-risk file is not");
+
+    const queueWithCuts = (await app.inject({ method: "GET", url: `/api/agent/disks/${disk.id}/thumbnail-repair-queue?widths=1&cuts=1`, headers: agentHeaders })).json();
+    assert.deepEqual(queueWithCuts.files.map((file: { relativePath: string }) => file.relativePath), ["probe.mp4", "short.mp4"], "a Companion that tells cuts apart reads once more what an earlier one called cut");
+
+    // Neither for the fingerprint: too few frames for one is final, unlike one never tried.
+    const fingerprintQueue = async () => (await app.inject({ method: "GET", url: `/api/agent/disks/${disk.id}/fingerprint-repair-queue`, headers: agentHeaders })).json()
+      .files.map((file: { relativePath: string }) => file.relativePath);
+    const short = { diskId_relativePath: { diskId: disk.id, relativePath: "short.mp4" } };
+    await prisma.videoFile.update({ where: short, data: { durationSeconds: 160 } });
+    assert.deepEqual(await fingerprintQueue(), ["short.mp4"]);
+    await prisma.videoFile.update({ where: short, data: { fingerprintedAt: new Date() } });
+    assert.deepEqual(await fingerprintQueue(), []);
+    await prisma.videoFile.update({ where: short, data: { errorMessage: null } });
+    assert.deepEqual(await fingerprintQueue(), ["short.mp4"], "without that message it is tried again");
+
+    // The frames a damaged video does have are made again when all were lost, or for another width.
+    await prisma.videoFile.update({ where: short, data: { errorMessage: "Archivo de video incompleto o dañado: 1 de 15 capturas no salió: ese tramo del video está dañado." } });
+    const { id: shortId } = await prisma.videoFile.findUniqueOrThrow({ where: short });
+    await prisma.thumbnail.create({ data: { videoFileId: shortId, kind: "frame_01", relativePath: `${suffix}/lost.jpg`, timestampSeconds: 1 } });
+    const lost = (await app.inject({ method: "GET", url: `/api/agent/disks/${disk.id}/thumbnail-repair-queue`, headers: agentHeaders })).json();
+    assert.deepEqual(lost.files.find((file: { relativePath: string }) => file.relativePath === "short.mp4")?.missingKinds, ["frame_01"]);
   } finally {
     await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
   }

@@ -9,6 +9,10 @@ const damagedSignatures: Array<{ pattern: RegExp; reason: string }> = [
 // Catalog messages for a damaged file start with this text, so the server and the web recognize them.
 export const damagedMediaPrefix = "Archivo de video incompleto o dañado";
 
+// What Companion 0.2.28 to 0.2.31-beta.1 said of a cut video. They also said it of one with a long
+// damaged stretch and a good picture after it, so a later Companion reads those once more.
+export const uncertainCutPrefix = `${damagedMediaPrefix}: el video no tiene imagen después de `;
+
 // The reason, when an FFmpeg/FFprobe message says the file is damaged; null for any other failure.
 export function damagedMediaReason(message: string | null | undefined): string | null {
   if (!message) return null;
@@ -21,6 +25,14 @@ export function damagedMediaMessage(reason: string): string {
 
 export function isDamagedMediaMessage(message: string | null | undefined): boolean {
   return Boolean(message?.startsWith(damagedMediaPrefix));
+}
+
+// Some frames have no picture where they belong although nothing in the file is damaged (a clip whose
+// picture ends before its sound): reading it again would give the same.
+export const framesWithoutPicturePrefix = "Video sin imagen en algunos puntos";
+
+export function framesWithoutPictureMessage(missing: number, total: number): string {
+  return `${framesWithoutPicturePrefix}: ${missing} de ${total} capturas no existen. Se vuelve a leer cuando cambie.`;
 }
 
 // A file whose reading stopped answering during a scan while its drive stayed connected (bad
