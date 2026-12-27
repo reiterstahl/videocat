@@ -31,6 +31,25 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.75
+
+No migration and no settings to change: pull and redeploy. An external database needs PostgreSQL 14 or later (the bundled one is 16).
+
+Security:
+
+- `PATCH /api/profile/security` asks for the current PIN to set a new one or to remove a protected pattern, also while the PIN still comes from `PROTECTED_FOLDER_PIN`. Before, a signed-in browser without the PIN could empty the patterns, or replace a PIN that came from `.env`. Attempts share the unlock's limit: 6 every 15 minutes. A browser that has the folders unlocked may remove patterns; adding them needs nothing.
+- Without the PIN, `/api/activity`, `/api/admin/disks/overview`, `/api/audit/actions`, `/api/audit/export`, `/api/transfers…`, tag rules and `/api/folder-favorites` no longer name protected folders or their files, and searching the audit does not confirm a hidden name. A bare filename a Companion reports shows as «Nombre oculto» until the catalog knows where the file is.
+- A malformed URL in an `Upgrade` request ended the server process. It needed direct access to the API port; the bundled nginx never passed it on.
+- The Companion tunnel keeps at most 10 connections per address, and 200 in all, waiting to authenticate (503 above that), and cuts off whoever sends too much before doing so. Behind a reverse proxy with a public address, list it in `TRUST_PROXY_CIDRS` so visitors are told apart.
+- semver 7.8.6.
+
+Speed:
+
+- Duplicates, folders, facets and starred folders are worked out once and kept in the server's memory (tens of MB at most) until the catalog changes. PostgreSQL tells by adding up a hash of the rows, so changes made by the scanner or by hand in the database count too.
+- With a large catalog, the search for duplicates runs in its own thread for a few seconds after videos are added or changed.
+- The bundled nginx compresses JSON, JavaScript and CSS (not video). If your reverse proxy already compresses, nothing changes.
+- `/api/files` and other lists no longer carry `ffprobeJson` and `visualFingerprint`; `GET /api/files/:id` still does.
+
 ## Upgrading to 0.2.74
 
 Pull and redeploy. Migration `0037_auto_group` applies itself when the server starts: it adds two columns (`TransferDestination.autoGroup`, `TransferJob.autoGroup`) that default to `false`, so the 0.2.73 image keeps working with the migrated database. Nothing turns on by itself: «Agrupar automáticamente» stays off on every starred folder until you switch it on.

@@ -2,6 +2,14 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.75 · 2026-12-27
+
+- Much faster with large catalogs: with 50,000 videos, the counters and Duplicados answer in a few tenths of a second instead of 4 or 5 s, searching for a name is almost instant, and Carpetas and Uso por carpeta download a tenth of what they did.
+- The search for duplicates no longer holds everything else up while it works, and the filters and the recommended drives no longer fail with more than 32,000 videos.
+- Changing the PIN of the private folders or removing a protected pattern asks for the current PIN, with at most 6 attempts every 15 minutes. Adding patterns asks for nothing.
+- Without the PIN, the names of the private folders and their videos no longer appear in Activity, Auditoría, Traslados, favorites or Administración. A video that is not in the catalog yet shows as «Hidden name» while it is scanned.
+- The server withstands malformed addresses and limits connections that do not identify themselves.
+
 ## Server and web 0.2.74 · 2026-12-19
 
 - Starred folders can group on their own: with «Agrupar automáticamente», videos whose names carry the folder's name or keywords as whole words join a transfer, both those already on your drives and the ones that arrive later.

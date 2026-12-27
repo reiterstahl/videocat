@@ -2,6 +2,14 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.75 · 2026-12-27
+
+- Mucho más rápido con catálogos grandes: con 50 000 videos, los contadores y Duplicados responden en unas décimas de segundo en vez de 4 o 5 s, buscar un nombre es casi inmediato y Carpetas y Uso por carpeta descargan una décima parte.
+- La búsqueda de duplicados ya no detiene lo demás mientras trabaja, y los filtros y los discos recomendados ya no fallan con más de 32 000 videos.
+- Cambiar el PIN de las carpetas privadas o quitar un patrón protegido pide el PIN actual, con un máximo de 6 intentos cada 15 minutos. Agregar patrones no pide nada.
+- Sin el PIN, los nombres de las carpetas privadas y de sus videos ya no aparecen en Actividad, Auditoría, Traslados, favoritas ni Administración. Un video que todavía no está en el catálogo se ve como «Nombre oculto» mientras se escanea.
+- El servidor resiste direcciones malformadas y limita las conexiones que no se identifican.
+
 ## Servidor y web 0.2.74 · 2026-12-19
 
 - Las carpetas con estrella pueden agrupar solas: con «Agrupar automáticamente», los videos que llevan su nombre o sus palabras clave como palabras completas se suman a un traslado, los que ya están en tus discos y los que vayan llegando.

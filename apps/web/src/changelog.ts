@@ -26,6 +26,18 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "stack",
+    version: "0.2.75",
+    date: "2026-12-27",
+    items: [
+      { es: "Mucho más rápido con catálogos grandes: con 50 000 videos, los contadores y Duplicados responden en unas décimas de segundo en vez de 4 o 5 s, buscar un nombre es casi inmediato y Carpetas y Uso por carpeta descargan una décima parte.", en: "Much faster with large catalogs: with 50,000 videos, the counters and Duplicados answer in a few tenths of a second instead of 4 or 5 s, searching for a name is almost instant, and Carpetas and Uso por carpeta download a tenth of what they did." },
+      { es: "La búsqueda de duplicados ya no detiene lo demás mientras trabaja, y los filtros y los discos recomendados ya no fallan con más de 32 000 videos.", en: "The search for duplicates no longer holds everything else up while it works, and the filters and the recommended drives no longer fail with more than 32,000 videos." },
+      { es: "Cambiar el PIN de las carpetas privadas o quitar un patrón protegido pide el PIN actual, con un máximo de 6 intentos cada 15 minutos. Agregar patrones no pide nada.", en: "Changing the PIN of the private folders or removing a protected pattern asks for the current PIN, with at most 6 attempts every 15 minutes. Adding patterns asks for nothing." },
+      { es: "Sin el PIN, los nombres de las carpetas privadas y de sus videos ya no aparecen en Actividad, Auditoría, Traslados, favoritas ni Administración. Un video que todavía no está en el catálogo se ve como «Nombre oculto» mientras se escanea.", en: "Without the PIN, the names of the private folders and their videos no longer appear in Activity, Auditoría, Traslados, favorites or Administración. A video that is not in the catalog yet shows as «Hidden name» while it is scanned." },
+      { es: "El servidor resiste direcciones malformadas y limita las conexiones que no se identifican.", en: "The server withstands malformed addresses and limits connections that do not identify themselves." }
+    ]
+  },
+  {
+    product: "stack",
     version: "0.2.74",
     date: "2026-12-19",
     items: [
