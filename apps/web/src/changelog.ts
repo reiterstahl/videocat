@@ -25,6 +25,28 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "stack",
+    version: "0.2.76",
+    date: "2026-12-27",
+    items: [
+      { es: "Los videos dañados con pocas capturas ya no se vuelven a leer en cada revisión del disco, solo cuando el archivo cambia.", en: "Damaged videos with few frames are no longer read again on every check of the drive, only when the file changes." },
+      { es: "Los videos que un Companion anterior marcó como cortados se leen una vez más con la 0.2.31-beta.2 o posterior, que distingue un corte de un tramo dañado en el medio.", en: "Videos an earlier Companion marked as cut are read once more by 0.2.31-beta.2 or later, which tells a cut from a damaged part in the middle." },
+      { es: "Si se pierden las capturas de un video dañado o cambias su tamaño, se vuelven a hacer las que se pueden.", en: "If the frames of a damaged video are lost or you change their size, the ones that can be made are made again." }
+    ]
+  },
+  {
+    product: "companion",
+    version: "0.2.31-beta.2",
+    date: "2026-12-27",
+    prerelease: true,
+    items: [
+      { es: "Un video con un tramo dañado en el medio ya no se marca como «cortado»: se sacan también las capturas de la parte sana que sigue.", en: "A video with a damaged part in the middle is no longer marked as «cut»: the frames of the good part after it are taken too." },
+      { es: "Si una captura cae en un tramo dañado, se usa la primera imagen sana que sigue, con su minuto real.", en: "When a frame falls in a damaged part, the first good picture after it is used, with its real time." },
+      { es: "Un video dañado se lee una sola vez y no se repite en cada revisión, hasta que el archivo cambie.", en: "A damaged video is read only once, not on every check, until the file changes." },
+      { es: "**Actividad** lo dice con palabras («1 de 15 capturas no salió: ese tramo del video está dañado») y como aviso, no como error.", en: "**Activity** says it in words («1 of 15 frames could not be read: that part of the video is damaged») and as a warning, not an error." }
+    ]
+  },
+  {
     product: "companion",
     version: "0.2.31-beta.1",
     date: "2026-12-27",

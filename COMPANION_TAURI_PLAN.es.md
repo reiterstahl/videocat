@@ -96,7 +96,7 @@ Dos ajustes al detalle, por diseño: **el registro de actividad sigue en la band
 - Una capa de compatibilidad reemplaza al `preload`: lo que hoy son los 21 canales IPC pasa a ser la API del agente; lo que necesita al sistema (elegir carpeta, copiar, abrir el navegador, notificaciones) lo resuelve el envoltorio por un puente pequeño, el mismo que usará Tauri.
 - Release normal de Electron (beta primero).
 
-**Hecho (2026-12-27, `904e775`; Companion 0.2.31 como beta):** el agente sirve las dos ventanas (`ui-server.ts`) y Electron solo las muestra.
+**Hecho (2026-12-27, `904e775`; Companion 0.2.31 como beta, beta.2 el mismo día):** el agente sirve las dos ventanas (`ui-server.ts`) y Electron solo las muestra.
 
 - **Entrada:** la bandeja pide un enlace con su token y lo abre; sirve una vez y dura 30 segundos. Se cambia por una cookie que los scripts no pueden leer, firmada con el token de la bandeja: sigue valiendo si el agente se reinicia y muere con la bandeja. Además se revisan `Host`, `Origin` y `Sec-Fetch-Site`, y la página lleva una CSP que solo acepta sus propios scripts.
 - **El puente quedó más chico que lo previsto:** las páginas no reciben ninguno. Le piden todo al agente y, cuando hace falta el sistema (elegir carpeta, portapapeles, credencial, actualizaciones, cerrar la ventana), el agente se lo pide a la bandeja: una línea `@@videocat-ask` con un número y el contenido por `/tray/asks/…`, que se entrega una sola vez (`shell-link.ts`). Tauri solo tiene que contestar esos 11 pedidos.

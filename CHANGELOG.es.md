@@ -2,6 +2,19 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Servidor y web 0.2.76 · 2026-12-27
+
+- Los videos dañados con pocas capturas ya no se vuelven a leer en cada revisión del disco, solo cuando el archivo cambia.
+- Los videos que un Companion anterior marcó como cortados se leen una vez más con la 0.2.31-beta.2 o posterior, que distingue un corte de un tramo dañado en el medio.
+- Si se pierden las capturas de un video dañado o cambias su tamaño, se vuelven a hacer las que se pueden.
+
+## Companion de Windows 0.2.31-beta.2 (versión de prueba) · 2026-12-27
+
+- Un video con un tramo dañado en el medio ya no se marca como «cortado»: se sacan también las capturas de la parte sana que sigue.
+- Si una captura cae en un tramo dañado, se usa la primera imagen sana que sigue, con su minuto real.
+- Un video dañado se lee una sola vez y no se repite en cada revisión, hasta que el archivo cambie.
+- **Actividad** lo dice con palabras («1 de 15 capturas no salió: ese tramo del video está dañado») y como aviso, no como error.
+
 ## Companion de Windows 0.2.31-beta.1 (versión de prueba) · 2026-12-27
 
 - Los traslados y las descargas copian los archivos en bloques más grandes, así que verificar cada copia tarda menos.

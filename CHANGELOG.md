@@ -2,6 +2,19 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Server and web 0.2.76 · 2026-12-27
+
+- Damaged videos with few frames are no longer read again on every check of the drive, only when the file changes.
+- Videos an earlier Companion marked as cut are read once more by 0.2.31-beta.2 or later, which tells a cut from a damaged part in the middle.
+- If the frames of a damaged video are lost or you change their size, the ones that can be made are made again.
+
+## Windows Companion 0.2.31-beta.2 (test release) · 2026-12-27
+
+- A video with a damaged part in the middle is no longer marked as «cut»: the frames of the good part after it are taken too.
+- When a frame falls in a damaged part, the first good picture after it is used, with its real time.
+- A damaged video is read only once, not on every check, until the file changes.
+- **Activity** says it in words («1 of 15 frames could not be read: that part of the video is damaged») and as a warning, not an error.
+
 ## Windows Companion 0.2.31-beta.1 (test release) · 2026-12-27
 
 - Transfers and downloads copy files in larger blocks, so checking each copy takes less time.

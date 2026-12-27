@@ -31,6 +31,14 @@ The API also logs `THUMBNAILS_DIR ... is not writable` at startup when the volum
   - It reports a backup as created and integrity-verified, never as restored.
 - The restore drill above now runs against a separate stack with its own volumes and nothing published, and compares videos and thumbnails with the backup.
 
+## Upgrading to 0.2.76
+
+No migration and no settings to change: pull and redeploy. It works with any Companion; the second point needs 0.2.31-beta.2 or later.
+
+- `GET /api/agent/disks/:id/fingerprint-repair-queue` leaves out damaged videos already tried: with fewer than 8 frames they have no fingerprint, so they were read again on every scan.
+- `GET /api/agent/disks/:id/thumbnail-repair-queue` takes `cuts=1`, sent by Companions that tell a cut video from one with a long damaged stretch: what earlier ones called cut is queued once more. The first scan of a drive with such videos takes a little longer.
+- Damaged videos are queued again when all their thumbnails were lost or have another width; before, never.
+
 ## Upgrading to 0.2.75
 
 No migration and no settings to change: pull and redeploy. An external database needs PostgreSQL 14 or later (the bundled one is 16).
