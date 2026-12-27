@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { prisma } from "../lib/prisma.js";
-import { requireWebAuth } from "../lib/auth.js";
+import { isProtectedFolderUnlocked, requireWebAuth } from "../lib/auth.js";
+import { hiddenFolderLabel, hiddenNameLabel, isProtectedPath, maskProtectedActions, mentionsProtected, namesVisibleWhileLocked } from "../lib/protected-paths.js";
 import { companionTransfers, liveActivity, transfersWaitingForDownloads } from "../lib/companion-activity.js";
 import { pendingTransferOrder, requestTransfers, transferOrders } from "../lib/transfer-control.js";
 import { recordAction } from "../lib/action-audit.js";
@@ -89,27 +90,28 @@ export async function activityRoutes(app: FastifyInstance): Promise<void> {
     });
   }
 
-  app.get("/api/activity", { preHandler: requireWebAuth }, async () => {
-    const [transfersWaiting, downloadsQueued, delivered, downloads, deletions, scans, connected] = await Promise.all([
+  app.get("/api/activity", { preHandler: requireWebAuth }, async (request) => {
+    const unlocked = isProtectedFolderUnlocked(request);
+    const [transfersWaiting, downloadsQueued, deliveredRows, downloads, deletions, scans, connected] = await Promise.all([
       prisma.transferItem.count({ where: { state: { in: unfinishedStates } } }),
       prisma.downloadQueue.count({ where: { status: { in: ["queued", "downloading"] } } }),
       prisma.actionAudit.findMany({
         where: { action: { in: ["transfer.delivered", "transfer.duplicate"] } },
         orderBy: { createdAt: "desc" },
         take: recentLimit,
-        select: { action: true, target: true, result: true, createdAt: true }
+        select: { action: true, target: true, result: true, errorMessage: true, createdAt: true }
       }),
       prisma.downloadQueue.findMany({
         where: { status: "done", completedAt: { not: null } },
         orderBy: { completedAt: "desc" },
         take: recentLimit,
-        select: { completedAt: true, destinationPath: true, videoFile: { select: { filename: true, sizeBytes: true } } }
+        select: { completedAt: true, destinationPath: true, videoFile: { select: { filename: true, relativePath: true, sizeBytes: true } } }
       }),
       prisma.deletionRecord.findMany({
         where: { status: "deleted", completedAt: { not: null } },
         orderBy: { completedAt: "desc" },
         take: recentLimit,
-        select: { completedAt: true, filename: true, diskName: true, sizeBytes: true }
+        select: { completedAt: true, filename: true, relativePath: true, diskName: true, sizeBytes: true }
       }),
       prisma.actionAudit.findMany({
         where: { action: "scan.finish" },
@@ -125,23 +127,35 @@ export async function activityRoutes(app: FastifyInstance): Promise<void> {
       const bytes = result && typeof result === "object" ? (result as { bytes?: unknown }).bytes : null;
       return typeof bytes === "number" ? bytes : null;
     };
+    // Without the PIN, what happened and when stays; names from the protected folders do not.
+    const delivered = await maskProtectedActions(deliveredRows.map((entry) => ({ ...entry, bytes: resultBytes(entry.result) })), unlocked);
+    const hides = (path: string) => !unlocked && isProtectedPath(path);
+    const live = liveActivity();
+    const liveNames = unlocked
+      ? null
+      : await namesVisibleWhileLocked(live.flatMap((entry) => entry.activities.flatMap((activity) => activity.filename ?? [])));
     const recent = [
       ...delivered.map((entry) => ({
         kind: entry.action === "transfer.delivered" ? "transfer" as const : "duplicate" as const,
         label: (entry.target ?? "").split("/").pop() ?? "",
         detail: entry.target ?? null,
-        bytes: resultBytes(entry.result),
+        bytes: entry.bytes,
         at: entry.createdAt
       })),
-      ...downloads.map((entry) => ({ kind: "download" as const, label: entry.videoFile.filename, detail: entry.destinationPath, bytes: Number(entry.videoFile.sizeBytes), at: entry.completedAt! })),
-      ...deletions.map((entry) => ({ kind: "delete" as const, label: entry.filename, detail: entry.diskName, bytes: Number(entry.sizeBytes), at: entry.completedAt! })),
+      ...downloads.map((entry) => ({ kind: "download" as const, label: hides(entry.videoFile.relativePath) ? hiddenFolderLabel : entry.videoFile.filename, detail: hides(entry.videoFile.relativePath) ? null : entry.destinationPath, bytes: Number(entry.videoFile.sizeBytes), at: entry.completedAt! })),
+      ...deletions.map((entry) => ({ kind: "delete" as const, label: hides(entry.relativePath) ? hiddenFolderLabel : entry.filename, detail: entry.diskName, bytes: Number(entry.sizeBytes), at: entry.completedAt! })),
       ...scans.map((entry) => ({ kind: "scan" as const, label: scanDisks.find((disk) => disk.id === entry.diskId)?.name ?? "", detail: null, bytes: null, at: entry.createdAt }))
     ]
       .sort((left, right) => right.at.getTime() - left.at.getTime())
       .slice(0, recentLimit);
 
     return {
-      companions: liveActivity().map((entry) => ({ companionId: entry.companionId, companionName: entry.companionName, activities: entry.activities, reportedAt: entry.reportedAt, transfersWaiting: entry.transfersWaiting })),
+      companions: live.map((entry) => ({ companionId: entry.companionId, companionName: entry.companionName, activities: liveNames === null ? entry.activities : entry.activities.map((activity) => {
+        const hidden = mentionsProtected(activity.filename, activity.from, activity.to) || (activity.filename != null && !liveNames.has(activity.filename));
+        return hidden
+          ? { ...activity, filename: activity.filename == null ? activity.filename : hiddenNameLabel, from: mentionsProtected(activity.from) ? null : activity.from, to: mentionsProtected(activity.to) ? null : activity.to }
+          : activity;
+      }), reportedAt: entry.reportedAt, transfersWaiting: entry.transfersWaiting })),
       transfersWaitingForDownloads: transfersWaitingForDownloads(),
       transfers: await transfersControl(),
       waiting: { transfers: transfersWaiting, downloads: downloadsQueued },

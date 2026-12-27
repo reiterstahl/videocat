@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
 import { Buffer } from "node:buffer";
 import crypto from "node:crypto";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
@@ -57,6 +58,18 @@ export type CompanionTunnelStatus = {
 };
 
 const tunnelPath = "/api/agent/tunnel";
+// Sockets that have not said who they are yet: a real Companion identifies itself in milliseconds.
+const maxPendingPerAddress = 10;
+const maxPendingTotal = 200;
+// All a socket may send before it is authenticated: room for one hello, and for answering one that is too large.
+const maxUnauthenticatedBytes = companionTunnelMaxMessageBytes * 2;
+const closeGraceMs = 1_000;
+
+// The path of an upgrade request exactly as it came. It is never parsed as a URL: anyone who reaches
+// the port can write anything there, and an exception in this listener would end the server.
+export function upgradePath(url: string | undefined): string {
+  return (url ?? "/").split(/[?#]/, 1)[0];
+}
 const registries = new WeakMap<object, CompanionControlTunnelRegistry>();
 
 function rawMessageText(data: RawData): string {
@@ -86,15 +99,30 @@ class CompanionControlTunnelRegistry {
     perMessageDeflate: false,
     maxPayload: companionStreamMaxRangeBytes + 1024
   });
+  private readonly pending = new Map<Duplex, string>();
   private readonly pingTimer: NodeJS.Timeout;
 
   constructor(private readonly app: FastifyInstance) {
     this.app.server.on("upgrade", (request, socket, head) => {
-      const pathname = new URL(request.url ?? "/", "http://videocat.invalid").pathname;
-      if (pathname !== tunnelPath) {
+      // A reset while it is being answered is not an error of the server.
+      socket.on("error", () => socket.destroy());
+      if (upgradePath(request.url) !== tunnelPath) {
         socket.destroy();
         return;
       }
+      const address = clientAddress(request);
+      if (this.pending.size >= maxPendingTotal || this.pendingFrom(address) >= maxPendingPerAddress) {
+        socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nRetry-After: 10\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
+      this.pending.set(socket, address);
+      socket.once("close", () => this.pending.delete(socket));
+      let unauthenticatedBytes = head.length;
+      socket.on("data", (chunk: Buffer) => {
+        if (!this.pending.has(socket)) return;
+        unauthenticatedBytes += chunk.length;
+        if (unauthenticatedBytes > maxUnauthenticatedBytes) socket.destroy();
+      });
       this.server.handleUpgrade(request, socket, head, (webSocket) => {
         this.server.emit("connection", webSocket, request);
       });
@@ -102,6 +130,12 @@ class CompanionControlTunnelRegistry {
     this.server.on("connection", (socket, request) => this.accept(socket, request));
     this.pingTimer = setInterval(() => this.pingConnections(), companionTunnelPingIntervalMs);
     this.pingTimer.unref();
+  }
+
+  private pendingFrom(address: string): number {
+    let count = 0;
+    for (const value of this.pending.values()) if (value === address) count += 1;
+    return count;
   }
 
   status(companionId: string): CompanionTunnelStatus {
@@ -203,7 +237,10 @@ class CompanionControlTunnelRegistry {
     let authenticating = false;
     const remoteAddress = clientAddress(request);
     const handshakeTimer = setTimeout(() => {
-      if (!companionId) socket.close(4001, "authentication timeout");
+      if (companionId) return;
+      socket.close(4001, "authentication timeout");
+      // It does not have to answer the close: its place is needed.
+      setTimeout(() => socket.terminate(), closeGraceMs).unref();
     }, companionTunnelHandshakeTimeoutMs);
     handshakeTimer.unref();
 
@@ -227,7 +264,7 @@ class CompanionControlTunnelRegistry {
       }
     });
     socket.on("message", (data, isBinary) => {
-      void this.handleMessage({ socket, data, isBinary, remoteAddress, getCompanionId: () => companionId, setCompanionId: (id) => { companionId = id; }, getAuthenticating: () => authenticating, setAuthenticating: (value) => { authenticating = value; }, handshakeTimer });
+      void this.handleMessage({ socket, data, isBinary, remoteAddress, getCompanionId: () => companionId, setCompanionId: (id) => { companionId = id; this.pending.delete(request.socket); }, getAuthenticating: () => authenticating, setAuthenticating: (value) => { authenticating = value; }, handshakeTimer });
     });
   }
 

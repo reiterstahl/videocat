@@ -13,6 +13,9 @@ import { companionTransfers, transfersWaitingForDownloads } from "../lib/compani
 import { autoGroupOutcome, ignoreKey, type AutoGroupDestination, type AutoGroupOutcome } from "../lib/auto-group.js";
 import { bestNameMatch, matchKey, minSearchKeyLength, searchKeys, type NameMatch } from "../lib/name-match.js";
 import { canCompanionTransition, isTransferState, unfinishedStates, type TransferState } from "../lib/transfer-states.js";
+import { cachedJson } from "../lib/catalog-cache.js";
+import { placedFiles } from "../lib/catalog-rows.js";
+import { currentProtectedPatterns, hiddenDetail, hiddenFolderLabel, isProtectedPath } from "../lib/protected-paths.js";
 import { folderGroupExclusions, visibleFilesWhere } from "./catalog.js";
 
 const sha256Pattern = /^[a-f0-9]{64}$/;
@@ -42,6 +45,15 @@ const transitionSchema = z.object({
 function companionIdOf(request: FastifyRequest): string | null {
   const header = request.headers["x-videocat-companion-id"];
   return typeof header === "string" && z.string().uuid().safeParse(header).success ? header : null;
+}
+
+// Without the PIN, nothing here names a protected folder or a file that comes from or goes to one.
+function hidesPath(request: FastifyRequest, path: string): boolean {
+  return isProtectedPath(path) && !isProtectedFolderUnlocked(request);
+}
+
+function hidesItem(request: FastifyRequest, item: { sourceRelativePath: string; targetFolder: string; targetRelativePath: string | null }): boolean {
+  return [item.sourceRelativePath, item.targetFolder, item.targetRelativePath ?? ""].some((path) => hidesPath(request, path));
 }
 
 function cleanFolder(path: string): string {
@@ -242,6 +254,35 @@ async function diskIdentifiers(diskIds: string[]) {
   return new Map(disks.map((disk) => [disk.id, disk]));
 }
 
+type DestinationPlace = {
+  sizeBytes: number;
+  fileCount: number;
+  // Folders with the same name on other drives, with what they hold.
+  namesakes: Array<{ diskId: string; diskName: string; path: string; sizeBytes: number }>;
+};
+
+// What each starred folder holds, from the last count while the catalogue does not change.
+async function destinationPlaces(unlocked: boolean, destinations: Array<{ id: string; diskId: string; path: string }>): Promise<Record<string, DestinationPlace>> {
+  if (destinations.length === 0) return {};
+  const excludedNames = await folderGroupExclusions();
+  const key = ["destinations", unlocked, currentProtectedPatterns(), excludedNames, destinations.map(({ id, diskId, path }) => [id, diskId, path])];
+  return JSON.parse(await cachedJson("folders", key, async () => {
+    const files = await placedFiles(unlocked);
+    const groups = buildFolderGroups(files, { excludedNames, maxDepth: 1, maxChildren: 1 });
+    const samePlace = (diskId: string, path: string, other: { diskId: string; path: string }) =>
+      other.diskId === diskId && cleanFolder(other.path).toLowerCase() === path.toLowerCase();
+    return Object.fromEntries(destinations.map((destination): [string, DestinationPlace] => {
+      const inside = files.filter((file) => file.diskId === destination.diskId && insideFolder(file.relativePath, destination.path));
+      const sizeBytes = inside.reduce((sum, file) => sum + file.sizeBytes, 0);
+      const group = groups.repeated.find((entry) => !entry.excluded && entry.locations.some((location) => samePlace(destination.diskId, destination.path, location)));
+      const namesakes = (group?.locations ?? [])
+        .filter((location) => !samePlace(destination.diskId, destination.path, location))
+        .map((location) => ({ diskId: location.diskId, diskName: location.diskName, path: cleanFolder(location.path), sizeBytes: location.sizeBytes }));
+      return [destination.id, { sizeBytes, fileCount: inside.length, namesakes }];
+    }));
+  })) as Record<string, DestinationPlace>;
+}
+
 export async function transferRoutes(app: FastifyInstance): Promise<void> {
   // ---------------------------------------------------------------- Companion
   app.get("/api/agent/transfers/work", { preHandler: requireAgentAuth }, async (request, reply) => {
@@ -393,7 +434,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     if (to === "duplicate") {
       if ((await prisma.transferItem.updateMany({ where: guard, data })).count === 0) return changedMeanwhile();
       if (item.videoFileId) await finalizeDeletion(item.videoFileId, "deleted", { companionId });
-      await recordAction({ action: "transfer.duplicate", actorType: "companion", actorId: companionId, target: item.filename, result: { itemId: id } });
+      await recordAction({ action: "transfer.duplicate", actorType: "companion", actorId: companionId, target: `${item.targetFolder}/${item.filename}`, result: { itemId: id } });
       await closeFinishedJob(item.jobId);
       return { ok: true, state: to };
     }
@@ -414,20 +455,9 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   // ---------------------------------------------------------------- Web
   // Starred folders with their size and their namesakes on other drives (what "Consolidar" would bring in).
   app.get("/api/transfers/destinations", { preHandler: requireWebAuth }, async (request) => {
-    const destinations = await prisma.transferDestination.findMany({ include: { disk: { select: { name: true, freeBytes: true, totalBytes: true } } }, orderBy: { createdAt: "asc" } });
-    const [files, excludedNames] = destinations.length > 0
-      ? await Promise.all([
-          prisma.videoFile.findMany({
-            where: visibleFilesWhere(isProtectedFolderUnlocked(request), { isPresent: true }),
-            select: { diskId: true, relativePath: true, sizeBytes: true, disk: { select: { name: true } } }
-          }),
-          folderGroupExclusions()
-        ])
-      : [[], []];
-    const groups = buildFolderGroups(
-      files.map((file) => ({ diskId: file.diskId, diskName: file.disk.name, relativePath: file.relativePath, sizeBytes: Number(file.sizeBytes) })),
-      { excludedNames, maxDepth: 1, maxChildren: 1 }
-    );
+    const starred = await prisma.transferDestination.findMany({ include: { disk: { select: { name: true, freeBytes: true, totalBytes: true } } }, orderBy: { createdAt: "asc" } });
+    const destinations = starred.filter((destination) => !hidesPath(request, destination.path));
+    const places = await destinationPlaces(isProtectedFolderUnlocked(request), destinations);
     const autoItems = await prisma.transferItem.groupBy({
       by: ["jobId", "state"],
       where: { job: { autoGroup: true, destinationId: { in: destinations.map((destination) => destination.id) } } },
@@ -437,16 +467,9 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     const autoCount = (destinationId: string, states: string[]) => autoItems
       .filter((row) => states.includes(row.state) && autoJobs.some((job) => job.id === row.jobId && job.destinationId === destinationId))
       .reduce((sum, row) => sum + row._count._all, 0);
-    const samePlace = (diskId: string, path: string, other: { diskId: string; path: string }) =>
-      other.diskId === diskId && cleanFolder(other.path).toLowerCase() === path.toLowerCase();
     return {
       destinations: destinations.map((destination) => {
-        const inside = files.filter((file) => file.diskId === destination.diskId && insideFolder(file.relativePath, destination.path));
-        const sizeBytes = inside.reduce((sum, file) => sum + Number(file.sizeBytes), 0);
-        const group = groups.repeated.find((entry) => !entry.excluded && entry.locations.some((location) => samePlace(destination.diskId, destination.path, location)));
-        const namesakes = (group?.locations ?? [])
-          .filter((location) => !samePlace(destination.diskId, destination.path, location))
-          .map((location) => ({ diskId: location.diskId, diskName: location.diskName, path: cleanFolder(location.path), sizeBytes: location.sizeBytes }));
+        const place = places[destination.id];
         return {
           id: destination.id,
           diskId: destination.diskId,
@@ -462,10 +485,10 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
           },
           freeBytes: destination.disk.freeBytes == null ? null : Number(destination.disk.freeBytes),
           totalBytes: destination.disk.totalBytes == null ? null : Number(destination.disk.totalBytes),
-          sizeBytes,
-          fileCount: inside.length,
-          namesakes,
-          largest: namesakes.every((namesake) => namesake.sizeBytes <= sizeBytes)
+          sizeBytes: place.sizeBytes,
+          fileCount: place.fileCount,
+          namesakes: place.namesakes,
+          largest: place.namesakes.every((namesake) => namesake.sizeBytes <= place.sizeBytes)
         };
       })
     };
@@ -495,6 +518,8 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete("/api/transfers/destinations/:id", { preHandler: requireWebAuth }, async (request, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const destination = await prisma.transferDestination.findUnique({ where: { id }, select: { path: true } });
+    if (destination && hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     await prisma.transferDestination.updateMany({ where: { id }, data: { autoGroup: false } });
     await withdrawAutoGroup(id, "Se quitó la estrella de la carpeta.");
     const busy = await prisma.transferItem.count({ where: { job: { destinationId: id }, state: { in: unfinishedStates } } });
@@ -506,9 +531,9 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ------------------------------------------------------------ Favourite folders
-  app.get("/api/folder-favorites", { preHandler: requireWebAuth }, async () => {
+  app.get("/api/folder-favorites", { preHandler: requireWebAuth }, async (request) => {
     const favorites = await prisma.folderFavorite.findMany({ include: { disk: { select: { name: true } } }, orderBy: { createdAt: "asc" } });
-    return { favorites: favorites.map((favorite) => ({ id: favorite.id, diskId: favorite.diskId, diskName: favorite.disk.name, path: favorite.path })) };
+    return { favorites: favorites.filter((favorite) => !hidesPath(request, favorite.path)).map((favorite) => ({ id: favorite.id, diskId: favorite.diskId, diskName: favorite.disk.name, path: favorite.path })) };
   });
 
   // Marking a favourite also takes its files out of transfers that have not started for them yet;
@@ -550,7 +575,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ------------------------------------------------------------ Mover por etiqueta
-  app.get("/api/transfers/tag-rules", { preHandler: requireWebAuth }, async () => {
+  app.get("/api/transfers/tag-rules", { preHandler: requireWebAuth }, async (request) => {
     const rules = await prisma.transferTagRule.findMany({
       include: { category: true, destination: { include: { disk: { select: { name: true } } } } },
       orderBy: { createdAt: "asc" }
@@ -565,7 +590,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       result.push({
         id: rule.id,
         category: { key: rule.category.key, label: rule.category.label, color: rule.category.color },
-        destination: { id: rule.destination.id, diskId: rule.destination.diskId, diskName: rule.destination.disk.name, path: rule.destination.path },
+        destination: { id: rule.destination.id, diskId: rule.destination.diskId, diskName: rule.destination.disk.name, path: hidesPath(request, rule.destination.path) ? hiddenFolderLabel : rule.destination.path },
         taggedFiles: tagged._count._all,
         taggedBytes: Number(tagged._sum.sizeBytes ?? 0n),
         onTheirWay: count(unfinishedStates),
@@ -584,7 +609,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       prisma.transferDestination.findUnique({ where: { id: body.destinationId } })
     ]);
     if (!category) return reply.code(404).send({ message: "Tag not found" });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     try {
       const rule = await prisma.transferTagRule.create({ data: { categoryKey: body.categoryKey, destinationId: body.destinationId } });
       await recordAction({ action: "transfer.tag.rule.add", actorType: "web", actorId: "admin", target: category.label, result: { destination: destination.path } });
@@ -619,7 +644,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/transfers/destinations/:id/auto-group/preview", { preHandler: requireWebAuth }, async (request, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const destination = await prisma.transferDestination.findUnique({ where: { id }, include: { disk: true } });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     const others = await prisma.transferDestination.findMany({ where: { autoGroup: true, id: { not: id } } });
     const targets = autoGroupTargets([destination, ...others]);
     if (!targets.some((target) => target.id === id)) return reply.code(400).send({ message: "The folder name is too short to search for similar files" });
@@ -655,7 +680,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z.object({ enabled: z.boolean() }).parse(request.body);
     const destination = await prisma.transferDestination.findUnique({ where: { id } });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     if (body.enabled && autoGroupTargets([destination]).length === 0) return reply.code(400).send({ message: "The folder name is too short to search for similar files" });
     await prisma.transferDestination.update({ where: { id }, data: { autoGroup: body.enabled } });
     if (body.enabled) {
@@ -675,7 +700,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = z.object({ keywords: z.array(z.string().trim().min(1).max(100)).max(groupKeywordLimit) }).parse(request.body);
     const destination = await prisma.transferDestination.findUnique({ where: { id }, select: { path: true } });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     const folderKey = matchKey(destination.path.split("/").pop() ?? destination.path);
     const seen = new Set<string>([folderKey]);
     const keywords: string[] = [];
@@ -696,7 +721,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/transfers", { preHandler: requireWebAuth }, async (request, reply) => {
     const body = createTransferSchema.parse(request.body);
     const destination = await prisma.transferDestination.findUnique({ where: { id: body.destinationId }, include: { disk: true } });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     const files = await prisma.videoFile.findMany({
       where: visibleFilesWhere(isProtectedFolderUnlocked(request), { id: { in: [...new Set(body.fileIds)] } }),
       select: plannedFileSelect
@@ -711,7 +736,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     app.post(mode === "preview" ? "/api/transfers/consolidate/preview" : "/api/transfers/consolidate", { preHandler: requireWebAuth }, async (request, reply) => {
       const body = consolidateSchema.parse(request.body);
       const destination = await prisma.transferDestination.findUnique({ where: { id: body.destinationId }, include: { disk: true } });
-      if (!destination) return reply.code(404).send({ message: "Destination not found" });
+      if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
       const sources = body.sources
         .map((source) => ({ diskId: source.d, path: cleanFolder(source.p) }))
         .filter((source) => !(source.diskId === destination.diskId && source.path.toLowerCase() === destination.path.toLowerCase()));
@@ -803,7 +828,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/transfers/group/candidates", { preHandler: requireWebAuth }, async (request, reply) => {
     const body = z.object({ destinationId: z.string().uuid() }).parse(request.body);
     const destination = await prisma.transferDestination.findUnique({ where: { id: body.destinationId }, include: { disk: true } });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     const name = destination.path.split("/").pop() ?? destination.path;
     const keys = searchKeys(name, destination.groupKeywords);
     if (keys.length === 0) return reply.code(400).send({ message: "The folder name is too short to search for similar files" });
@@ -860,7 +885,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/transfers/group/decide", { preHandler: requireWebAuth }, async (request, reply) => {
     const body = groupDecisionSchema.parse(request.body);
     const destination = await prisma.transferDestination.findUnique({ where: { id: body.destinationId }, include: { disk: true } });
-    if (!destination) return reply.code(404).send({ message: "Destination not found" });
+    if (!destination || hidesPath(request, destination.path)) return reply.code(404).send({ message: "Destination not found" });
     const file = await prisma.videoFile.findFirst({
       where: visibleFilesWhere(isProtectedFolderUnlocked(request), { id: body.fileId, isPresent: true }),
       select: plannedFileSelect
@@ -873,7 +898,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
         create: { destinationId: destination.id, videoFileId: file.id },
         update: {}
       });
-      await recordAction({ action: "transfer.group.ignore", actorType: "web", actorId: "admin", target: file.filename, result: { destinationId: destination.id } });
+      await recordAction({ action: "transfer.group.ignore", actorType: "web", actorId: "admin", target: file.relativePath, result: { destinationId: destination.id } });
       return { ok: true, decision: "ignore" };
     }
 
@@ -901,7 +926,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     }
     const item = await prisma.transferItem.findFirst({
       where: { videoFileId: body.fileId, state: { in: unfinishedStates }, job: { destinationId: body.destinationId, kind: "group", autoGroup: false } },
-      select: { id: true, jobId: true, filename: true }
+      select: { id: true, jobId: true, sourceRelativePath: true }
     });
     if (!item) return reply.code(404).send({ message: "That file is not in a grouping transfer" });
     // Only while still pending: once the Companion claims it, the file finishes its way safely.
@@ -910,17 +935,17 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     const left = await prisma.transferItem.count({ where: { jobId: item.jobId } });
     if (left === 0) await prisma.transferJob.deleteMany({ where: { id: item.jobId } });
     else await closeFinishedJob(item.jobId);
-    await recordAction({ action: "transfer.group.undo", actorType: "web", actorId: "admin", target: item.filename, result: { jobId: item.jobId } });
+    await recordAction({ action: "transfer.group.undo", actorType: "web", actorId: "admin", target: item.sourceRelativePath, result: { jobId: item.jobId } });
     return { ok: true };
   });
 
-  app.get("/api/transfers/summary", { preHandler: requireWebAuth }, async () => {
+  app.get("/api/transfers/summary", { preHandler: requireWebAuth }, async (request) => {
     await cancelVanishedTransfers();
     await syncTagRules();
     await syncAutoGroups();
     const items = await prisma.transferItem.findMany({
       where: { state: { in: unfinishedStates } },
-      select: { state: true, sourceDiskId: true, targetDiskId: true, sizeBytes: true, error: true, updatedAt: true, filename: true, job: { select: { status: true } } }
+      select: { state: true, sourceDiskId: true, targetDiskId: true, sizeBytes: true, error: true, updatedAt: true, filename: true, sourceRelativePath: true, targetFolder: true, targetRelativePath: true, job: { select: { status: true } } }
     });
     const summaryItems = items.map((item) => ({
       state: item.state as TransferState,
@@ -928,9 +953,9 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       targetDiskId: item.targetDiskId,
       sizeBytes: Number(item.sizeBytes),
       jobStatus: item.job.status,
-      error: item.error,
+      error: hidesItem(request, item) && item.error ? hiddenDetail : item.error,
       updatedAt: item.updatedAt,
-      filename: item.filename
+      filename: hidesItem(request, item) ? hiddenFolderLabel : item.filename
     }));
     const connected = await connectedDiskIds();
     const targetDisks = await prisma.disk.findMany({
@@ -957,7 +982,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.get("/api/transfers", { preHandler: requireWebAuth }, async () => {
+  app.get("/api/transfers", { preHandler: requireWebAuth }, async (request) => {
     const jobs = await prisma.transferJob.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -974,10 +999,10 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
         id: job.id,
         kind: job.kind,
         autoGroup: job.autoGroup,
-        label: job.label,
+        label: hidesPath(request, job.destination.path) ? hiddenFolderLabel : job.label,
         status: job.status,
         createdAt: job.createdAt,
-        destination: { id: job.destination.id, diskId: job.destination.diskId, diskName: job.destination.disk.name, path: job.destination.path },
+        destination: { id: job.destination.id, diskId: job.destination.diskId, diskName: job.destination.disk.name, path: hidesPath(request, job.destination.path) ? hiddenFolderLabel : job.destination.path },
         states: Object.fromEntries(counts.filter((row) => row.jobId === job.id).map((row) => [row.state, { files: row._count._all, bytes: Number(row._sum.sizeBytes ?? 0n) }]))
       }))
     };
@@ -985,21 +1010,21 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/api/transfers/:id", { preHandler: requireWebAuth }, async (request, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const job = await prisma.transferJob.findUnique({ where: { id }, include: { items: { orderBy: { createdAt: "asc" } } } });
+    const job = await prisma.transferJob.findUnique({ where: { id }, include: { destination: { select: { path: true } }, items: { orderBy: { createdAt: "asc" } } } });
     if (!job) return reply.code(404).send({ message: "Transfer not found" });
     return {
-      job: { id: job.id, kind: job.kind, label: job.label, status: job.status, createdAt: job.createdAt },
+      job: { id: job.id, kind: job.kind, label: hidesPath(request, job.destination.path) ? hiddenFolderLabel : job.label, status: job.status, createdAt: job.createdAt },
       items: job.items.map((item) => ({
         id: item.id,
         videoFileId: item.videoFileId,
-        filename: item.filename,
+        filename: hidesItem(request, item) ? hiddenFolderLabel : item.filename,
         sourceDiskId: item.sourceDiskId,
-        sourceRelativePath: item.sourceRelativePath,
-        targetRelativePath: item.targetRelativePath,
+        sourceRelativePath: hidesItem(request, item) ? hiddenFolderLabel : item.sourceRelativePath,
+        targetRelativePath: hidesItem(request, item) ? null : item.targetRelativePath,
         sizeBytes: Number(item.sizeBytes),
         state: item.state,
         attempts: item.attempts,
-        error: item.error,
+        error: hidesItem(request, item) && item.error ? hiddenDetail : item.error,
         updatedAt: item.updatedAt
       }))
     };
@@ -1008,7 +1033,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
   for (const action of ["pause", "resume", "cancel"] as const) {
     app.post(`/api/transfers/:id/${action}`, { preHandler: requireWebAuth }, async (request, reply) => {
       const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-      const job = await prisma.transferJob.findUnique({ where: { id } });
+      const job = await prisma.transferJob.findUnique({ where: { id }, include: { destination: { select: { path: true } } } });
       if (!job) return reply.code(404).send({ message: "Transfer not found" });
       if (job.status === "done" || job.status === "cancelled") return reply.code(409).send({ message: "Transfer already finished" });
       let cancelledFiles = 0;
@@ -1020,7 +1045,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       const status = action === "pause" ? "paused" : action === "resume" ? "active" : "cancelled";
       await prisma.transferJob.update({ where: { id }, data: { status } });
       if (action === "cancel" && job.autoGroup) await prisma.transferDestination.update({ where: { id: job.destinationId }, data: { autoGroup: false } });
-      await recordAction({ action: `transfer.${action}`, actorType: "web", actorId: "admin", target: job.label, result: { jobId: id, cancelledFiles } });
+      await recordAction({ action: `transfer.${action}`, actorType: "web", actorId: "admin", target: job.destination.path, metadata: { label: job.label }, result: { jobId: id, cancelledFiles } });
       if (action === "cancel") await closeFinishedJob(id);
       return { ok: true, status, cancelledFiles };
     });

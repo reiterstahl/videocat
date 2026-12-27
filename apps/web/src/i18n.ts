@@ -595,6 +595,11 @@ const en: Record<string, string> = {
   "Más información": "More information",
   "Ver en panel": "Show in panel",
   "No se pudo copiar el código: cópialo a mano.": "The code could not be copied: copy it by hand.",
+  "Carpeta protegida": "Protected folder",
+  "Nombre oculto": "Hidden name",
+  "Escribe el PIN actual para cambiar el PIN o quitar un patrón protegido.": "Type the current PIN to change it or to remove a protected pattern.",
+  "Demasiados intentos con el PIN. Espera 15 minutos y vuelve a probar.": "Too many PIN attempts. Wait 15 minutes and try again.",
+  "Cambiar el PIN o quitar un patrón pide el PIN actual.": "Changing the PIN or removing a pattern asks for the current PIN.",
   "Detalle oculto: carpeta protegida. Desbloquéala con el PIN para verlo.": "Detail hidden: protected folder. Unlock it with the PIN to see it.",
   "Ver en el panel lateral (F)": "Show in the side panel (F)",
   "Ver a pantalla completa (F)": "Show full screen (F)",
@@ -1898,8 +1903,9 @@ export function translateText(value: string, language: Language): string {
   const exact = en[trimmed];
   if (exact) return preserveWhitespace(value, exact);
 
-  const dynamic = translateDynamicText(trimmed, language);
-  return dynamic ? preserveWhitespace(value, dynamic) : value;
+  // A name hidden by the server can sit in the middle of any sentence ("Disco 1: Carpeta protegida").
+  const dynamic = (translateDynamicText(trimmed, language) ?? trimmed).replaceAll("Carpeta protegida", "Protected folder").replaceAll("Nombre oculto", "Hidden name");
+  return dynamic === trimmed ? value : preserveWhitespace(value, dynamic);
 }
 
 const textOriginals = new WeakMap<Text, string>();

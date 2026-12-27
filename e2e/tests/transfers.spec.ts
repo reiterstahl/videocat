@@ -155,9 +155,11 @@ test("the header shows what the Companion is doing and opens the live movement p
   test.skip(!agentToken, "Needs AGENT_TOKEN to act as the Companion");
   const companionId = randomUUID();
   const headers = { authorization: `Bearer ${agentToken}`, "x-videocat-companion-id": companionId };
-  const report = (bytesDone: number) => request.post("/api/agent/companion/activity", {
+  // Without the PIN, only a name the catalogue knows (and knows to be outside a protected folder) shows.
+  const { files: [catalogued] } = await (await request.get("/api/files?pageSize=1")).json() as { files: Array<{ filename: string }> };
+  const report = (bytesDone: number, filename = catalogued.filename) => request.post("/api/agent/companion/activity", {
     headers,
-    data: { companionId, activities: [{ kind: "transfer", phase: "staging", filename: "Boda_ceremonia.mp4", from: "LaCie Rugged", to: "Carpeta temporal", bytesDone, bytesTotal: 1000, bytesPerSecond: 250, startedAt: Date.now() }] }
+    data: { companionId, activities: [{ kind: "transfer", phase: "staging", filename, from: "LaCie Rugged", to: "Carpeta temporal", bytesDone, bytesTotal: 1000, bytesPerSecond: 250, startedAt: Date.now() }] }
   });
   expect((await report(400)).ok()).toBe(true);
 
@@ -168,8 +170,11 @@ test("the header shows what the Companion is doing and opens the live movement p
   await indicator.click();
   const panel = page.getByRole("dialog", { name: "Actividad" });
   await expect(panel).toContainText("Copiando a la carpeta temporal");
-  await expect(panel).toContainText("Boda_ceremonia.mp4");
+  await expect(panel).toContainText(catalogued.filename);
   await expect(panel).toContainText("LaCie Rugged");
+  expect((await report(500, "sin_catalogar.mp4")).ok()).toBe(true);
+  await expect(panel).toContainText("Nombre oculto", { timeout: 8000 });
+  await expect(panel).not.toContainText("sin_catalogar.mp4");
 
   // When the Companion reports it is done, the indicator goes quiet again.
   expect((await request.post("/api/agent/companion/activity", { headers, data: { companionId, activities: [] } })).ok()).toBe(true);

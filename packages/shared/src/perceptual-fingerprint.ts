@@ -58,21 +58,68 @@ export function hammingDistance64(left: bigint, right: bigint): number {
   return distance;
 }
 
-export function visualFingerprintSimilarity(left: string | null | undefined, right: string | null | undefined): number | null {
-  const leftFrames = parseVisualFingerprint(left);
-  const rightFrames = parseVisualFingerprint(right);
-  if (!leftFrames || !rightFrames) return null;
+// A fingerprint read once, for comparing it with many others: each 64-bit hash as two halves, at
+// the frame's index, so a comparison only takes integer operations.
+export type PackedFingerprint = {
+  frames: number;
+  indexes: number[];
+  high: Uint32Array;
+  low: Uint32Array;
+};
 
+export function packVisualFingerprint(value: string | null | undefined): PackedFingerprint | null {
+  if (!value || !visualFingerprintPattern.test(value)) return null;
+  const packed: PackedFingerprint = {
+    frames: 0,
+    indexes: [],
+    high: new Uint32Array(visualFingerprintFrameCount + 1),
+    low: new Uint32Array(visualFingerprintFrameCount + 1)
+  };
+  // "v1:" and then "NN=" + 16 hex digits + ";" for each frame, as the pattern has checked.
+  for (let at = 3; at < value.length; at += 20) {
+    const index = Number(value.slice(at, at + 2));
+    if (index < 1 || index > visualFingerprintFrameCount || (packed.frames & (1 << index)) !== 0) return null;
+    packed.frames |= 1 << index;
+    packed.indexes.push(index);
+    packed.high[index] = Number.parseInt(value.slice(at + 3, at + 11), 16);
+    packed.low[index] = Number.parseInt(value.slice(at + 11, at + 19), 16);
+  }
+  return packed.indexes.length >= 8 ? packed : null;
+}
+
+function bitCount32(value: number): number {
+  let bits = value - ((value >>> 1) & 0x55555555);
+  bits = (bits & 0x33333333) + ((bits >>> 2) & 0x33333333);
+  return (((bits + (bits >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+export function packedFingerprintSimilarity(left: PackedFingerprint | null, right: PackedFingerprint | null): number | null {
+  if (!left || !right) return null;
+  const shared = left.frames & right.frames;
   let compared = 0;
   let differentBits = 0;
-  for (const [index, leftHash] of leftFrames) {
-    const rightHash = rightFrames.get(index);
-    if (rightHash == null) continue;
+  for (let index = 1; index <= visualFingerprintFrameCount; index += 1) {
+    if ((shared & (1 << index)) === 0) continue;
     compared += 1;
-    differentBits += hammingDistance64(leftHash, rightHash);
+    differentBits += bitCount32(left.high[index] ^ right.high[index]) + bitCount32(left.low[index] ^ right.low[index]);
   }
   if (compared < 8) return null;
   return 1 - (differentBits / (compared * 64));
+}
+
+// Every quarter of every frame's hash as one number: two fingerprints that share one may match.
+export function packedFingerprintBandKeys(packed: PackedFingerprint | null): number[] {
+  if (!packed) return [];
+  return packed.indexes.flatMap((index) => {
+    const base = index * 4 * 65_536;
+    const high = packed.high[index];
+    const low = packed.low[index];
+    return [base + (high >>> 16), base + 65_536 + (high & 0xffff), base + 131_072 + (low >>> 16), base + 196_608 + (low & 0xffff)];
+  });
+}
+
+export function visualFingerprintSimilarity(left: string | null | undefined, right: string | null | undefined): number | null {
+  return packedFingerprintSimilarity(packVisualFingerprint(left), packVisualFingerprint(right));
 }
 
 export function visualFingerprintBandKeys(value: string | null | undefined): string[] {

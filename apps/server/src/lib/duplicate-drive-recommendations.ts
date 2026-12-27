@@ -1,4 +1,4 @@
-import { findDuplicateGroups, type DuplicateCandidate } from "./duplicate-detection.js";
+import { findDuplicateGroups, type DetectedDuplicateGroup, type DuplicateCandidate } from "./duplicate-detection.js";
 
 export type DuplicateDriveCandidate = DuplicateCandidate & {
   diskId: string;
@@ -51,7 +51,8 @@ function hasCategory(file: DuplicateDriveCandidate, key: string): boolean {
 
 export function recommendDuplicateDrives(
   candidates: DuplicateDriveCandidate[],
-  connectedDiskIds: ReadonlySet<string>
+  connectedDiskIds: ReadonlySet<string>,
+  groups: DetectedDuplicateGroup[] = findDuplicateGroups(candidates)
 ): {
   groupCount: number;
   totalRecoverableBytes: number;
@@ -60,7 +61,6 @@ export function recommendDuplicateDrives(
   disks: DuplicateDriveRecommendation[];
 } {
   const filesById = new Map(candidates.map((file) => [file.id, file]));
-  const groups = findDuplicateGroups(candidates);
   const aggregates = new Map<string, DuplicateDriveRecommendation & { groupKeys: Set<string> }>();
 
   for (const group of groups) {

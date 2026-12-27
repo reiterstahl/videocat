@@ -2648,7 +2648,7 @@ export function App() {
         <FolderUsageView
           diskQuery={diskQuery}
           noDisksSelected={disks.length > 0 && connectedDiskIds.length === 0}
-          refreshKey={catalogVersion}
+          refreshKey={catalogVersion + protectedUnlockVersion}
           onOpenLocations={openLocationsInCatalog}
           onTransferCreated={() => {
             refreshStats();
@@ -2661,7 +2661,7 @@ export function App() {
 
       {viewMode === "transfers" ? (
         <TransfersView
-          refreshKey={catalogVersion}
+          refreshKey={catalogVersion + protectedUnlockVersion}
           initialGroupQuery={transfersGroupQuery}
           onInitialGroupQueryUsed={() => setTransfersGroupQuery("")}
           onOpenFolders={() => navigateToView("folders")}
@@ -2674,7 +2674,7 @@ export function App() {
         <AuditView
           diskQuery={diskQuery}
           noDisksSelected={disks.length > 0 && connectedDiskIds.length === 0}
-          refreshKey={catalogVersion}
+          refreshKey={catalogVersion + protectedUnlockVersion}
           locale={locale}
         />
       ) : null}
@@ -2682,7 +2682,7 @@ export function App() {
       {viewMode === "admin" ? (
         <AdminView
           locale={locale}
-          refreshKey={catalogVersion}
+          refreshKey={catalogVersion + protectedUnlockVersion}
           mountedDiskIds={companionMountedDiskIds}
           onShowReadProblems={openReadProblemsInCatalog}
           onDiskPurged={handleDiskPurged}

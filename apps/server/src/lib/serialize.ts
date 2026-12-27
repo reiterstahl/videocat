@@ -27,7 +27,8 @@ export function serializeThumbnail(thumbnail: Thumbnail) {
 }
 
 export function serializeFile(
-  file: VideoFile & {
+  // Lists come without the technical data and the fingerprint.
+  file: Omit<VideoFile, "ffprobeJson" | "visualFingerprint"> & {
     disk?: Disk;
     thumbnails?: Thumbnail[];
     categoryKeys?: string[];

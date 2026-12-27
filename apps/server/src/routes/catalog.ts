@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { buildFolderIndex } from "../lib/folder-index.js";
 import { sampleIds } from "../lib/random-sample.js";
@@ -11,13 +11,16 @@ import { isProtectedFolderUnlocked, requireWebAuth } from "../lib/auth.js";
 import { env } from "../lib/env.js";
 import { prisma } from "../lib/prisma.js";
 import { finalizeDeletion } from "../lib/deletion-history.js";
-import { compareDuplicateCandidates, countPendingDuplicateGroups, findDuplicateGroups, type DuplicateCandidate } from "../lib/duplicate-detection.js";
+import { cachedJson } from "../lib/catalog-cache.js";
+import { escapeLikePattern, facetFiles, hiddenRootFolders, placedFiles, protectedPathSql, visibleFilesSql } from "../lib/catalog-rows.js";
+import { duplicateGroups } from "../lib/duplicate-groups.js";
+import { compareDuplicateCandidates, countPendingDuplicateGroups, findDuplicateGroups, type DetectedDuplicateGroup, type DuplicateCandidate } from "../lib/duplicate-detection.js";
 import { disksByAgentIdentifiers } from "../lib/disk-identifiers.js";
 import { unfinishedStates } from "../lib/transfer-states.js";
 import { closeFinishedJob } from "./transfers.js";
 import { buildFolderGroups, buildFolderSubtree, normalizeFolderName } from "../lib/folder-groups.js";
 import { recommendDuplicateDrives } from "../lib/duplicate-drive-recommendations.js";
-import { protectedFolderPatterns as loadProtectedFolderPatterns } from "../lib/protected-settings.js";
+import { currentProtectedPatterns, hiddenDetail, hiddenFolderLabel, isProtectedPath, maskProtectedActions, pathSegments } from "../lib/protected-paths.js";
 import { serializeDisk, serializeFile } from "../lib/serialize.js";
 import { recordAction, requestIdempotencyKey, runIdempotentAction } from "../lib/action-audit.js";
 import { groupAuditErrors, toCsv } from "../lib/audit-report.js";
@@ -31,6 +34,7 @@ function parseBigInt(value: number | undefined): bigint | undefined {
   return value == null ? undefined : BigInt(Math.floor(value));
 }
 
+const fileParamsSchema = z.object({ id: z.string().uuid() });
 const facetsQuerySchema = z.object({
   diskIds: z.string().max(4000).optional()
 });
@@ -129,7 +133,15 @@ function sinceDate(days: number | undefined): Date | undefined {
   return days ? new Date(Date.now() - days * 86_400_000) : undefined;
 }
 
-function auditErrorWhere(query: z.infer<typeof auditErrorsQuerySchema>): Prisma.AgentErrorWhereInput {
+// Searching the audit without the PIN must not confirm a hidden name: entries that name a protected
+// folder are left out of the results (without a search they show with their details hidden).
+function withoutProtected<Field extends string>(fields: Field[]): Array<Record<string, unknown>> {
+  return currentProtectedPatterns().flatMap((pattern) => fields.map((field) => ({
+    OR: [{ [field]: null }, { NOT: { [field]: { contains: pattern, mode: "insensitive" } } }]
+  })));
+}
+
+function auditErrorWhere(query: z.infer<typeof auditErrorsQuerySchema>, unlocked: boolean): Prisma.AgentErrorWhereInput {
   const diskIds = commaList(query.diskIds);
   const since = sinceDate(query.sinceDays);
   return {
@@ -142,12 +154,13 @@ function auditErrorWhere(query: z.infer<typeof auditErrorsQuerySchema>): Prisma.
         { message: { contains: query.q, mode: "insensitive" } },
         { relativePath: { contains: query.q, mode: "insensitive" } },
         { code: { contains: query.q, mode: "insensitive" } }
-      ]
+      ],
+      ...(unlocked ? {} : { AND: [...withoutProtected(["relativePath", "absolutePath"]), ...currentProtectedPatterns().map((pattern) => ({ NOT: { message: { contains: pattern, mode: "insensitive" as const } } }))] })
     } : {})
   };
 }
 
-function actionAuditWhere(query: { action?: string; status?: string; q?: string; sinceDays?: number }): Prisma.ActionAuditWhereInput {
+function actionAuditWhere(query: { action?: string; status?: string; q?: string; sinceDays?: number }, unlocked: boolean): Prisma.ActionAuditWhereInput {
   const since = sinceDate(query.sinceDays);
   return {
     ...(query.action ? { action: query.action } : {}),
@@ -158,7 +171,8 @@ function actionAuditWhere(query: { action?: string; status?: string; q?: string;
         { action: { contains: query.q, mode: "insensitive" } },
         { target: { contains: query.q, mode: "insensitive" } },
         { errorMessage: { contains: query.q, mode: "insensitive" } }
-      ]
+      ],
+      ...(unlocked ? {} : { AND: withoutProtected(["target", "errorMessage"]) })
     } : {})
   };
 }
@@ -184,21 +198,6 @@ function sevenDaysAgo(): Date {
   return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 }
 
-function visibleReviewSql(protectedUnlocked: boolean): Prisma.Sql {
-  return Prisma.sql`
-    AND "isPresent" = TRUE
-      AND NOT (
-        "relativePath" ILIKE '$RECYCLE.BIN'
-        OR "relativePath" ILIKE '$RECYCLE.BIN/%'
-        OR "relativePath" ILIKE '$RECYCLE.BIN\\%'
-        OR "relativePath" ILIKE 'System Volume Information'
-        OR "relativePath" ILIKE 'System Volume Information/%'
-        OR "relativePath" ILIKE 'System Volume Information\\%'
-      )
-      ${protectedPathSql(Prisma.sql`"relativePath"`, protectedUnlocked)}
-  `;
-}
-
 function reviewDiskFilterSql(diskIds: string[], filterRequested: boolean): Prisma.Sql {
   if (!filterRequested) return Prisma.empty;
   if (diskIds.length === 0) return Prisma.sql`AND FALSE`;
@@ -211,7 +210,7 @@ async function countReviewedToday(protectedUnlocked: boolean, diskIds: string[] 
     FROM "VideoFile"
     WHERE "curationStatus" IN ('keep', 'delete')
       AND "reviewedAt" >= ${startOfToday()}
-      ${visibleReviewSql(protectedUnlocked)}
+      ${visibleFilesSql(protectedUnlocked)}
       ${reviewDiskFilterSql(diskIds, filterRequested)}
   `);
   return Number(rows[0]?.count ?? 0);
@@ -223,7 +222,7 @@ async function countReviewedLast7Days(protectedUnlocked: boolean, diskIds: strin
     FROM "VideoFile"
     WHERE "curationStatus" IN ('keep', 'delete')
       AND "reviewedAt" >= ${sevenDaysAgo()}
-      ${visibleReviewSql(protectedUnlocked)}
+      ${visibleFilesSql(protectedUnlocked)}
       ${reviewDiskFilterSql(diskIds, filterRequested)}
   `);
   return Number(rows[0]?.count ?? 0);
@@ -333,7 +332,7 @@ async function recentReviewedIds(protectedUnlocked: boolean, take: number, diskI
     SELECT "id"::text AS "id"
     FROM "VideoFile"
     WHERE "curationStatus" IN ('keep', 'delete')
-      ${visibleReviewSql(protectedUnlocked)}
+      ${visibleFilesSql(protectedUnlocked)}
       ${reviewDiskFilterSql(diskIds, filterRequested)}
     ORDER BY "reviewedAt" DESC NULLS LAST, "updatedAt" DESC
     LIMIT ${take}
@@ -364,24 +363,6 @@ function categoryKeyFromLabel(label: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
   return normalized || `cat-${Date.now().toString(36)}`;
-}
-
-const hiddenRootFolders = new Set(["$recycle.bin", "system volume information"]);
-let protectedFolderPatterns = env.PROTECTED_FOLDER_PATTERNS
-  .split(",")
-  .map((item) => item.trim().toLowerCase())
-  .filter(Boolean);
-
-function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
-}
-
-function protectedPathSql(field: Prisma.Sql, protectedUnlocked: boolean): Prisma.Sql {
-  if (protectedUnlocked || protectedFolderPatterns.length === 0) return Prisma.empty;
-  return Prisma.sql`AND NOT (${Prisma.join(
-    protectedFolderPatterns.map((pattern) => Prisma.sql`${field} ILIKE ${`%${escapeLikePattern(pattern)}%`} ESCAPE '\\'`),
-    " OR "
-  )})`;
 }
 
 function randomDownloadFolderSql(folders: string[]): Prisma.Sql {
@@ -445,6 +426,21 @@ function searchTokenVariants(value: string): string[][] {
     .map((token) => expandSearchVariants(token));
 }
 
+// The videos whose name or path has every word, whatever its accents, through the trigram indexes.
+// Null when they are too many to name one by one: the general filter does it then.
+const maximumSearchedIds = 5000;
+
+async function searchedFileIds(tokens: string[]): Promise<string[] | null> {
+  const conditions = tokens.map((token) => {
+    const pattern = Prisma.sql`'%' || lower(immutable_unaccent(${escapeLikePattern(token)})) || '%'`;
+    return Prisma.sql`AND (lower(immutable_unaccent("filename")) LIKE ${pattern} OR lower(immutable_unaccent("relativePath")) LIKE ${pattern})`;
+  });
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT "id"::text AS "id" FROM "VideoFile" WHERE "isPresent" ${Prisma.join(conditions, " ")} LIMIT ${maximumSearchedIds + 1}
+  `);
+  return rows.length > maximumSearchedIds ? null : rows.map((row) => row.id);
+}
+
 function folderLabel(path: string): string {
   if (path === ".") return "Raiz del disco";
   return path.split("/").at(-1) ?? path;
@@ -452,10 +448,6 @@ function folderLabel(path: string): string {
 
 function folderDepth(path: string): number {
   return path === "." ? 0 : path.split("/").length;
-}
-
-function pathSegments(pathValue: string): string[] {
-  return pathValue.replace(/\\/g, "/").replace(/^\/+/, "").split("/").filter(Boolean);
 }
 
 function foldersFromPath(relativePath: string): string[] {
@@ -474,53 +466,52 @@ function isHiddenSystemPath(relativePath: string): boolean {
   return root ? hiddenRootFolders.has(root) : false;
 }
 
-function isProtectedPath(relativePath: string): boolean {
-  if (protectedFolderPatterns.length === 0) return false;
-  return pathSegments(relativePath).some((segment) => {
-    const normalized = segment.toLowerCase();
-    return protectedFolderPatterns.some((pattern) => normalized.includes(pattern));
-  });
-}
-
 // An audit error inside a protected folder, seen without the PIN: what failed and where (disk,
 // category, code) stays, the path and the message (which often names the file) do not.
-const protectedAuditDetail = "Detalle oculto: carpeta protegida. Desbloquéala con el PIN para verlo.";
 function maskProtectedAuditError<T extends { message: string; absolutePath: string | null; relativePath: string | null }>(error: T, unlocked: boolean): T {
   if (unlocked) return error;
   const inProtected = [error.relativePath, error.absolutePath].some((value) => value != null && isProtectedPath(value));
-  return inProtected ? { ...error, message: protectedAuditDetail, absolutePath: null, relativePath: null } : error;
+  return inProtected ? { ...error, message: hiddenDetail, absolutePath: null, relativePath: null } : error;
 }
 
 function firstProtectedFolderPath(pathValue: string): string | null {
   const parts = pathSegments(pathValue);
   const index = parts.findIndex((segment) => {
     const normalized = segment.toLowerCase();
-    return protectedFolderPatterns.some((pattern) => normalized.includes(pattern));
+    return currentProtectedPatterns().some((pattern) => normalized.includes(pattern));
   });
   return index >= 0 ? parts.slice(0, index + 1).join("/") : null;
+}
+
+// The first letter is compared before the names: exact, it settles nearly every row at a tenth of
+// the cost, and this filter goes in every query of the catalogue.
+function inHiddenRoot(name: string, initials: string[]): Prisma.VideoFileWhereInput {
+  return {
+    AND: [
+      { OR: initials.map((initial) => ({ relativePath: { startsWith: initial } })) },
+      {
+        OR: [
+          { relativePath: { equals: name, mode: "insensitive" } },
+          { relativePath: { startsWith: `${name}/`, mode: "insensitive" } },
+          { relativePath: { startsWith: `${name}\\`, mode: "insensitive" } }
+        ]
+      }
+    ]
+  };
 }
 
 function applyHiddenPathFilter(where: Prisma.VideoFileWhereInput): void {
   where.isPresent = true;
   where.AND = [
     ...((Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []) as Prisma.VideoFileWhereInput[]),
-    {
-      NOT: [
-        { relativePath: { equals: "$RECYCLE.BIN", mode: "insensitive" } },
-        { relativePath: { startsWith: "$RECYCLE.BIN/", mode: "insensitive" } },
-        { relativePath: { startsWith: "$RECYCLE.BIN\\", mode: "insensitive" } },
-        { relativePath: { equals: "System Volume Information", mode: "insensitive" } },
-        { relativePath: { startsWith: "System Volume Information/", mode: "insensitive" } },
-        { relativePath: { startsWith: "System Volume Information\\", mode: "insensitive" } }
-      ]
-    }
+    { NOT: [inHiddenRoot("$RECYCLE.BIN", ["$"]), inHiddenRoot("System Volume Information", ["S", "s"])] }
   ];
 }
 
 function protectedPathFilter(): Prisma.VideoFileWhereInput | null {
-  if (protectedFolderPatterns.length === 0) return null;
+  if (currentProtectedPatterns().length === 0) return null;
   return {
-    OR: protectedFolderPatterns.map((pattern) => ({
+    OR: currentProtectedPatterns().map((pattern) => ({
       relativePath: { contains: pattern, mode: "insensitive" }
     }))
   };
@@ -572,6 +563,22 @@ async function duplicateCandidates(where: Prisma.VideoFileWhereInput): Promise<D
   return prisma.videoFile.findMany({ where: boundedWhere, select: duplicateCandidateSelect });
 }
 
+// The groups of the whole catalogue (or of some disks), always without the protected folders.
+function eligibleDuplicateGroups(diskIds: string[] = []): Promise<DetectedDuplicateGroup[]> {
+  return duplicateGroups([currentProtectedPatterns(), [...diskIds].sort()], visibleFilesSql(false, diskIds));
+}
+
+// An answer worked out from the whole catalogue, kept as text until the catalogue changes. The key
+// says who asks (unlocked or not, and with which protected folders) and for what.
+async function sendCatalogJson(request: FastifyRequest, reply: FastifyReply, part: "folders" | "facets", key: unknown[], compute: () => Promise<unknown>) {
+  const json = await cachedJson(part, [isProtectedFolderUnlocked(request), currentProtectedPatterns(), ...key], compute);
+  return reply.type("application/json; charset=utf-8").send(json);
+}
+
+// What a list leaves out: only the detail of one video (/api/files/:id) shows its technical data,
+// and nobody reads the fingerprint. Together they were a quarter of every page of the catalogue.
+const listOmits = { ffprobeJson: true, visualFingerprint: true } as const;
+
 function fileIncludes() {
   return {
     disk: true,
@@ -595,17 +602,8 @@ async function categoryRowsForFileIds(ids: string[]): Promise<CategoryRow[]> {
   return prisma.$queryRaw<CategoryRow[]>(Prisma.sql`
     SELECT "videoFileId", "categoryKey"
     FROM "VideoFileCategory"
-    WHERE "videoFileId" IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+    WHERE "videoFileId" = ANY(${ids}::uuid[])
   `);
-}
-
-async function categoryFileIds(categoryKey: string): Promise<string[]> {
-  const rows = await prisma.$queryRaw<Array<{ videoFileId: string }>>(Prisma.sql`
-    SELECT "videoFileId"
-    FROM "VideoFileCategory"
-    WHERE "categoryKey" = ${categoryKey}
-  `);
-  return rows.map((row) => row.videoFileId);
 }
 
 async function ensureCategory(key: string, label: string, color: string, builtIn = true): Promise<void> {
@@ -620,18 +618,17 @@ async function queueDownloadsForFileIds(fileIds: string[], source = "manual"): P
   const uniqueIds = [...new Set(fileIds)];
   if (uniqueIds.length === 0) return;
   await ensureCategory("download", "A descargar", "#FC6121", true);
-  const idSql = Prisma.join(uniqueIds.map((id) => Prisma.sql`${id}::uuid`));
   await prisma.$transaction([
     prisma.$executeRaw(Prisma.sql`
       INSERT INTO "VideoFileCategory" ("videoFileId", "categoryKey")
       SELECT selected."id", 'download'
-      FROM unnest(ARRAY[${idSql}]) AS selected("id")
+      FROM unnest(${uniqueIds}::uuid[]) AS selected("id")
       ON CONFLICT DO NOTHING
     `),
     prisma.$executeRaw(Prisma.sql`
       INSERT INTO "DownloadQueue" ("videoFileId", "status", "source", "requestedAt", "updatedAt")
       SELECT selected."id", 'queued', ${source}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-      FROM unnest(ARRAY[${idSql}]) AS selected("id")
+      FROM unnest(${uniqueIds}::uuid[]) AS selected("id")
       ON CONFLICT ("videoFileId") DO UPDATE
       SET "status" = CASE
             WHEN "DownloadQueue"."status" = 'downloading' THEN "DownloadQueue"."status"
@@ -653,10 +650,9 @@ async function queueDownloadsForFileIds(fileIds: string[], source = "manual"): P
 async function removeQueuedDownloadsForFileIds(fileIds: string[]): Promise<void> {
   const uniqueIds = [...new Set(fileIds)];
   if (uniqueIds.length === 0) return;
-  const idSql = Prisma.join(uniqueIds.map((id) => Prisma.sql`${id}::uuid`));
   await prisma.$executeRaw(Prisma.sql`
     DELETE FROM "DownloadQueue"
-    WHERE "videoFileId" IN (${idSql}) AND "status" IN ('queued', 'failed')
+    WHERE "videoFileId" = ANY(${uniqueIds}::uuid[]) AND "status" IN ('queued', 'failed')
   `);
 }
 
@@ -673,7 +669,9 @@ async function attachCategoryKeys<T extends { id: string; curationStatus: string
   const rows = await categoryRowsForFileIds(files.map((file) => file.id));
   const byFileId = new Map<string, string[]>();
   for (const row of rows) {
-    byFileId.set(row.videoFileId, [...(byFileId.get(row.videoFileId) ?? []), row.categoryKey]);
+    const keys = byFileId.get(row.videoFileId);
+    if (keys) keys.push(row.categoryKey);
+    else byFileId.set(row.videoFileId, [row.categoryKey]);
   }
 
   return files.map((file) => ({
@@ -808,10 +806,9 @@ async function catalogFilter(
     videoCodec: query.codec ? { contains: query.codec, mode: "insensitive" } : undefined
   };
   if (query.curationStatus) {
-    const taggedIds = await categoryFileIds(query.curationStatus);
     where.OR = [
       { curationStatus: query.curationStatus },
-      ...(taggedIds.length > 0 ? [{ id: { in: taggedIds } }] : [])
+      { categories: { some: { categoryKey: query.curationStatus } } }
     ];
   }
 
@@ -819,7 +816,10 @@ async function catalogFilter(
   if (!protectedUnlocked) applyProtectedPathFilter(where);
 
   const queryTokens = query.q ? searchTokenVariants(query.q) : [];
-  if (queryTokens.length > 0) {
+  const found = queryTokens.length > 0 ? await searchedFileIds(queryTokens.map(([token]) => token)) : null;
+  if (found) {
+    where.id = { in: found };
+  } else if (queryTokens.length > 0) {
     const searchFilters: Prisma.VideoFileWhereInput[] = queryTokens.map((variants) => ({
       OR: variants.flatMap<Prisma.VideoFileWhereInput>((token) => [
         { filename: { contains: token, mode: "insensitive" } },
@@ -853,12 +853,14 @@ async function catalogFilter(
 
   let detectedDuplicateCountById: Map<string, number> | null = null;
   if (query.duplicateOnly) {
-    const detectedGroups = findDuplicateGroups(await duplicateCandidates(duplicateEligibleWhere()));
+    const detectedGroups = await eligibleDuplicateGroups();
     detectedDuplicateCountById = new Map(
       detectedGroups.flatMap((group) => group.fileIds.map((id) => [id, group.count] as const))
     );
     applyProtectedPathFilter(where);
-    where.id = { in: [...detectedDuplicateCountById.keys()] };
+    const duplicateIds = [...detectedDuplicateCountById.keys()];
+    const searched = found && new Set(found);
+    where.id = { in: searched ? duplicateIds.filter((id) => searched.has(id)) : duplicateIds };
   }
 
   // The id breaks ties, so the grid and «next» in the player follow exactly the same order.
@@ -871,10 +873,6 @@ async function catalogFilter(
 }
 
 export async function catalogRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook("preHandler", async () => {
-    protectedFolderPatterns = (await loadProtectedFolderPatterns()).map((pattern) => pattern.toLowerCase());
-  });
-
   app.get("/thumbnails/:diskId/:videoFileId/:filename", { preHandler: requireWebAuth }, async (request, reply) => {
     const params = thumbnailParamsSchema.parse(request.params);
     const relativePath = path.posix.join(params.diskId, params.videoFileId, params.filename);
@@ -1008,7 +1006,8 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, deleted, thumbnailFilesRemoved };
   });
 
-  app.get("/api/admin/disks/overview", { preHandler: requireWebAuth }, async () => {
+  app.get("/api/admin/disks/overview", { preHandler: requireWebAuth }, async (request) => {
+    const unlocked = isProtectedFolderUnlocked(request);
     const disks = await prisma.disk.findMany({
       include: {
         _count: { select: { scans: true, agentErrors: true, deletionRecords: true } },
@@ -1049,6 +1048,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
           attemptedAt: true,
           completedAt: true,
           filename: true,
+          relativePath: true,
           sizeBytes: true
         }
       }),
@@ -1079,7 +1079,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
             occurredAt: record.completedAt ?? record.attemptedAt,
             fileCount: null,
             errorCount: null,
-            filename: record.filename,
+            filename: unlocked || !isProtectedPath(record.relativePath) ? record.filename : hiddenFolderLabel,
             sizeBytes: Number(record.sizeBytes)
           }))
         ]
@@ -1184,116 +1184,109 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
 
   // Every folder on the chosen disks, by name, for the catalog's «Carpetas» view: the same files
   // the catalog shows (no system folders; protected ones only once the PIN unlocked them).
-  app.get("/api/folders", { preHandler: requireWebAuth }, async (request) => {
+  app.get("/api/folders", { preHandler: requireWebAuth }, async (request, reply) => {
     const query = foldersQuerySchema.parse(request.query);
     const protectedUnlocked = isProtectedFolderUnlocked(request);
     const onlyProtected = query.protected === "1";
     if (onlyProtected && !protectedUnlocked) return { folders: [], disks: [], protectedUnlocked };
-  const diskIds = commaList(query.diskIds);
-    const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
-    applyHiddenPathFilter(where);
-    const files = await prisma.videoFile.findMany({ where, select: { diskId: true, relativePath: true, sizeBytes: true } });
-    const visible = files.filter((file) => {
-      if (isHiddenSystemPath(file.relativePath)) return false;
-      const protectedFolder = firstProtectedFolderPath(file.relativePath);
-      return onlyProtected ? protectedFolder !== null : protectedUnlocked || !protectedFolder;
+    const diskIds = commaList(query.diskIds);
+    return sendCatalogJson(request, reply, "folders", ["folders", onlyProtected, diskIds], async () => {
+      const files = await placedFiles(protectedUnlocked, diskIds);
+      const visible = files.filter((file) => {
+        const protectedFolder = firstProtectedFolderPath(file.relativePath);
+        return onlyProtected ? protectedFolder !== null : protectedUnlocked || !protectedFolder;
+      });
+      const folders = buildFolderIndex(visible);
+      const usedDiskIds = [...new Set(folders.flatMap((folder) => folder.diskIds))];
+      const disks = await prisma.disk.findMany({ where: { id: { in: usedDiskIds } }, select: { id: true, name: true } });
+      return { folders, disks, protectedUnlocked };
     });
-    const folders = buildFolderIndex(visible);
-    const usedDiskIds = [...new Set(folders.flatMap((folder) => folder.diskIds))];
-    const disks = await prisma.disk.findMany({ where: { id: { in: usedDiskIds } }, select: { id: true, name: true } });
-    return { folders, disks, protectedUnlocked };
   });
 
-  app.get("/api/facets", { preHandler: requireWebAuth }, async (request) => {
+  app.get("/api/facets", { preHandler: requireWebAuth }, async (request, reply) => {
     const query = facetsQuerySchema.parse(request.query);
     const protectedUnlocked = isProtectedFolderUnlocked(request);
-  const diskIds = commaList(query.diskIds);
-    const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
-    applyHiddenPathFilter(where);
-    const files = await prisma.videoFile.findMany({
-      where,
-      select: {
-        id: true,
-        filename: true,
-        extension: true,
-        relativePath: true,
-        curationStatus: true
+    const diskIds = commaList(query.diskIds);
+    return sendCatalogJson(request, reply, "facets", ["facets", diskIds], async () => {
+      // The protected ones too: a locked folder is listed, closed and with its count.
+      const [files, categoryRows] = await Promise.all([
+        facetFiles(true, diskIds),
+        prisma.videoFileCategory.findMany({ select: { videoFileId: true, categoryKey: true } })
+      ]);
+      const categoryRowsByFileId = new Map<string, string[]>();
+      for (const row of categoryRows) {
+        const keys = categoryRowsByFileId.get(row.videoFileId);
+        if (keys) keys.push(row.categoryKey);
+        else categoryRowsByFileId.set(row.videoFileId, [row.categoryKey]);
       }
+
+      const folderCounts = new Map<string, number>();
+      const tagCounts = new Map<string, number>();
+      const extensionCounts = new Map<string, number>();
+      const curationCounts = new Map<string, number>();
+
+      for (const file of files) {
+        const protectedFolder = firstProtectedFolderPath(file.relativePath);
+        const visibleFolderSource = protectedFolder && !protectedUnlocked ? `${protectedFolder}/__locked__` : file.relativePath;
+
+        for (const folder of foldersFromPath(visibleFolderSource)) {
+          folderCounts.set(folder, (folderCounts.get(folder) ?? 0) + 1);
+        }
+
+        if (protectedFolder && !protectedUnlocked) continue;
+
+        const categoryKeys = (categoryRowsByFileId.get(file.id) ?? []).length > 0
+          ? categoryRowsByFileId.get(file.id)!
+          : file.curationStatus !== "none"
+            ? [file.curationStatus]
+            : [];
+        for (const categoryKey of categoryKeys) {
+          curationCounts.set(categoryKey, (curationCounts.get(categoryKey) ?? 0) + 1);
+        }
+
+        if (file.extension) {
+          extensionCounts.set(file.extension, (extensionCounts.get(file.extension) ?? 0) + 1);
+        }
+
+        for (const tag of tagsFromFilename(file.filename)) {
+          tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+        }
+      }
+
+      const folders = [...folderCounts.entries()]
+        .map(([path, count]) => ({
+          path,
+          label: folderLabel(path),
+          depth: folderDepth(path),
+          count,
+          locked: !protectedUnlocked && isProtectedPath(path)
+        }))
+        .sort((a, b) => a.path.localeCompare(b.path))
+        .slice(0, 300);
+
+      const tags = [...tagCounts.entries()]
+        .map(([tag, count]) => ({ tag, count }))
+        .filter((item) => item.count > 1)
+        .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+        .slice(0, 100);
+
+      const extensions = [...extensionCounts.entries()]
+        .map(([extension, count]) => ({ extension, count }))
+        .sort((a, b) => a.extension.localeCompare(b.extension));
+
+      const categories = await prisma.curationCategory.findMany({
+        orderBy: [{ builtIn: "desc" }, { label: "asc" }]
+      });
+      const curationStatuses = categories.map((category) => ({
+        key: category.key,
+        label: category.label,
+        color: category.color,
+        builtIn: category.builtIn,
+        count: curationCounts.get(category.key) ?? 0
+      }));
+
+      return { folders, tags, extensions, curationStatuses, protectedUnlocked };
     });
-    const categoryRows = await categoryRowsForFileIds(files.map((file) => file.id));
-    const categoryRowsByFileId = new Map<string, string[]>();
-    for (const row of categoryRows) {
-      categoryRowsByFileId.set(row.videoFileId, [...(categoryRowsByFileId.get(row.videoFileId) ?? []), row.categoryKey]);
-    }
-
-    const folderCounts = new Map<string, number>();
-    const tagCounts = new Map<string, number>();
-    const extensionCounts = new Map<string, number>();
-    const curationCounts = new Map<string, number>();
-
-    for (const file of files) {
-      if (isHiddenSystemPath(file.relativePath)) continue;
-
-      const protectedFolder = firstProtectedFolderPath(file.relativePath);
-      const visibleFolderSource = protectedFolder && !protectedUnlocked ? `${protectedFolder}/__locked__` : file.relativePath;
-
-      for (const folder of foldersFromPath(visibleFolderSource)) {
-        folderCounts.set(folder, (folderCounts.get(folder) ?? 0) + 1);
-      }
-
-      if (protectedFolder && !protectedUnlocked) continue;
-
-      const categoryKeys = (categoryRowsByFileId.get(file.id) ?? []).length > 0
-        ? categoryRowsByFileId.get(file.id)!
-        : file.curationStatus !== "none"
-          ? [file.curationStatus]
-          : [];
-      for (const categoryKey of categoryKeys) {
-        curationCounts.set(categoryKey, (curationCounts.get(categoryKey) ?? 0) + 1);
-      }
-
-      if (file.extension) {
-        extensionCounts.set(file.extension, (extensionCounts.get(file.extension) ?? 0) + 1);
-      }
-
-      for (const tag of tagsFromFilename(file.filename)) {
-        tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-      }
-    }
-
-    const folders = [...folderCounts.entries()]
-      .map(([path, count]) => ({
-        path,
-        label: folderLabel(path),
-        depth: folderDepth(path),
-        count,
-        locked: !protectedUnlocked && isProtectedPath(path)
-      }))
-      .sort((a, b) => a.path.localeCompare(b.path))
-      .slice(0, 300);
-
-    const tags = [...tagCounts.entries()]
-      .map(([tag, count]) => ({ tag, count }))
-      .filter((item) => item.count > 1)
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
-      .slice(0, 100);
-
-    const extensions = [...extensionCounts.entries()]
-      .map(([extension, count]) => ({ extension, count }))
-      .sort((a, b) => a.extension.localeCompare(b.extension));
-
-    const categories = await prisma.curationCategory.findMany({
-      orderBy: [{ builtIn: "desc" }, { label: "asc" }]
-    });
-    const curationStatuses = categories.map((category) => ({
-      key: category.key,
-      label: category.label,
-      color: category.color,
-      builtIn: category.builtIn,
-      count: curationCounts.get(category.key) ?? 0
-    }));
-
-    return { folders, tags, extensions, curationStatuses, protectedUnlocked };
   });
 
   app.get("/api/files", { preHandler: requireWebAuth }, async (request, reply) => {
@@ -1327,6 +1320,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       const pageIds = matchingIds.slice(skip, skip + query.pageSize);
       const filesById = await prisma.videoFile.findMany({
         where: { id: { in: pageIds } },
+        omit: listOmits,
         include: fileIncludes()
       });
 
@@ -1335,17 +1329,18 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       total = matchingIds.length;
     } else {
       let sum;
-      [total, sum, files] = await Promise.all([
-        prisma.videoFile.count({ where }),
-        prisma.videoFile.aggregate({ where, _sum: { sizeBytes: true } }),
+      [sum, files] = await Promise.all([
+        prisma.videoFile.aggregate({ where, _count: { _all: true }, _sum: { sizeBytes: true } }),
         prisma.videoFile.findMany({
           where,
+          omit: listOmits,
           include: fileIncludes(),
           orderBy,
           skip,
           take: query.pageSize
         })
       ]);
+      total = sum._count._all;
       totalBytes = Number(sum._sum.sizeBytes ?? 0n);
     }
 
@@ -1477,7 +1472,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get("/api/files/:id", { preHandler: requireWebAuth }, async (request, reply) => {
-    const { id } = request.params as { id: string };
+    const { id } = fileParamsSchema.parse(request.params);
     const protectedUnlocked = isProtectedFolderUnlocked(request);
     const file = await prisma.videoFile.findUnique({
       where: { id },
@@ -1552,56 +1547,43 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.get("/api/folder-usage", { preHandler: requireWebAuth }, async (request) => {
-    const query = diskIdsQuerySchema.parse(request.query);
-    const protectedUnlocked = isProtectedFolderUnlocked(request);
-  const diskIds = commaList(query.diskIds);
-    const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
-    applyHiddenPathFilter(where);
-    if (!protectedUnlocked) applyProtectedPathFilter(where);
-
-    const files = await prisma.videoFile.findMany({
-      where,
-      select: {
-        diskId: true,
-        relativePath: true,
-        sizeBytes: true,
-        folderSizeBytes: true,
-        disk: { select: { name: true } }
+  app.get("/api/folder-usage", { preHandler: requireWebAuth }, async (request, reply) => {
+    const diskIds = commaList(diskIdsQuerySchema.parse(request.query).diskIds);
+    return sendCatalogJson(request, reply, "folders", ["usage", diskIds], async () => {
+      const files = await placedFiles(isProtectedFolderUnlocked(request), diskIds);
+      const folders = new Map<string, { diskId: string; diskName: string; folder: string; sizeBytes: number; fileCount: number; estimated: boolean }>();
+      for (const file of files) {
+        const parts = pathSegments(file.relativePath);
+        const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : ".";
+        const key = `${file.diskId}:${folder}`;
+        const existing = folders.get(key) ?? {
+          diskId: file.diskId,
+          diskName: file.diskName,
+          folder,
+          sizeBytes: 0,
+          fileCount: 0,
+          estimated: true
+        };
+        existing.fileCount += 1;
+        if (file.folderSizeBytes != null) {
+          existing.sizeBytes = Math.max(existing.sizeBytes, file.folderSizeBytes);
+          existing.estimated = false;
+        } else if (existing.estimated) {
+          existing.sizeBytes += file.sizeBytes;
+        }
+        folders.set(key, existing);
       }
-    });
 
-    const folders = new Map<string, { diskId: string; diskName: string; folder: string; sizeBytes: number; fileCount: number; estimated: boolean }>();
-    for (const file of files) {
-      const parts = pathSegments(file.relativePath);
-      const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : ".";
-      const key = `${file.diskId}:${folder}`;
-      const existing = folders.get(key) ?? {
-        diskId: file.diskId,
-        diskName: file.disk.name,
-        folder,
-        sizeBytes: 0,
-        fileCount: 0,
-        estimated: true
+      return {
+        folders: [...folders.values()].sort((a, b) => b.sizeBytes - a.sizeBytes).slice(0, 120)
       };
-      existing.fileCount += 1;
-      if (file.folderSizeBytes != null) {
-        existing.sizeBytes = Math.max(existing.sizeBytes, Number(file.folderSizeBytes));
-        existing.estimated = false;
-      } else if (existing.estimated) {
-        existing.sizeBytes += Number(file.sizeBytes);
-      }
-      folders.set(key, existing);
-    }
-
-    return {
-      folders: [...folders.values()].sort((a, b) => b.sizeBytes - a.sizeBytes).slice(0, 120)
-    };
+    });
   });
 
   app.get("/api/audit/errors", { preHandler: requireWebAuth }, async (request) => {
     const query = auditErrorsQuerySchema.parse(request.query);
-    const where = auditErrorWhere(query);
+    const unlocked = isProtectedFolderUnlocked(request);
+    const where = auditErrorWhere(query, unlocked);
     const grouped = query.grouped === "true";
     const [summary, total, errors] = await Promise.all([
       prisma.agentError.groupBy({
@@ -1625,7 +1607,6 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         })
       })
     ]);
-    const unlocked = isProtectedFolderUnlocked(request);
     const page = (grouped ? errors : errors.slice(0, query.limit)).map((error) => maskProtectedAuditError(error, unlocked));
     const rows = page.map((error) => ({
       id: error.id,
@@ -1655,13 +1636,14 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/api/audit/actions", { preHandler: requireWebAuth }, async (request) => {
     const query = actionAuditQuerySchema.parse(request.query);
+    const unlocked = isProtectedFolderUnlocked(request);
     const actions = await prisma.actionAudit.findMany({
-      where: actionAuditWhere(query),
+      where: actionAuditWhere(query, unlocked),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {})
     });
-    const page = actions.slice(0, query.limit);
+    const page = await maskProtectedActions(actions.slice(0, query.limit), unlocked);
     return {
       actions: page.map((item) => ({
         id: item.id,
@@ -1687,29 +1669,29 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/api/audit/export", { preHandler: requireWebAuth }, async (request, reply) => {
     const query = auditExportQuerySchema.parse(request.query);
+    const unlocked = isProtectedFolderUnlocked(request);
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     let csv: string;
     if (query.type === "errors") {
       const errors = await prisma.agentError.findMany({
-        where: auditErrorWhere(query),
+        where: auditErrorWhere(query, unlocked),
         include: { disk: { select: { name: true } } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: maximumAuditExportRows
       });
-      const unlocked = isProtectedFolderUnlocked(request);
       csv = toCsv(
         ["createdAt", "disk", "category", "phase", "code", "message", "relativePath"],
         errors.map((error) => maskProtectedAuditError(error, unlocked)).map((error) => [error.createdAt, error.disk.name, error.category, error.phase, error.code, error.message, error.relativePath])
       );
     } else {
       const actions = await prisma.actionAudit.findMany({
-        where: actionAuditWhere(query),
+        where: actionAuditWhere(query, unlocked),
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: maximumAuditExportRows
       });
       csv = toCsv(
         ["createdAt", "action", "status", "actorType", "actorId", "target", "errorCode", "errorMessage", "completedAt"],
-        actions.map((item) => [item.createdAt, item.action, item.status, item.actorType, item.actorId, item.target, item.errorCode, item.errorMessage, item.completedAt])
+        (await maskProtectedActions(actions, unlocked)).map((item) => [item.createdAt, item.action, item.status, item.actorType, item.actorId, item.target, item.errorCode, item.errorMessage, item.completedAt])
       );
     }
     return reply
@@ -1718,34 +1700,17 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       .send(csv);
   });
 
-  app.get("/api/folder-usage/tree", { preHandler: requireWebAuth }, async (request) => {
+  app.get("/api/folder-usage/tree", { preHandler: requireWebAuth }, async (request, reply) => {
     const query = folderTreeQuerySchema.parse(request.query);
-    const protectedUnlocked = isProtectedFolderUnlocked(request);
-  const diskIds = commaList(query.diskIds);
-    const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
-    applyHiddenPathFilter(where);
-    if (!protectedUnlocked) applyProtectedPathFilter(where);
-    const files = await prisma.videoFile.findMany({
-      where,
-      select: { diskId: true, relativePath: true, sizeBytes: true, disk: { select: { name: true } } }
-    });
-    return folderTreeLevel(
-      files.map((file) => ({ diskId: file.diskId, diskName: file.disk.name, relativePath: file.relativePath, sizeBytes: Number(file.sizeBytes) })),
-      query.prefix ?? ""
-    );
+    const diskIds = commaList(query.diskIds);
+    const prefix = query.prefix ?? "";
+    return sendCatalogJson(request, reply, "folders", ["tree", diskIds, prefix], async () =>
+      folderTreeLevel(await placedFiles(isProtectedFolderUnlocked(request), diskIds), prefix));
   });
 
-  app.get("/api/folder-groups", { preHandler: requireWebAuth }, async (request) => {
-    const query = diskIdsQuerySchema.parse(request.query);
-  const diskIds = commaList(query.diskIds);
-    const where: Prisma.VideoFileWhereInput = diskIds.length > 0 ? { diskId: { in: diskIds } } : {};
-    applyHiddenPathFilter(where);
-    if (!isProtectedFolderUnlocked(request)) applyProtectedPathFilter(where);
-    const [files, excludedNames, disks] = await Promise.all([
-      prisma.videoFile.findMany({
-        where,
-        select: { diskId: true, relativePath: true, sizeBytes: true, disk: { select: { name: true } } }
-      }),
+  app.get("/api/folder-groups", { preHandler: requireWebAuth }, async (request, reply) => {
+    const diskIds = commaList(diskIdsQuerySchema.parse(request.query).diskIds);
+    const [excludedNames, disks] = await Promise.all([
       folderGroupExclusions(),
       prisma.disk.findMany({
         where: { ...(diskIds.length > 0 ? { id: { in: diskIds } } : {}), freeBytes: { not: null } },
@@ -1753,15 +1718,13 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         orderBy: { name: "asc" }
       })
     ]);
-    return {
+    // Free space of the selected drives (last scan or live report), drawn on the map in one color.
+    const free = disks.filter((disk) => Number(disk.freeBytes) > 0).map((disk) => ({ diskId: disk.id, diskName: disk.name, driveLetter: disk.driveLetter, freeBytes: Number(disk.freeBytes) }));
+    return sendCatalogJson(request, reply, "folders", ["groups", diskIds, excludedNames, free], async () => ({
       excludedNames,
-      // Free space of the selected drives (last scan or live report), drawn on the map in one color.
-      free: disks.filter((disk) => Number(disk.freeBytes) > 0).map((disk) => ({ diskId: disk.id, diskName: disk.name, driveLetter: disk.driveLetter, freeBytes: Number(disk.freeBytes) })),
-      ...buildFolderGroups(
-        files.map((file) => ({ diskId: file.diskId, diskName: file.disk.name, relativePath: file.relativePath, sizeBytes: Number(file.sizeBytes) })),
-        { excludedNames }
-      )
-    };
+      free,
+      ...buildFolderGroups(await placedFiles(isProtectedFolderUnlocked(request), diskIds), { excludedNames })
+    }));
   });
 
   // Exploring Uso por carpeta: the tree of one folder (or of same-named folders), any depth.
@@ -1786,7 +1749,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     });
     const inside = (await filesUnderLocations(request, locations)).filter((file) => !body.direct || directlyIn(file));
     const largest = [...inside].sort((left, right) => right.sizeBytes - left.sizeBytes).slice(0, folderFilesLimit);
-    const records = await prisma.videoFile.findMany({ where: { id: { in: largest.map((file) => file.id) } }, include: fileIncludes() });
+    const records = await prisma.videoFile.findMany({ where: { id: { in: largest.map((file) => file.id) } }, omit: listOmits, include: fileIncludes() });
     const byId = new Map((await attachCategoryKeys(records)).map((file) => [file.id, file]));
     return {
       total: inside.length,
@@ -1854,7 +1817,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.patch("/api/files/:id/curation", { preHandler: requireWebAuth }, async (request, reply) => {
-    const { id } = request.params as { id: string };
+    const { id } = fileParamsSchema.parse(request.params);
     const body = z.object({ curationStatus: curationStatusSchema }).parse(request.body);
     if (body.curationStatus !== "none") {
       const category = await prisma.curationCategory.findUnique({ where: { key: body.curationStatus } });
@@ -1920,7 +1883,6 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(403).send({ message: "PIN required" });
     }
 
-    const idSql = Prisma.join(uniqueIds.map((id) => Prisma.sql`${id}::uuid`));
     if (body.enabled) {
       if (key === "download") {
         await queueDownloadsForFileIds(uniqueIds, "manual");
@@ -1929,7 +1891,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
           prisma.$executeRaw(Prisma.sql`
             INSERT INTO "VideoFileCategory" ("videoFileId", "categoryKey")
             SELECT selected."id", ${key}
-            FROM unnest(ARRAY[${idSql}]) AS selected("id")
+            FROM unnest(${uniqueIds}::uuid[]) AS selected("id")
             ON CONFLICT DO NOTHING
           `),
           ...(key === "keep" || key === "delete"
@@ -1941,7 +1903,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
                 prisma.$executeRaw(Prisma.sql`
                   UPDATE "VideoFile"
                   SET "reviewedAt" = ${new Date()}
-                  WHERE "id" IN (${idSql})
+                  WHERE "id" = ANY(${uniqueIds}::uuid[])
                 `)
               ]
             : [])
@@ -1951,7 +1913,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       await prisma.$transaction([
         prisma.$executeRaw(Prisma.sql`
           DELETE FROM "VideoFileCategory"
-          WHERE "videoFileId" IN (${idSql}) AND "categoryKey" = ${key}
+          WHERE "videoFileId" = ANY(${uniqueIds}::uuid[]) AND "categoryKey" = ${key}
         `),
         ...(key === "keep" || key === "delete"
           ? [
@@ -1962,7 +1924,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
               prisma.$executeRaw(Prisma.sql`
                 UPDATE "VideoFile"
                 SET "reviewedAt" = NULL
-                WHERE "id" IN (${idSql}) AND "curationStatus" = 'none'
+                WHERE "id" = ANY(${uniqueIds}::uuid[]) AND "curationStatus" = 'none'
               `)
             ]
           : [])
@@ -2149,6 +2111,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       appMetricValue("review_freed_bytes"),
       prisma.videoFile.findMany({
         where: pendingWhere,
+        omit: listOmits,
         include: fileIncludes(),
         orderBy: { updatedAt: "desc" },
         take: 24
@@ -2159,6 +2122,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     const recentFiles = recentIds.length
       ? (await prisma.videoFile.findMany({
           where: { id: { in: recentIds } },
+          omit: listOmits,
           include: fileIncludes()
         })).sort((a, b) => (recentOrder.get(a.id) ?? 0) - (recentOrder.get(b.id) ?? 0))
       : [];
@@ -2256,9 +2220,9 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         take: limit
       }),
       prisma.deletionRecord.findMany({
-        where: protectedUnlocked || protectedFolderPatterns.length === 0
+        where: protectedUnlocked || currentProtectedPatterns().length === 0
           ? undefined
-          : { NOT: { OR: protectedFolderPatterns.map((pattern) => ({ relativePath: { contains: pattern, mode: "insensitive" } })) } },
+          : { NOT: { OR: currentProtectedPatterns().map((pattern) => ({ relativePath: { contains: pattern, mode: "insensitive" } })) } },
         orderBy: { attemptedAt: "desc" },
         take: limit
       }),
@@ -2590,15 +2554,14 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       const ids = rows.map((row) => row.videoFileId);
       if (ids.length === 0) return { ok: true, cleared: 0 };
 
-      const idSql = Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`));
       await prisma.$transaction([
         prisma.$executeRaw(Prisma.sql`
           DELETE FROM "VideoFileCategory"
-          WHERE "videoFileId" IN (${idSql}) AND "categoryKey" = 'download'
+          WHERE "videoFileId" = ANY(${ids}::uuid[]) AND "categoryKey" = 'download'
         `),
         prisma.$executeRaw(Prisma.sql`
           DELETE FROM "DownloadQueue"
-          WHERE "videoFileId" IN (${idSql}) AND "status" IN ('queued', 'failed')
+          WHERE "videoFileId" = ANY(${ids}::uuid[]) AND "status" IN ('queued', 'failed')
         `)
       ]);
 
@@ -2629,24 +2592,23 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   app.post("/api/downloads/queue/remove", { preHandler: requireWebAuth }, async (request) => {
     const body = downloadQueueRemoveSchema.parse(request.body);
     const uniqueIds = [...new Set(body.queueIds)];
-    const idSql = Prisma.join(uniqueIds.map((id) => Prisma.sql`${id}::uuid`));
     const rows = await prisma.$queryRaw<Array<{ id: string; videoFileId: string }>>(Prisma.sql`
       SELECT "id"::text AS "id", "videoFileId"::text AS "videoFileId"
       FROM "DownloadQueue"
-      WHERE "id" IN (${idSql}) AND "status" IN ('queued', 'failed')
+      WHERE "id" = ANY(${uniqueIds}::uuid[]) AND "status" IN ('queued', 'failed')
     `);
     if (rows.length === 0) return { ok: true, removed: 0, skipped: uniqueIds.length };
 
-    const removableQueueIds = Prisma.join(rows.map((row) => Prisma.sql`${row.id}::uuid`));
-    const removableFileIds = Prisma.join(rows.map((row) => Prisma.sql`${row.videoFileId}::uuid`));
+    const removableQueueIds = rows.map((row) => row.id);
+    const removableFileIds = rows.map((row) => row.videoFileId);
     await prisma.$transaction([
       prisma.$executeRaw(Prisma.sql`
         DELETE FROM "VideoFileCategory"
-        WHERE "videoFileId" IN (${removableFileIds}) AND "categoryKey" = 'download'
+        WHERE "videoFileId" = ANY(${removableFileIds}::uuid[]) AND "categoryKey" = 'download'
       `),
       prisma.$executeRaw(Prisma.sql`
         DELETE FROM "DownloadQueue"
-        WHERE "id" IN (${removableQueueIds}) AND "status" IN ('queued', 'failed')
+        WHERE "id" = ANY(${removableQueueIds}::uuid[]) AND "status" IN ('queued', 'failed')
       `)
     ]);
 
@@ -2745,8 +2707,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/duplicates/by-size", { preHandler: requireWebAuth }, async (request) => {
     const query = diskIdsQuerySchema.parse(request.query);
   const diskIds = commaList(query.diskIds);
-    const where = duplicateEligibleWhere(diskIds.length > 0 ? { diskId: { in: diskIds } } : {});
-    const detectedGroups = findDuplicateGroups(await duplicateCandidates(where)).slice(0, maximumDuplicateGroups);
+    const detectedGroups = (await eligibleDuplicateGroups(diskIds)).slice(0, maximumDuplicateGroups);
     let remainingFileBudget = maximumDuplicateFilesPerResponse;
     const groups = detectedGroups.flatMap((group) => {
       const fileIds = group.fileIds.slice(0, Math.min(maximumDuplicateFilesPerGroup, remainingFileBudget));
@@ -2757,6 +2718,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
     const files = fileIds.length > 0
       ? await prisma.videoFile.findMany({
           where: duplicateEligibleWhere({ id: { in: fileIds } }),
+          omit: listOmits,
           include: {
             disk: true,
             thumbnails: { orderBy: { kind: "asc" }, take: 1 }
@@ -2786,15 +2748,11 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   app.get("/api/duplicates/recommended-disks", { preHandler: requireWebAuth }, async (request) => {
     const query = diskIdsQuerySchema.parse(request.query);
   const diskIds = commaList(query.diskIds);
-    const where = duplicateEligibleWhere(diskIds.length > 0 ? { diskId: { in: diskIds } } : {});
-    where.AND = [
-      ...((Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []) as Prisma.VideoFileWhereInput[]),
-      { sizeBytes: { gt: 0 } }
-    ];
-
+    const groups = await eligibleDuplicateGroups(diskIds);
     const [files, presence] = await Promise.all([
       prisma.videoFile.findMany({
-        where,
+        // Only the files in a group take part; the filter stays, in case one has just been moved.
+        where: duplicateEligibleWhere({ id: { in: groups.flatMap((group) => group.fileIds) } }),
         select: {
           ...duplicateCandidateSelect,
           diskId: true,
@@ -2835,7 +2793,8 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
         curationStatus: file.curationStatus,
         categoryKeys: file.categories.map((category) => category.categoryKey)
       })),
-      new Set(presence.mountedDiskIds)
+      new Set(presence.mountedDiskIds),
+      groups
     );
   });
 
@@ -2901,32 +2860,29 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get("/api/stats", { preHandler: requireWebAuth }, async (request) => {
-    const visibleWhere: Prisma.VideoFileWhereInput = {};
-    applyHiddenPathFilter(visibleWhere);
-    if (!isProtectedFolderUnlocked(request)) applyProtectedPathFilter(visibleWhere);
-
-    const [diskCount, fileCount, totalSize, duplicateCandidateFiles, markedForDeletion, activeTransferJobs] = await Promise.all([
+    const unlocked = isProtectedFolderUnlocked(request);
+    const [diskCount, totals, groups, markedForDeletion, activeTransferJobs] = await Promise.all([
       prisma.disk.count(),
-      prisma.videoFile.count({ where: visibleWhere }),
-      prisma.videoFile.aggregate({ where: visibleWhere, _sum: { sizeBytes: true } }),
-      duplicateCandidates(duplicateEligibleWhere()),
-      prisma.videoFile.findMany({
-        where: duplicateEligibleWhere({
-          OR: [{ curationStatus: "delete" }, { categories: { some: { categoryKey: "delete" } } }]
-        }),
-        select: { id: true }
-      }),
+      prisma.$queryRaw<Array<{ files: number; bytes: number }>>(Prisma.sql`
+        SELECT COUNT(*)::int AS "files", COALESCE(SUM("sizeBytes"), 0)::float8 AS "bytes"
+        FROM "VideoFile" WHERE TRUE ${visibleFilesSql(unlocked)}
+      `),
+      // Same detection as the Duplicates view, so the counters always match what it lists.
+      eligibleDuplicateGroups(),
+      prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT "id"::text AS "id" FROM "VideoFile" WHERE "curationStatus" = 'delete' AND "isPresent"
+        UNION
+        SELECT "videoFileId"::text FROM "VideoFileCategory" WHERE "categoryKey" = 'delete'
+      `),
       prisma.transferJob.count({ where: { items: { some: { state: { in: unfinishedStates } } } } })
     ]);
-    // Same detection as the Duplicates view, so the counters always match what it lists.
-    const duplicateGroups = findDuplicateGroups(duplicateCandidateFiles);
 
     return {
       diskCount,
-      fileCount,
-      totalBytes: Number(totalSize._sum.sizeBytes ?? 0n),
-      duplicateGroupCount: duplicateGroups.length,
-      pendingDuplicateGroupCount: countPendingDuplicateGroups(duplicateGroups, new Set(markedForDeletion.map((file) => file.id))),
+      fileCount: totals[0].files,
+      totalBytes: totals[0].bytes,
+      duplicateGroupCount: groups.length,
+      pendingDuplicateGroupCount: countPendingDuplicateGroups(groups, new Set(markedForDeletion.map((file) => file.id))),
       activeTransferJobs
     };
   });

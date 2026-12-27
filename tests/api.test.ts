@@ -22,6 +22,7 @@ const { buildApp } = await import("../apps/server/src/app.ts");
 const { prisma } = await import("../apps/server/src/lib/prisma.ts");
 const { clearProtectedSettingsCache } = await import("../apps/server/src/lib/protected-settings.ts");
 const { forgetLastAutoGroupPass } = await import("../apps/server/src/routes/transfers.ts");
+const { resetActivity } = await import("../apps/server/src/lib/companion-activity.ts");
 const app = await buildApp({ logger: false });
 let liveServerUrl: string | null = null;
 test.after(async () => {
@@ -1616,6 +1617,8 @@ test("the Companion reports live activity and the free space of connected drives
   const disk = await prisma.disk.create({ data: { name: `Vivo ${suffix}`, volumeId: `live-${suffix}`, totalBytes: 1000n, freeBytes: 10n } });
   const cookie = await authenticatedCookie();
   try {
+    // Without the PIN a name shows only when the catalogue knows where it is.
+    await prisma.videoFile.create({ data: { diskId: disk.id, filename: "clip.mp4", extension: ".mp4", absolutePath: "L:/V/clip.mp4", relativePath: "V/clip.mp4", sizeBytes: 100n } });
     const copying = { kind: "transfer", phase: "staging", filename: "clip.mp4", from: "LaCie", to: "Carpeta temporal", bytesDone: 40, bytesTotal: 100, bytesPerSecond: 20, startedAt: Date.now() };
     const mismatch = await app.inject({ method: "POST", url: "/api/agent/companion/activity", headers: agent, payload: { companionId: crypto.randomUUID(), activities: [copying] } });
     assert.equal(mismatch.statusCode, 400, "a Companion only reports for itself");
@@ -2862,5 +2865,291 @@ test("playback that cannot start says whether the drive is not connected or its 
   } finally {
     await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
     await prisma.disk.delete({ where: { id: disk.id } }).catch(() => undefined);
+  }
+});
+
+async function unlockedCookies(session: string): Promise<string> {
+  const unlock = await app.inject({ method: "POST", url: "/api/protected-folder/unlock", headers: webMutationHeaders(session), payload: { pin: "5678" } });
+  assert.equal(unlock.statusCode, 200, unlock.body);
+  return `${session}; ${cookieFrom(unlock, "videocat_protected_folder")!}`;
+}
+
+test("a session without the PIN cannot uncover the protected folders nor guess the PIN from Perfil", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const keys = ["protected_folder_pin_hash", "protected_folder_patterns"];
+  const previous = await prisma.appSetting.findMany({ where: { key: { in: keys } } });
+  await prisma.appSetting.deleteMany({ where: { key: { in: keys } } });
+  clearProtectedSettingsCache();
+  const cookie = await authenticatedCookie();
+  let address = 10;
+  const save = (payload: Record<string, unknown>, options: { cookie?: string; from?: string } = {}) => app.inject({
+    method: "PATCH",
+    url: "/api/profile/security",
+    headers: { ...webMutationHeaders(options.cookie ?? cookie), "x-forwarded-for": options.from ?? `198.51.100.${address += 1}` },
+    payload: { protectedFolderPatterns: ["Private", "Protected"], ...payload }
+  });
+  const patterns = async () => (await app.inject({ method: "GET", url: "/api/profile/security", headers: { cookie } })).json().protectedFolderPatterns as string[];
+  try {
+    // Taking a pattern away (or all of them) uncovers folders.
+    for (const next of [[], ["Private"], ["Something else"]]) {
+      const refused = await save({ protectedFolderPatterns: next });
+      assert.equal(refused.statusCode, 403, refused.body);
+      assert.equal(refused.json().reason, "pin_required");
+    }
+    // The PIN still comes from .env: it is the current one all the same.
+    assert.equal((await save({ newPin: "4321" })).statusCode, 403);
+    assert.equal((await save({ newPin: "4321", currentPin: "0000", protectedFolderPatterns: [] })).json().reason, "pin_incorrect");
+    assert.equal(await prisma.appSetting.count({ where: { key: { in: keys } } }), 0, "a refused change saves nothing");
+
+    // Hiding more, or changing something else, needs no PIN.
+    assert.equal((await save({ protectedFolderPatterns: ["Protected", "private", "Familia"], chromecastEnabled: false })).statusCode, 200);
+    assert.deepEqual(await patterns(), ["Protected", "private", "Familia"]);
+
+    // With the PIN, or with the folders already unlocked in this browser, it can be taken away.
+    assert.equal((await save({ currentPin: "5678" })).statusCode, 200);
+    assert.deepEqual(await patterns(), ["Private", "Protected"]);
+    assert.equal((await save({ protectedFolderPatterns: ["Private"] }, { cookie: await unlockedCookies(cookie) })).statusCode, 200);
+
+    // Six wrong PINs close the door, also for the right one, and Perfil and the unlock share the limit.
+    for (let attempt = 0; attempt < 6; attempt += 1) assert.equal((await save({ newPin: "4321", currentPin: `100${attempt}` }, { from: "198.51.100.9" })).statusCode, 403);
+    const blocked = await save({ newPin: "4321", currentPin: "5678" }, { from: "198.51.100.9" });
+    assert.equal(blocked.statusCode, 429, blocked.body);
+    assert.ok(Number(blocked.headers["retry-after"]) > 0);
+    const unlock = await app.inject({ method: "POST", url: "/api/protected-folder/unlock", headers: { ...webMutationHeaders(cookie), "x-forwarded-for": "198.51.100.9" }, payload: { pin: "5678" } });
+    assert.equal(unlock.statusCode, 429);
+  } finally {
+    await prisma.appSetting.deleteMany({ where: { key: { in: keys } } });
+    if (previous.length > 0) await prisma.appSetting.createMany({ data: previous });
+    clearProtectedSettingsCache();
+  }
+});
+
+test("no list, transfer, activity or audit names a protected folder until the PIN is typed", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).slice(2, 10);
+  const secret = `secreto${suffix}`;
+  const open = `abierto${suffix}`;
+  const companionId = crypto.randomUUID();
+  const source = await prisma.disk.create({ data: { name: `Origen ${suffix}`, volumeId: `mask-a-${suffix}` } });
+  const target = await prisma.disk.create({ data: { name: `Destino ${suffix}`, volumeId: `mask-b-${suffix}` } });
+  const disks = [source.id, target.id];
+  const category = `mask-${suffix}`;
+  const auditIds: string[] = [];
+  try {
+    const file = (name: string, folder: string) => prisma.videoFile.create({
+      data: { diskId: source.id, filename: `${name}.mp4`, extension: ".mp4", absolutePath: `X:/${folder}/${name}.mp4`, relativePath: `${folder}/${name}.mp4`, sizeBytes: 1000n }
+    });
+    const [hidden, hiddenOut, visible] = [await file(`${secret}-a`, "Private"), await file(`${secret}-b`, "Private"), await file(`${open}-a`, "Familia")];
+    await prisma.downloadQueue.createMany({ data: [hidden, visible].map((item) => ({ videoFileId: item.id, status: "done", completedAt: new Date(), destinationPath: `C:/Descargas/${item.filename}` })) });
+    for (const [name, folder] of [[`${secret}-borrado`, "Private"], [`${open}-borrado`, "Familia"]]) {
+      await prisma.deletionRecord.create({ data: { videoFileId: crypto.randomUUID(), diskId: source.id, diskName: source.name, filename: `${name}.mp4`, relativePath: `${folder}/${name}.mp4`, sizeBytes: 5n, status: "deleted", completedAt: new Date() } });
+    }
+    await prisma.folderFavorite.createMany({ data: [`Private/${secret}-fav`, `Familia/${open}-fav`].map((path) => ({ diskId: source.id, path })) });
+    const destination = (path: string) => prisma.transferDestination.create({ data: { diskId: target.id, path, nameKey: path.toLowerCase() } });
+    const [hiddenTarget, openTarget] = [await destination(`Private/${secret}-dest`), await destination(`Familia/${open}-dest`)];
+    await prisma.curationCategory.create({ data: { key: category, label: `Regla ${suffix}`, color: "#ffffff" } });
+    await prisma.transferTagRule.create({ data: { categoryKey: category, destinationId: hiddenTarget.id } });
+    const job = (destinationId: string, label: string) => prisma.transferJob.create({ data: { kind: "group", destinationId, label } });
+    const [hiddenJob, openJob] = [await job(hiddenTarget.id, `${secret}-dest`), await job(openTarget.id, `${open}-dest`)];
+    const item = (jobId: string, video: typeof hidden, folder: string) => prisma.transferItem.create({
+      data: { jobId, videoFileId: video.id, filename: video.filename, sourceDiskId: source.id, sourceRelativePath: video.relativePath, targetDiskId: target.id, targetFolder: folder, sizeBytes: 1000n, state: "source_removed", error: `No se pudo copiar ${video.filename}` }
+    });
+    await item(hiddenJob.id, hidden, hiddenTarget.path);
+    await item(openJob.id, hiddenOut, openTarget.path);
+    await item(openJob.id, visible, openTarget.path);
+    // As written today and as older versions wrote them (a bare filename, the transfer's label).
+    const audit = async (action: string, targetText: string, extra: Record<string, unknown> = {}) => {
+      auditIds.push((await prisma.actionAudit.create({ data: { action, actorType: "web", status: "succeeded", target: targetText, ...extra } })).id);
+    };
+    await audit("file.delete", `${source.name}/Private/${secret}-c.mp4`, { status: "failed", errorMessage: `EBUSY Private/${secret}-c.mp4` });
+    await audit("transfer.duplicate", hidden.filename);
+    await audit("transfer.group.ignore", `${secret}-ya-no-existe.mp4`);
+    await audit("transfer.pause", hiddenJob.label, { result: { jobId: hiddenJob.id } });
+    await audit("folder.favorite.add", `Familia/x, Private/${secret}-fav`);
+    await audit("transfer.tag.rule.add", `Regla ${suffix}`, { result: { destination: hiddenTarget.path } });
+    await audit("transfer.duplicate", visible.filename);
+    await audit("transfer.resume", openJob.label, { result: { jobId: openJob.id } });
+    await prisma.companionAgent.create({ data: { installationId: companionId, name: `PC ${suffix}`, version: 30 } });
+    const report = await app.inject({
+      method: "POST",
+      url: "/api/agent/companion/activity",
+      headers: { ...agentHeaders, "x-videocat-companion-id": companionId },
+      payload: { companionId, activities: [hidden.filename, visible.filename, `${secret}-sin-catalogar.mp4`].map((filename) => ({ kind: "transfer", phase: "delivering", filename, from: source.name, to: target.name, startedAt: Date.now() })) }
+    });
+    assert.equal(report.statusCode, 200, report.body);
+
+    const session = await authenticatedCookie();
+    const urls = [
+      "/api/activity",
+      "/api/admin/disks/overview",
+      "/api/audit/actions?limit=100",
+      "/api/audit/export?type=actions",
+      "/api/transfers",
+      `/api/transfers/${hiddenJob.id}`,
+      `/api/transfers/${openJob.id}`,
+      "/api/transfers/destinations",
+      "/api/transfers/tag-rules",
+      "/api/transfers/summary",
+      "/api/folder-favorites"
+    ];
+    const unlocked = await unlockedCookies(session);
+    for (const url of urls) {
+      const locked = await app.inject({ method: "GET", url, headers: { cookie: session } });
+      assert.equal(locked.statusCode, 200, `${url}: ${locked.body}`);
+      assert.ok(!locked.body.includes(secret), `${url} names a protected folder: ${locked.body.slice(Math.max(0, locked.body.indexOf(secret) - 120), locked.body.indexOf(secret) + 60)}`);
+      const full = await app.inject({ method: "GET", url, headers: { cookie: unlocked } });
+      assert.ok(full.body.includes(secret), `${url} shows everything once unlocked`);
+      if (url !== `/api/transfers/${hiddenJob.id}` && url !== "/api/transfers/tag-rules") assert.ok(locked.body.includes(open), `${url} keeps what is not protected`);
+    }
+    // A search neither shows nor confirms a hidden name.
+    for (const q of [secret, `${secret}-c`]) {
+      assert.deepEqual((await app.inject({ method: "GET", url: `/api/audit/actions?limit=100&action=file.delete&q=${q}`, headers: { cookie: session } })).json().actions, []);
+    }
+    assert.equal((await app.inject({ method: "GET", url: `/api/audit/actions?limit=100&q=${secret}-c`, headers: { cookie: unlocked } })).json().actions.length, 1);
+    // The id of a hidden destination opens nothing either.
+    for (const [method, url, payload] of [
+      ["GET", `/api/transfers/destinations/${hiddenTarget.id}/auto-group/preview`, undefined],
+      ["POST", "/api/transfers/group/candidates", { destinationId: hiddenTarget.id }],
+      ["DELETE", `/api/transfers/destinations/${hiddenTarget.id}`, undefined]
+    ] as const) {
+      const response = await app.inject({ method, url, headers: webMutationHeaders(session), ...(payload ? { payload } : {}) });
+      assert.equal(response.statusCode, 404, `${url}: ${response.body}`);
+    }
+    assert.equal((await app.inject({ method: "GET", url: "/api/files/not-a-uuid", headers: { cookie: session } })).statusCode, 400);
+  } finally {
+    resetActivity();
+    await prisma.actionAudit.deleteMany({ where: { id: { in: auditIds } } });
+    await prisma.companionAgent.deleteMany({ where: { installationId: companionId } });
+    await prisma.transferItem.deleteMany({ where: { sourceDiskId: { in: disks } } });
+    await prisma.transferJob.deleteMany({ where: { destination: { diskId: { in: disks } } } });
+    await prisma.transferTagRule.deleteMany({ where: { categoryKey: category } });
+    await prisma.curationCategory.deleteMany({ where: { key: category } });
+    await prisma.deletionRecord.deleteMany({ where: { diskId: { in: disks } } });
+    await prisma.disk.deleteMany({ where: { id: { in: disks } } });
+  }
+});
+
+test("a malformed or anonymous tunnel connection neither stops the server nor holds places", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const url = new URL(await websocketServerUrl());
+  const upgrade = (path: string, forwardedFor: string) => new Promise<{ status: string; socket: net.Socket }>((resolve, reject) => {
+    const socket = net.connect(Number(url.port), url.hostname, () => {
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: ${forwardedFor}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`);
+    });
+    socket.once("data", (chunk) => resolve({ status: String(chunk).split("\r\n", 1)[0], socket }));
+    socket.once("close", () => resolve({ status: "closed", socket }));
+    // A refused connection may arrive as a reset: it is closed either way ("close" follows).
+    socket.on("error", () => undefined);
+    socket.setTimeout(5000, () => reject(new Error(`${path}: no answer`)));
+  });
+  // Each of these is an invalid URL: parsing it used to end the process.
+  for (const path of ["//[/", "//", "http://[/", "/api/agent/tunnel/../x", "//[/api/agent/tunnel"]) {
+    assert.equal((await upgrade(path, "203.0.113.50")).status, "closed", path);
+  }
+  assert.equal((await app.inject({ method: "GET", url: "/api/health" })).statusCode, 200);
+
+  const sockets: net.Socket[] = [];
+  try {
+    const answers = [];
+    for (let index = 0; index < 12; index += 1) answers.push(await upgrade("/api/agent/tunnel", "203.0.113.51"));
+    sockets.push(...answers.map((answer) => answer.socket));
+    assert.equal(answers.filter((answer) => answer.status.includes(" 101 ")).length, 10);
+    assert.equal(answers.filter((answer) => answer.status.includes(" 503 ")).length, 2);
+    // Another visitor still gets in, and a closed socket gives its place back.
+    const other = await upgrade("/api/agent/tunnel?x=1", "203.0.113.52");
+    sockets.push(other.socket);
+    assert.match(other.status, / 101 /);
+    const freed = new Promise((resolve) => answers[0].socket.once("close", resolve));
+    answers[0].socket.destroy();
+    await freed;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const again = await upgrade("/api/agent/tunnel", "203.0.113.51");
+    sockets.push(again.socket);
+    assert.match(again.status, / 101 /);
+    // Sending without having said who it is: cut off long before the size a video range may have.
+    const flood = new Promise((resolve) => other.socket.once("close", resolve));
+    other.socket.write(Buffer.concat([Buffer.from([0x82, 0xff, 0, 0, 0, 0, 0, 7, 0, 0, 1, 2, 3, 4]), Buffer.alloc(64 * 1024)]));
+    await flood;
+  } finally {
+    for (const socket of sockets) socket.destroy();
+  }
+});
+
+test("answers kept from the whole catalog change as soon as the catalog does, and searches ignore accents", { skip: process.env.RUN_DB_TESTS !== "true" }, async () => {
+  const suffix = Math.random().toString(36).slice(2, 10);
+  const cookie = await authenticatedCookie();
+  const get = async (url: string, session = cookie) => {
+    const response = await app.inject({ method: "GET", url, headers: { cookie: session } });
+    assert.equal(response.statusCode, 200, `${url}: ${response.body}`);
+    assert.match(String(response.headers["content-type"]), /^application\/json/);
+    return response.json();
+  };
+  const disk = await prisma.disk.create({ data: { name: `Caché ${suffix}`, volumeId: `cache-${suffix}` } });
+  const category = `cache-${suffix}`;
+  const add = (path: string, sizeBytes: bigint) => prisma.videoFile.create({
+    data: { diskId: disk.id, filename: path.split("/").pop()!, extension: ".mp4", absolutePath: `X:/${path}`, relativePath: path, sizeBytes, ffprobeJson: { streams: [] } }
+  });
+  const folder = `Viajes ${suffix}`;
+  const size = BigInt(Math.floor(Math.random() * 1e12) + 1e12);
+  const destination = await prisma.transferDestination.create({ data: { diskId: disk.id, path: folder, nameKey: folder.toLowerCase() } });
+  const read = async (session = cookie) => {
+    const query = `diskIds=${disk.id}`;
+    const [folders, facets, usage, tree, groups, duplicates, stats, destinations, recommended] = await Promise.all([
+      get(`/api/folders?${query}`, session), get(`/api/facets?${query}`, session), get(`/api/folder-usage?${query}`, session), get(`/api/folder-usage/tree?${query}`, session),
+      get(`/api/folder-groups?${query}`, session), get(`/api/duplicates/by-size?${query}`, session), get("/api/stats", session), get("/api/transfers/destinations", session), get(`/api/duplicates/recommended-disks?${query}`, session)
+    ]);
+    return {
+      folders: folders.folders.map((entry: { path: string; count: number }) => `${entry.path}=${entry.count}`).sort(),
+      disk: folders.disks[0]?.name,
+      category: facets.curationStatuses.find((entry: { key: string }) => entry.key === category)?.count,
+      usage: usage.folders.reduce((sum: number, entry: { fileCount: number }) => sum + entry.fileCount, 0),
+      tree: JSON.stringify(tree).includes(folder),
+      groups: JSON.stringify(groups).includes(folder),
+      duplicates: duplicates.groups.map((group: { count: number }) => group.count),
+      recommended: recommended.groupCount,
+      files: stats.fileCount as number,
+      duplicateGroups: stats.duplicateGroupCount as number,
+      pending: stats.pendingDuplicateGroupCount as number,
+      destination: destinations.destinations.find((entry: { id: string }) => entry.id === destination.id).fileCount
+    };
+  };
+  try {
+    await prisma.curationCategory.create({ data: { key: category, label: category, color: "#ffffff" } });
+    const first = await add(`${folder}/Educación en Ñuñoa ${suffix}.mp4`, size);
+    const before = await read();
+    assert.deepEqual([before.folders, before.disk, before.category, before.usage, before.tree, before.groups, before.duplicates, before.destination], [[`${folder}=1`], `Caché ${suffix}`, 0, 1, true, true, [], 1]);
+    assert.deepEqual(await read(), before, "nothing changed, same answer");
+
+    // Written behind the server's back, as the S3 scanner does.
+    const copy = await add(`${folder}/Copia/otra ${suffix}.mp4`, size);
+    const added = await read();
+    assert.deepEqual([added.folders, added.usage, added.duplicates, added.recommended, added.destination], [[`${folder}/Copia=1`, `${folder}=2`], 2, [2], 1, 2]);
+    assert.deepEqual([added.files - before.files, added.duplicateGroups - before.duplicateGroups, added.pending - before.pending], [1, 1, 1]);
+
+    // A tag, a decision and a new drive name.
+    await prisma.videoFileCategory.create({ data: { videoFileId: first.id, categoryKey: category } });
+    await prisma.$executeRaw`UPDATE "VideoFile" SET "curationStatus" = 'delete' WHERE "id" = ${copy.id}::uuid`;
+    await prisma.disk.update({ where: { id: disk.id }, data: { name: `Otro ${suffix}` } });
+    const decided = await read();
+    assert.deepEqual([decided.category, decided.disk, decided.duplicateGroups - added.duplicateGroups, decided.pending - added.pending], [1, `Otro ${suffix}`, 0, -1]);
+
+    // Moved into a protected folder: gone for whoever has no PIN, there for whoever typed it.
+    await prisma.$executeRaw`UPDATE "VideoFile" SET "relativePath" = ${`Private/${suffix}.mp4`} WHERE "id" = ${copy.id}::uuid`;
+    const unlocked = await read(await unlockedCookies(cookie));
+    const locked = await read();
+    assert.deepEqual([locked.folders, locked.duplicates, locked.usage], [[`${folder}=1`], [], 1]);
+    assert.deepEqual([unlocked.folders, unlocked.duplicates, unlocked.usage], [["Private=1", `${folder}=1`].sort(), [], 2]);
+
+    // The search: any word order, with or without accents, as many of them as there are; % and _ are letters.
+    const search = async (q: string) => (await get(`/api/files?diskIds=${disk.id}&q=${encodeURIComponent(q)}`)).files.map((file: { id: string }) => file.id);
+    for (const q of [`educacion ${suffix}`, `EDUCACIÓN ñuñoa`, `nunoa educa`, `viajes ${suffix} educación`]) assert.deepEqual(await search(q), [first.id], q);
+    for (const q of [`educacion copia ${suffix}`, `private ${suffix}`]) assert.deepEqual(await search(q), [], q);
+
+    // Lists come without the technical data; the detail has it.
+    assert.equal("ffprobeJson" in (await get(`/api/files?diskIds=${disk.id}`)).files[0], false);
+    assert.deepEqual((await get(`/api/files/${first.id}`)).file.ffprobeJson, { streams: [] });
+
+    await prisma.videoFile.update({ where: { id: first.id }, data: { isPresent: false } });
+    assert.deepEqual([(await read()).folders, (await read()).destination], [[], 0]);
+  } finally {
+    await prisma.curationCategory.deleteMany({ where: { key: category } });
+    await prisma.disk.deleteMany({ where: { id: disk.id } });
   }
 });

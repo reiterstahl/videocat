@@ -29,8 +29,10 @@ import {
   setProfileAccent,
   isValidProtectedFolderPin,
   normalizeProtectedPatterns,
+  protectedFolderPatterns,
   protectedPinKey,
   protectedSecurityProfile,
+  removesProtectedPattern,
   updateProtectedSecurityProfile
 } from "../lib/protected-settings.js";
 
@@ -163,10 +165,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   app.patch("/api/profile/security", { preHandler: requireWebAuth }, async (request, reply) => {
     const body = profileSecuritySchema.parse(request.body);
+    const patterns = normalizeProtectedPatterns(body.protectedFolderPatterns);
+    // A session alone never opens the protected folders: a new PIN always needs the current one, and
+    // uncovering a folder needs it too unless this browser has already unlocked them. Checked before
+    // anything is saved, with the same limit of attempts as unlocking.
+    const uncovers = removesProtectedPattern(await protectedFolderPatterns(), patterns) && !isProtectedFolderUnlocked(request);
+    if (body.newPin || uncovers) {
+      if (!body.currentPin) return reply.code(403).send({ message: "Current PIN is required", reason: "pin_required" });
+      await enforceProtectedPinRateLimit(request, reply);
+      if (reply.sent) return reply;
+      if (!(await isValidProtectedFolderPin(body.currentPin))) return reply.code(403).send({ message: "Current PIN is incorrect", reason: "pin_incorrect" });
+      clearProtectedPinRateLimit(request);
+    }
     const profile = await updateProtectedSecurityProfile({
-      currentPin: body.currentPin || undefined,
       newPin: body.newPin || undefined,
-      protectedFolderPatterns: normalizeProtectedPatterns(body.protectedFolderPatterns),
+      protectedFolderPatterns: patterns,
       chromecastEnabled: body.chromecastEnabled,
       remoteStreamBufferMb: body.remoteStreamBufferMb
     });

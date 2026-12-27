@@ -157,20 +157,20 @@ export async function protectedSecurityProfile(): Promise<SecurityProfile> {
   };
 }
 
+// Folders hidden today that would stop being hidden. Adding patterns only hides more.
+export function removesProtectedPattern(current: string[], next: string[]): boolean {
+  const kept = new Set(next.map((pattern) => pattern.toLowerCase()));
+  return current.some((pattern) => !kept.has(pattern.toLowerCase()));
+}
+
+// The caller (routes/auth.ts) has already checked the current PIN when the change needs it.
 export async function updateProtectedSecurityProfile(input: {
-  currentPin?: string;
   newPin?: string;
   protectedFolderPatterns: string[];
   chromecastEnabled?: boolean;
   remoteStreamBufferMb?: number;
 }): Promise<SecurityProfile> {
-  const storedHash = await getSetting(pinHashKey);
-  if (input.newPin) {
-    if (storedHash && (!input.currentPin || !verifyHashedPin(input.currentPin, storedHash))) {
-      throw Object.assign(new Error("Current PIN is incorrect"), { statusCode: 403 });
-    }
-    await setSetting(pinHashKey, hashPin(input.newPin));
-  }
+  if (input.newPin) await setSetting(pinHashKey, hashPin(input.newPin));
 
   const normalizedPatterns = normalizeProtectedPatterns(input.protectedFolderPatterns);
   await setSetting(patternsKey, JSON.stringify(normalizedPatterns));

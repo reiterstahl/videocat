@@ -1,4 +1,4 @@
-import { tagsFromFilename, visualFingerprintBandKeys, visualFingerprintSimilarity } from "@videocat/shared";
+import { packVisualFingerprint, packedFingerprintBandKeys, packedFingerprintSimilarity, tagsFromFilename, type PackedFingerprint } from "@videocat/shared";
 
 export type DuplicateCandidate = {
   id: string;
@@ -29,6 +29,13 @@ export type DetectedDuplicateGroup = {
   reasons: string[];
   recoverableBytes: number;
 };
+
+// A candidate as a JSON array, for reading a whole catalogue as one text (see duplicate-worker.ts).
+export type CandidateRow = [string, string, number, number | null, number | null, number | null, string | null];
+
+export function candidatesFromRows(rows: CandidateRow[]): DuplicateCandidate[] {
+  return rows.map(([id, filename, sizeBytes, durationSeconds, width, height, visualFingerprint]) => ({ id, filename, sizeBytes, durationSeconds, width, height, visualFingerprint }));
+}
 
 const maximumVisualBandOccupancy = 64;
 const maximumVisualCandidatesPerFile = 192;
@@ -67,28 +74,46 @@ function aspectScore(left: DuplicateCandidate, right: DuplicateCandidate): { com
   return { compatible: difference <= 0.06, score: Math.max(0, 1 - (difference / 0.06)) };
 }
 
-function filenameScore(left: string, right: string): number {
-  const leftTags = new Set(tagsFromFilename(left));
-  const rightTags = new Set(tagsFromFilename(right));
+// A candidate with what every comparison needs read once: a large catalogue compares the same
+// video with dozens of others.
+type PreparedCandidate = {
+  candidate: DuplicateCandidate;
+  size: number;
+  fingerprint: PackedFingerprint | null;
+  tags: ReadonlySet<string> | null;
+};
+
+function prepare(candidate: DuplicateCandidate): PreparedCandidate {
+  return { candidate, size: Number(candidate.sizeBytes), fingerprint: packVisualFingerprint(candidate.visualFingerprint), tags: null };
+}
+
+function filenameScore(left: PreparedCandidate, right: PreparedCandidate): number {
+  const leftTags = left.tags ??= new Set(tagsFromFilename(left.candidate.filename));
+  const rightTags = right.tags ??= new Set(tagsFromFilename(right.candidate.filename));
   if (leftTags.size === 0 || rightTags.size === 0) return 0;
-  const intersection = [...leftTags].filter((tag) => rightTags.has(tag)).length;
-  const union = new Set([...leftTags, ...rightTags]).size;
-  return union > 0 ? intersection / union : 0;
+  let intersection = 0;
+  for (const tag of leftTags) if (rightTags.has(tag)) intersection += 1;
+  return intersection / (leftTags.size + rightTags.size - intersection);
 }
 
 export function compareDuplicateCandidates(left: DuplicateCandidate, right: DuplicateCandidate): DuplicateMatch | null {
+  return comparePrepared(prepare(left), prepare(right));
+}
+
+function comparePrepared(leftSide: PreparedCandidate, rightSide: PreparedCandidate): DuplicateMatch | null {
+  const left = leftSide.candidate;
+  const right = rightSide.candidate;
   if (left.id === right.id) return null;
-  const sameSize = BigInt(left.sizeBytes) === BigInt(right.sizeBytes);
+  const sameSize = leftSide.size === rightSide.size;
+  const visual = packedFingerprintSimilarity(leftSide.fingerprint, rightSide.fingerprint);
+  if (sameSize ? visual != null && visual < 0.6 : visual == null || visual < 0.82) return null;
   const duration = durationScore(left.durationSeconds, right.durationSeconds);
   const aspect = aspectScore(left, right);
-  const visual = visualFingerprintSimilarity(left.visualFingerprint, right.visualFingerprint);
-  const names = filenameScore(left.filename, right.filename);
 
   if (sameSize) {
-    if (visual != null && visual < 0.6) return null;
     const confidence = visual == null
       ? (duration.compatible ? 91 : 86)
-      : Math.max(90, Math.round((visual * 72) + (duration.score * 18) + (aspect.score * 5) + (names * 5)));
+      : Math.max(90, Math.round((visual * 72) + (duration.score * 18) + (aspect.score * 5) + (filenameScore(leftSide, rightSide) * 5)));
     return {
       leftId: left.id,
       rightId: right.id,
@@ -100,8 +125,8 @@ export function compareDuplicateCandidates(left: DuplicateCandidate, right: Dupl
     };
   }
 
-  if (visual == null || visual < 0.82 || !duration.compatible || !aspect.compatible) return null;
-  const confidence = Math.round((visual * 70) + (duration.score * 20) + (aspect.score * 5) + (names * 5));
+  if (visual == null || !duration.compatible || !aspect.compatible) return null;
+  const confidence = Math.round((visual * 70) + (duration.score * 20) + (aspect.score * 5) + (filenameScore(leftSide, rightSide) * 5));
   if (confidence < 82) return null;
   return {
     leftId: left.id,
@@ -121,45 +146,39 @@ export function countPendingDuplicateGroups(groups: Array<{ fileIds: string[] }>
 }
 
 export function findDuplicateGroups(candidates: DuplicateCandidate[]): DetectedDuplicateGroup[] {
-  const parent = new Map(candidates.map((candidate) => [candidate.id, candidate.id]));
-  const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
-  const matches: DuplicateMatch[] = [];
+  const files = candidates.map(prepare);
+  // Positions in the list instead of ids: the groups are joined through plain integer arrays.
+  const parent = Int32Array.from(files, (_file, index) => index);
+  const matches: Array<{ left: number; match: DuplicateMatch }> = [];
 
-  function find(id: string): string {
-    const current = parent.get(id) ?? id;
-    if (current === id) return id;
-    const root = find(current);
-    parent.set(id, root);
-    return root;
+  function find(index: number): number {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
+    }
+    return index;
   }
 
-  function union(left: string, right: string): void {
+  function compare(left: number, right: number): void {
+    if (matches.length >= maximumStoredMatches) return;
+    const match = comparePrepared(files[left], files[right]);
+    if (!match) return;
+    matches.push({ left, match });
     const leftRoot = find(left);
     const rightRoot = find(right);
-    if (leftRoot !== rightRoot) parent.set(rightRoot, leftRoot);
+    if (leftRoot !== rightRoot) parent[rightRoot] = leftRoot;
   }
 
-  const sizeBuckets = new Map<string, DuplicateCandidate[]>();
-  for (const candidate of candidates) {
-    const key = BigInt(candidate.sizeBytes).toString();
-    const bucket = sizeBuckets.get(key);
-    if (bucket) bucket.push(candidate);
-    else sizeBuckets.set(key, [candidate]);
-  }
-
-  function compare(left: DuplicateCandidate, right: DuplicateCandidate): void {
-    if (matches.length >= maximumStoredMatches) return;
-    const match = compareDuplicateCandidates(left, right);
-    if (!match) return;
-    matches.push(match);
-    union(left.id, right.id);
-  }
-
+  const sizeBuckets = new Map<number, number[]>();
+  files.forEach((file, index) => {
+    const bucket = sizeBuckets.get(file.size);
+    if (bucket) bucket.push(index);
+    else sizeBuckets.set(file.size, [index]);
+  });
   for (const bucket of sizeBuckets.values()) {
     if (bucket.length < 2) continue;
     if (bucket.length > maximumVisualBandOccupancy) {
-      const anchor = bucket[0];
-      for (let index = 1; index < bucket.length; index += 1) compare(anchor, bucket[index]);
+      for (let index = 1; index < bucket.length; index += 1) compare(bucket[0], bucket[index]);
       continue;
     }
     for (let leftIndex = 0; leftIndex < bucket.length - 1; leftIndex += 1) {
@@ -169,77 +188,84 @@ export function findDuplicateGroups(candidates: DuplicateCandidate[]): DetectedD
     }
   }
 
-  const visualCandidates = candidates
-    .filter((candidate) => candidate.durationSeconds != null && visualFingerprintIsInformative(candidate.visualFingerprint))
-    .sort((left, right) => left.durationSeconds! - right.durationSeconds!);
-  const activeByBand = new Map<string, Set<string>>();
-  const bandsById = new Map<string, string[]>();
+  // By duration, each video only meets the ones of about the same length that share a band.
+  const visual = files.flatMap((file, index) =>
+    file.candidate.durationSeconds != null && visualFingerprintIsInformative(file.candidate.visualFingerprint) ? [index] : []
+  ).sort((left, right) => files[left].candidate.durationSeconds! - files[right].candidate.durationSeconds!);
+  const durations = visual.map((index) => files[index].candidate.durationSeconds!);
+  // Positions in "visual", oldest first; those before activeStart are too short to match.
+  const activeByBand = new Map<number, number[]>();
+  const bandsOf: number[][] = [];
+  const lastSeenBy = new Int32Array(visual.length).fill(-1);
   let activeStart = 0;
 
-  for (const candidate of visualCandidates) {
-    const maximumDelta = Math.max(2.5, candidate.durationSeconds! * 0.016);
-    while (
-      activeStart < visualCandidates.length
-      && visualCandidates[activeStart].durationSeconds! < candidate.durationSeconds! - maximumDelta
-    ) {
-      const expired = visualCandidates[activeStart];
-      for (const key of bandsById.get(expired.id) ?? []) {
+  for (let position = 0; position < visual.length; position += 1) {
+    const current = visual[position];
+    const maximumDelta = Math.max(2.5, durations[position] * 0.016);
+    while (activeStart < position && durations[activeStart] < durations[position] - maximumDelta) {
+      // Forgotten as they fall behind: memory follows the videos of a similar length, not them all.
+      for (const key of bandsOf[activeStart]) {
         const bucket = activeByBand.get(key);
-        bucket?.delete(expired.id);
-        if (bucket?.size === 0) activeByBand.delete(key);
+        if (bucket?.[0] !== activeStart) continue;
+        if (bucket.length === 1) activeByBand.delete(key);
+        else bucket.shift();
       }
-      bandsById.delete(expired.id);
+      bandsOf[activeStart] = [];
       activeStart += 1;
     }
 
-    const bands = visualFingerprintBandKeys(candidate.visualFingerprint);
-    const potentialIds = new Set<string>();
-    for (const key of bands) {
-      for (const id of activeByBand.get(key) ?? []) {
-        potentialIds.add(id);
-        if (potentialIds.size >= maximumVisualCandidatesPerFile) break;
+    const bands = packedFingerprintBandKeys(files[current].fingerprint);
+    bandsOf.push(bands);
+    const potential: number[] = [];
+    search: for (const key of bands) {
+      for (const other of activeByBand.get(key) ?? []) {
+        if (lastSeenBy[other] === position) continue;
+        lastSeenBy[other] = position;
+        potential.push(other);
+        if (potential.length >= maximumVisualCandidatesPerFile) break search;
       }
-      if (potentialIds.size >= maximumVisualCandidatesPerFile) break;
     }
-    for (const id of potentialIds) {
-      const potential = byId.get(id);
-      if (potential && BigInt(potential.sizeBytes) !== BigInt(candidate.sizeBytes)) compare(potential, candidate);
+    for (const other of potential) {
+      if (files[visual[other]].size !== files[current].size) compare(visual[other], current);
     }
     for (const key of bands) {
-      const bucket = activeByBand.get(key) ?? new Set<string>();
-      if (bucket.size >= maximumVisualBandOccupancy) {
-        const oldestId = bucket.values().next().value;
-        if (oldestId) bucket.delete(oldestId);
+      const bucket = activeByBand.get(key);
+      if (!bucket) {
+        activeByBand.set(key, [position]);
+        continue;
       }
-      bucket.add(candidate.id);
-      activeByBand.set(key, bucket);
+      if (bucket.length >= maximumVisualBandOccupancy) bucket.shift();
+      bucket.push(position);
     }
-    bandsById.set(candidate.id, bands);
   }
 
-  const members = new Map<string, string[]>();
-  for (const candidate of candidates) {
-    const root = find(candidate.id);
+  const members = new Map<number, number[]>();
+  files.forEach((_file, index) => {
+    const root = find(index);
     const group = members.get(root);
-    if (group) group.push(candidate.id);
-    else members.set(root, [candidate.id]);
-  }
-
-  const matchesByRoot = new Map<string, DuplicateMatch[]>();
-  for (const match of matches) {
-    const root = find(match.leftId);
+    if (group) group.push(index);
+    else members.set(root, [index]);
+  });
+  const matchesByRoot = new Map<number, DuplicateMatch[]>();
+  for (const { left, match } of matches) {
+    const root = find(left);
     const group = matchesByRoot.get(root);
     if (group) group.push(match);
     else matchesByRoot.set(root, [match]);
   }
 
   return [...members.entries()]
-    .filter(([, fileIds]) => fileIds.length > 1)
-    .map(([root, fileIds]) => {
+    .filter(([, group]) => group.length > 1)
+    .map(([root, group]) => {
       const groupMatches = matchesByRoot.get(root) ?? [];
       const matchTypes = new Set(groupMatches.map((match) => match.matchType));
-      const files = fileIds.map((id) => byId.get(id)!).filter(Boolean);
-      const sizes = files.map((file) => Number(file.sizeBytes));
+      const fileIds = group.map((index) => files[index].candidate.id);
+      let totalBytes = 0;
+      let largestBytes = 0;
+      for (const index of group) {
+        totalBytes += files[index].size;
+        largestBytes = Math.max(largestBytes, files[index].size);
+      }
       return {
         key: [...fileIds].sort().join(":"),
         fileIds,
@@ -247,7 +273,7 @@ export function findDuplicateGroups(candidates: DuplicateCandidate[]): DetectedD
         confidence: Math.round(groupMatches.reduce((sum, match) => sum + match.confidence, 0) / Math.max(1, groupMatches.length)),
         matchType: matchTypes.size > 1 ? "mixed" : (matchTypes.values().next().value ?? "same_size"),
         reasons: [...new Set(groupMatches.flatMap((match) => match.reasons))],
-        recoverableBytes: Math.max(0, sizes.reduce((sum, size) => sum + size, 0) - Math.max(...sizes))
+        recoverableBytes: totalBytes - largestBytes
       } satisfies DetectedDuplicateGroup;
     })
     .sort((left, right) => right.confidence - left.confidence || right.recoverableBytes - left.recoverableBytes);

@@ -22,6 +22,12 @@ type ProfileViewProps = {
 
 const companionTokenKey = "videocat-companion-token";
 
+const saveErrors: Record<string, string> = {
+  "Current PIN is incorrect": "PIN actual incorrecto.",
+  "Current PIN is required": "Escribe el PIN actual para cambiar el PIN o quitar un patrón protegido.",
+  "Too many PIN attempts. Try again later.": "Demasiados intentos con el PIN. Espera 15 minutos y vuelve a probar."
+};
+
 function parsePatterns(text: string): string[] {
   const seen = new Set<string>();
   return text
@@ -100,7 +106,7 @@ export function ProfileView({
       onSecuritySaved(response);
     } catch (reason) {
       const text = reason instanceof Error ? reason.message : "No se pudo guardar el perfil.";
-      setError(text === "Current PIN is incorrect" ? "PIN actual incorrecto." : text);
+      setError(saveErrors[text] ?? text);
     } finally {
       setSaving(false);
     }
@@ -174,6 +180,7 @@ export function ProfileView({
               <span>Patrones protegidos</span>
               <textarea value={patternsText} onChange={(event) => setPatternsText(event.target.value)} rows={5} placeholder={"Private\nProtected"} />
               <small>Uno por línea o separados por coma. Se ocultan las carpetas cuyo nombre contenga alguno de estos textos.</small>
+              <small>Cambiar el PIN o quitar un patrón pide el PIN actual.</small>
             </label>
           </div>
         </section>
