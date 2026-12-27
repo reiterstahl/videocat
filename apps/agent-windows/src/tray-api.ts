@@ -1,15 +1,18 @@
 import crypto from "node:crypto";
 import type http from "node:http";
+import { parseLogEntries } from "./activity-log.js";
 import { tl } from "./agent-language.js";
 import { configFrom, normalizeConfig, parseTargets, readEnvFile, validateConfig, writeConfig } from "./config-store.js";
 import { checkHealthNow, disableHealth, enableHealth, healthStatus } from "./disk-health-control.js";
 import { isDriveRoot } from "./disk-marker.js";
 import { checkDriveIdentity, convertDrive, discoverAccessibleDrives, discoverMountedMarkers, pinDriveIdentity, type DriveContext } from "./drive-identity.js";
-import { pairWithServer } from "./pairing.js";
+import type { ShellLink, UpdateStatus } from "./shell-link.js";
+import type { UiServer } from "./ui-server.js";
 
-// The tray's API on the agent's local listener (127.0.0.1), under /tray/: the settings, pairing,
-// the drives and their identity, and drive health. The tray is a thin shell that asks the agent
-// for each of these (COMPANION_TAURI_PLAN.es.md, phase 1a).
+// The tray's API on the agent's local listener (127.0.0.1), under /tray/: the drives for its menu,
+// the links to the windows the agent serves (ui-server.ts), the activity those windows show and
+// what the agent asks the tray to do (shell-link.ts). The settings, the drives and drive health
+// are here as operations of the windows (COMPANION_TAURI_PLAN.es.md, phases 1a and 1b).
 //
 // Its own token, not the browser's COMPANION_TOKEN: the tray makes one when it starts, passes it
 // as VIDEOCAT_TRAY_TOKEN and never stores it. A web page with the browser token can open, copy
@@ -50,19 +53,19 @@ export type TrayApiContext = DriveContext & {
   version: number;
 };
 
-class TrayRequestError extends Error {
+export class RequestError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
   }
 }
 
-async function readBody(request: http.IncomingMessage): Promise<Record<string, unknown>> {
+export async function readBody(request: http.IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > maxBodyBytes) throw new TrayRequestError(413, "Request body too large");
+    if (size > maxBodyBytes) throw new RequestError(413, "Request body too large");
     chunks.push(buffer);
   }
   if (chunks.length === 0) return {};
@@ -71,7 +74,7 @@ async function readBody(request: http.IncomingMessage): Promise<Record<string, u
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
     return parsed as Record<string, unknown>;
   } catch {
-    throw new TrayRequestError(400, "Invalid JSON body");
+    throw new RequestError(400, "Invalid JSON body");
   }
 }
 
@@ -80,18 +83,18 @@ function send(response: http.ServerResponse, status: number, body: unknown): voi
   response.end(JSON.stringify(body));
 }
 
-function text(value: unknown): string {
+export function text(value: unknown): string {
   return typeof value === "string" ? value : value == null ? "" : String(value);
 }
 
-function stringRecord(value: unknown): Record<string, string> {
+export function stringRecord(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, text(item)]));
 }
 
-async function saveSettings(context: TrayApiContext, body: Record<string, unknown>) {
-  const normalized = normalizeConfig(stringRecord(body.values));
-  const validationError = validateConfig(normalized, { pairedServerUrl: text(body.pairedServerUrl) || null });
+export async function saveSettings(context: TrayApiContext, values: Record<string, string>, pairedServerUrl: string | null) {
+  const normalized = normalizeConfig(values);
+  const validationError = validateConfig(normalized, { pairedServerUrl });
   if (validationError) return { ok: false as const, message: validationError };
   // Whole drives get a marker from Añadir unidad; a new route by letter would follow whatever
   // drive Windows puts there. Routes saved by older builds stay until their identity is pinned.
@@ -103,47 +106,71 @@ async function saveSettings(context: TrayApiContext, body: Record<string, unknow
   return { ok: true as const, path: context.configPath };
 }
 
-async function route(request: http.IncomingMessage, context: TrayApiContext): Promise<unknown> {
+// What the windows ask for that the agent does by itself: "<method> <path under /ui/api/>".
+export async function companionOperation(key: string, request: http.IncomingMessage, context: TrayApiContext): Promise<unknown> {
+  if (key === "GET config") return configFrom((await readEnvFile(context.configPath)) ?? {});
+  if (key === "GET drives") return discoverAccessibleDrives(context);
+  if (key === "POST drives/convert") {
+    const body = await readBody(request);
+    return convertDrive(context, { root: text(body.root), name: text(body.name) });
+  }
+  if (key === "POST drives/check-identity") {
+    const body = await readBody(request);
+    return checkDriveIdentity(context, text(body.targetId), text(body.root));
+  }
+  if (key === "POST drives/pin-identity") {
+    const body = await readBody(request);
+    return pinDriveIdentity(context, { targetId: text(body.targetId), root: text(body.root), name: text(body.name), acceptMixed: body.acceptMixed === true });
+  }
+  if (key === "GET health") return healthStatus();
+  if (key === "POST health/enable") return enableHealth();
+  if (key === "POST health/disable") return disableHealth();
+  if (key === "POST health/check") return checkHealthNow();
+  throw new RequestError(404, "Not found");
+}
+
+export type TrayApi = { context: TrayApiContext; ui: UiServer; shell: ShellLink };
+
+async function route(request: http.IncomingMessage, { context, ui, shell }: TrayApi): Promise<unknown> {
   const method = request.method ?? "GET";
   const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
   const key = `${method} ${pathname}`;
 
-  if (key === "GET /tray/config") return { values: configFrom((await readEnvFile(context.configPath)) ?? {}) };
-  if (key === "PUT /tray/config") return saveSettings(context, await readBody(request));
-  if (key === "POST /tray/pair") {
-    const body = await readBody(request);
-    return pairWithServer({ code: text(body.code), values: stringRecord(body.values), defaultStateRoot: context.defaultStateRoot, version: context.version });
-  }
-  if (key === "GET /tray/drives") return { drives: await discoverAccessibleDrives(context) };
   if (key === "GET /tray/drives/mounted") return { disks: await discoverMountedMarkers(context) };
-  if (key === "POST /tray/drives/convert") {
-    const body = await readBody(request);
-    return convertDrive(context, { root: text(body.root), name: text(body.name) });
+  if (key === "POST /tray/ui/link") {
+    const { page } = await readBody(request);
+    if (page !== "settings" && page !== "activity") throw new RequestError(400, "Unknown window");
+    return { path: ui.openPath(page) };
   }
-  if (key === "POST /tray/drives/check-identity") {
+  if (key === "POST /tray/activity") {
     const body = await readBody(request);
-    return checkDriveIdentity(context, text(body.targetId), text(body.root));
+    ui.pushActivity(parseLogEntries(body.entries), body.cleared === true);
+    return { ok: true };
   }
-  if (key === "POST /tray/drives/pin-identity") {
+  if (key === "POST /tray/update") {
+    ui.updateReady((await readBody(request)) as UpdateStatus);
+    return { ok: true };
+  }
+  const ask = /^\/tray\/asks\/([0-9a-f-]{36})$/.exec(pathname);
+  if (ask && method === "GET") {
+    const taken = shell.take(ask[1]);
+    if (taken) return taken;
+  }
+  if (ask && method === "POST") {
     const body = await readBody(request);
-    return pinDriveIdentity(context, { targetId: text(body.targetId), root: text(body.root), name: text(body.name), acceptMixed: body.acceptMixed === true });
+    if (shell.answer(ask[1], { ok: body.ok === true, value: body.value, message: text(body.message) })) return { ok: true };
   }
-  if (key === "GET /tray/health") return healthStatus();
-  if (key === "POST /tray/health/enable") return enableHealth();
-  if (key === "POST /tray/health/disable") return disableHealth();
-  if (key === "POST /tray/health/check") return checkHealthNow();
-  throw new TrayRequestError(404, "Not found");
+  throw new RequestError(404, "Not found");
 }
 
-export async function handleTrayRequest(request: http.IncomingMessage, response: http.ServerResponse, context: TrayApiContext): Promise<void> {
+export async function handleTrayRequest(request: http.IncomingMessage, response: http.ServerResponse, api: TrayApi): Promise<void> {
   if (!isTrayRequestAuthorized(process.env.VIDEOCAT_TRAY_TOKEN, request.headers)) {
     send(response, 403, { ok: false, message: "Forbidden" });
     return;
   }
   try {
-    send(response, 200, await route(request, context));
+    send(response, 200, await route(request, api));
   } catch (error) {
-    if (error instanceof TrayRequestError) send(response, error.status, { ok: false, message: error.message });
-    else send(response, 500, { ok: false, message: error instanceof Error ? error.message : String(error) });
+    send(response, error instanceof RequestError ? error.status : 500, { ok: false, message: error instanceof Error ? error.message : String(error) });
   }
 }

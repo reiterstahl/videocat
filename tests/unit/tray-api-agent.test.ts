@@ -54,12 +54,20 @@ test("the agent announces its port and answers the tray's token, never the brows
       });
       child.once("exit", (code) => reject(new Error(`agent exited ${code}:\n${buffer}`)));
     });
-    const get = (route: string, headers: Record<string, string>) => fetch(`http://127.0.0.1:${port}${route}`, { headers });
-    const config = await get("/tray/config", { "X-VideoCat-Tray-Token": trayToken });
+    const get = (route: string, headers: Record<string, string>) => fetch(`http://127.0.0.1:${port}${route}`, { headers, redirect: "manual" });
+    const link = (token: string) => fetch(`http://127.0.0.1:${port}/tray/ui/link`, {
+      method: "POST",
+      headers: { "X-VideoCat-Tray-Token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ page: "settings" })
+    });
+    assert.equal((await link(browserToken)).status, 403);
+    const { path: open } = await (await link(trayToken)).json() as { path: string };
+    const cookie = (await get(open, {})).headers.get("set-cookie")!.split(";")[0];
+    const config = await get("/ui/api/config", { Cookie: cookie });
     assert.equal(config.status, 200);
-    assert.equal(((await config.json()) as { values: Record<string, string> }).values.COMPANION_NAME, "Prueba");
-    assert.equal((await get("/tray/config", { "X-VideoCat-Companion-Token": browserToken })).status, 403);
-    assert.equal((await get("/tray/config", { "X-VideoCat-Tray-Token": browserToken })).status, 403);
+    assert.equal(((await config.json()) as { value: Record<string, string> }).value.COMPANION_NAME, "Prueba");
+    assert.equal((await get("/ui/api/config", { "X-VideoCat-Companion-Token": browserToken })).status, 403);
+    assert.equal((await get("/tray/drives/mounted", { "X-VideoCat-Companion-Token": browserToken })).status, 403);
     // The browser's routes are as they were.
     assert.equal((await get("/health", {})).status, 200);
   } finally {

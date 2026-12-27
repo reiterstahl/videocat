@@ -60,7 +60,6 @@
     },
     "files": [
       "dist/*.js",
-      "dist/*.cjs",
       "package.json",
       {
         "from": "../../packages/shared/dist",

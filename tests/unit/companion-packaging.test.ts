@@ -9,7 +9,6 @@ test("packages every generated Companion runtime module and verifies app.asar", 
   };
 
   assert.ok(packageJson.build.files.includes("dist/*.js"));
-  assert.ok(packageJson.build.files.includes("dist/*.cjs"));
   assert.match(packageJson.scripts["package:tray"], /verify:package/);
   assert.match(packageJson.scripts["prepackage:tray"], /build:icon/);
   assert.equal(packageJson.build.win.icon, "build/icon.png");

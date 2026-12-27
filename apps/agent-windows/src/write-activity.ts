@@ -25,6 +25,24 @@ export function stillChanging(before: FileStamp, after: FileStamp): boolean {
   return before.size !== after.size || before.mtimeMs !== after.mtimeMs;
 }
 
+// The first look at the files touched recently, taken while the scan counts them: by the time each
+// one is read, enough time has usually passed and nobody waits.
+export class FirstLooks {
+  private readonly looks = new Map<string, { stamp: FileStamp; atMs: number }>();
+
+  note(key: string, stamp: FileStamp, nowMs: number): void {
+    if (recentlyTouched(stamp, nowMs)) this.looks.set(key, { stamp, atMs: nowMs });
+  }
+
+  // What to compare the second look with, and how long is left until it may be taken. A file that
+  // was not there while counting, or changed since, takes its first look now.
+  firstLook(key: string, current: FileStamp, nowMs: number): { stamp: FileStamp; waitMs: number } {
+    const look = this.looks.get(key);
+    if (!look || stillChanging(look.stamp, current)) return { stamp: current, waitMs: settleMs };
+    return { stamp: look.stamp, waitMs: Math.max(0, settleMs - (nowMs - look.atMs)) };
+  }
+}
+
 // Bytes per second written, from two free-space samples (freeing space counts as nothing).
 export function writeRate(freeBefore: number, freeAfter: number, elapsedMs: number): number {
   if (elapsedMs <= 0) return 0;

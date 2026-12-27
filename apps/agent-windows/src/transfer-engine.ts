@@ -10,6 +10,7 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { validateDeletionMetadata } from "./deletion-identity.js";
+import type { CopyStep, TransferLeg } from "./stage-times.js";
 import { canonicalPathInsideRoot, cleanRelativePath, safePathInsideRoot } from "./path-security.js";
 
 export type TransferState =
@@ -44,6 +45,8 @@ export type TransferContext = {
   log?: (level: "info" | "warn", message: string) => void;
   // What is being done right now, for the activity indicator (called often; the receiver throttles).
   progress?: (update: TransferProgressUpdate) => void;
+  // How long each step of a copy took (stage-times.ts).
+  timing?: (leg: TransferLeg, step: CopyStep, ms: number, bytes: number) => void;
   // Test hook: throwing here simulates the Companion stopping right at that point.
   checkpoint?: (name: string, item: TransferWorkItem) => Promise<void> | void;
 };
@@ -69,6 +72,10 @@ export type ByteProgress = (bytesDone: number) => void;
 // so the transfer goes on with the next file.
 export const readStallMs = 30_000;
 
+// Files are read and written 1 MB at a time: with Node's 64 KB every block is a trip to the drive,
+// and a copy with its hash took about 40 % longer.
+const blockBytes = 1024 * 1024;
+
 type Destroyable = { destroy(error?: Error): unknown };
 
 export async function failOnStall<T>(running: Promise<T>, lastByteAt: () => number, streams: Destroyable[], stallMs = readStallMs): Promise<T> {
@@ -93,7 +100,7 @@ export async function hashFile(filePath: string, onProgress?: ByteProgress, stal
   const hash = createHash("sha256");
   let done = 0;
   let lastByteAt = Date.now();
-  const source = createReadStream(filePath);
+  const source = createReadStream(filePath, { highWaterMark: blockBytes });
   await failOnStall(pipeline(source, async function* (chunks) {
     for await (const chunk of chunks) {
       hash.update(chunk as Buffer);
@@ -110,16 +117,24 @@ export async function hashFile(filePath: string, onProgress?: ByteProgress, stal
 export async function copyVerified(
   source: string,
   destination: string,
-  onProgress?: (phase: "copy" | "verify", bytesDone: number) => void
+  onProgress?: (phase: "copy" | "verify", bytesDone: number) => void,
+  onTiming?: (step: CopyStep, ms: number, bytes: number) => void
 ): Promise<string> {
   const part = `${destination}${partSuffix}`;
   await fs.rm(part, { force: true });
   const hash = createHash("sha256");
   let copied = 0;
   let lastByteAt = Date.now();
+  let stepStartedAt = performance.now();
+  const stepDone = (step: CopyStep) => {
+    const now = performance.now();
+    onTiming?.(step, now - stepStartedAt, copied);
+    stepStartedAt = now;
+  };
   try {
-    const reader = createReadStream(source);
+    const reader = createReadStream(source, { highWaterMark: blockBytes });
     const hasher = new Transform({
+      highWaterMark: blockBytes,
       transform(chunk: Buffer, _encoding, callback) {
         hash.update(chunk);
         copied += chunk.length;
@@ -128,17 +143,20 @@ export async function copyVerified(
         callback(null, chunk);
       }
     });
-    const writer = createWriteStream(part, { flags: "wx" });
+    const writer = createWriteStream(part, { flags: "wx", highWaterMark: blockBytes });
     await failOnStall(pipeline(reader, hasher, writer), () => lastByteAt, [reader, hasher, writer]);
+    stepDone("copy");
     const handle = await fs.open(part, "r+");
     try {
       await handle.sync();
     } finally {
       await handle.close();
     }
+    stepDone("flush");
     const digest = hash.digest("hex");
     await fs.rename(part, destination);
     const reread = await hashFile(destination, onProgress ? (done) => onProgress("verify", done) : undefined);
+    stepDone("verify");
     if (reread !== digest) {
       await fs.rm(destination, { force: true });
       throw new Error("la copia no coincide con el original al releerla");
@@ -249,7 +267,8 @@ export async function processTransferItem(context: TransferContext, workItem: Tr
         try {
           log("info", tl("Copiando {filename} a la carpeta temporal.", { filename: item.filename }));
           digest = await copyVerified(source, staging, (phase, done) =>
-            context.progress?.({ item, phase: phase === "copy" ? "staging" : "verifying_staging", bytesDone: done, bytesTotal: item.sizeBytes }));
+            context.progress?.({ item, phase: phase === "copy" ? "staging" : "verifying_staging", bytesDone: done, bytesTotal: item.sizeBytes }),
+          (step, ms, bytes) => context.timing?.("staging", step, ms, bytes));
         } catch (error) {
           await fs.rm(staging, { force: true });
           await move("pending", { error: `No se pudo copiar a la carpeta temporal: ${error instanceof Error ? error.message : String(error)}` });
@@ -366,7 +385,8 @@ export async function processTransferItem(context: TransferContext, workItem: Tr
           try {
             log("info", tl("Llevando {filename} a {name}.", { filename: item.filename, name: item.target.name }));
             const digest = await copyVerified(staging, destination, (phase, done) =>
-              context.progress?.({ item, phase: phase === "copy" ? "delivering" : "verifying_target", bytesDone: done, bytesTotal: item.sizeBytes }));
+              context.progress?.({ item, phase: phase === "copy" ? "delivering" : "verifying_target", bytesDone: done, bytesTotal: item.sizeBytes }),
+            (step, ms, bytes) => context.timing?.("delivering", step, ms, bytes));
             if (digest !== item.sha256) {
               await fs.rm(destination, { force: true });
               throw new Error("la copia temporal ya no coincide con el original");

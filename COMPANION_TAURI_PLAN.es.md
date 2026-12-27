@@ -96,6 +96,25 @@ Dos ajustes al detalle, por diseño: **el registro de actividad sigue en la band
 - Una capa de compatibilidad reemplaza al `preload`: lo que hoy son los 21 canales IPC pasa a ser la API del agente; lo que necesita al sistema (elegir carpeta, copiar, abrir el navegador, notificaciones) lo resuelve el envoltorio por un puente pequeño, el mismo que usará Tauri.
 - Release normal de Electron (beta primero).
 
+**Hecho (2026-12-27, sin publicar todavía):** el agente sirve las dos ventanas (`ui-server.ts`) y Electron solo las muestra.
+
+- **Entrada:** la bandeja pide un enlace con su token y lo abre; sirve una vez y dura 30 segundos. Se cambia por una cookie que los scripts no pueden leer, firmada con el token de la bandeja: sigue valiendo si el agente se reinicia y muere con la bandeja. Además se revisan `Host`, `Origin` y `Sec-Fetch-Site`, y la página lleva una CSP que solo acepta sus propios scripts.
+- **El puente quedó más chico que lo previsto:** las páginas no reciben ninguno. Le piden todo al agente y, cuando hace falta el sistema (elegir carpeta, portapapeles, credencial, actualizaciones, cerrar la ventana), el agente se lo pide a la bandeja: una línea `@@videocat-ask` con un número y el contenido por `/tray/asks/…`, que se entrega una sola vez (`shell-link.ts`). Tauri solo tiene que contestar esos 11 pedidos.
+- **La credencial** pasa del servidor al agente y del agente a la bandeja, que la cifra; la página ya no la toca.
+- **Actividad:** el registro original sigue en la bandeja, que se lo manda al agente. Con el agente caído, la ventana muestra un aviso con las últimas líneas (`shell-pages.ts`) y vuelve sola a la página. Un reinicio corto no la interrumpe.
+- **Configuración** sigue abierta cuando guardar reinicia al agente; solo se redibuja si cambian el idioma o el puerto.
+- Las tareas a pedido siguen como procesos aparte.
+- Se fue `tray-preload.cts`. Probado con el agente real, con el agente empaquetado (SEA) en Linux y con la bandeja real de Electron: guardar, emparejar sin cifrado disponible, cambio de idioma, cierre, y el agente caído tres veces.
+
+### Medición (2026-12-27)
+
+Al terminar un escaneo con videos nuevos o una tanda de traslados, la actividad dice cuánto tardó cada parte, sin nombres ni rutas, y *Actividad › Copiar tiempos* copia los últimos (`stage-times.ts`, `times.log` en la carpeta de estado). Con esos números de una PC real se decide si alguna parte del agente vale la pena en Rust. Ya se corrigieron dos cosas que aparecieron al medir:
+
+- Un archivo copiado en los últimos 5 minutos costaba 1,5 s de espera, uno por uno. Ahora se compara con lo que se vio al contar los archivos, y casi nunca hay espera.
+- Los traslados y las descargas leían de a 64 KB; ahora de a 1 MB.
+
+Se descartó sacar las 15 capturas con un solo FFmpeg: da las mismas huellas, pero tardó un 57 % más.
+
 ### Fase 2 · Envoltorio Tauri
 
 - **Bandeja:** ícono con la animación del acento y tooltip (el mismo algoritmo de `tray-animation.ts`, portado a Rust con un test que compara ambos con la misma imagen), menú dinámico con los discos y las acciones, `TRAY_CLICK_ACTION`.

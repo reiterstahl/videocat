@@ -27,12 +27,13 @@ test("every text the Companion's code translates, log lines included, has its En
   const used = new Set<string>();
   for (const [file, pattern] of [
     ["tray.ts", /\bt\("((?:[^"\\]|\\.)*)"/g],
+    ...(["ui-bridge.ts", "shell-pages.ts"].map((file) => [file, /translateTray\("((?:[^"\\]|\\.)*)"/g] as const)),
     ["tray-animation.ts", /translateTray\("((?:[^"\\]|\\.)*)"/g],
     ["tray-pages.ts", /\btr\("((?:[^"\\]|\\.)*)"/g],
     // The agent's log lines and those of the transfers and the video pipeline.
     ["index.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
     ["transfer-engine.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
-    ...(["config-store.ts", "drive-identity.ts", "pairing.ts", "disk-health-control.ts", "tray-api.ts"].map((file) => [file, /\btl\("((?:[^"\\]|\\.)*)"/g] as const)),
+    ...(["config-store.ts", "drive-identity.ts", "pairing.ts", "disk-health-control.ts", "tray-api.ts", "stage-times.ts", "ui-server.ts"].map((file) => [file, /\btl\("((?:[^"\\]|\\.)*)"/g] as const)),
     ...(["config-store.ts"].map((file) => [file, /translate\("((?:[^"\\]|\\.)*)"/g] as const)),
     ["../media.ts", /fill\(log, "((?:[^"\\]|\\.)*)"/g]
   ] as const) {

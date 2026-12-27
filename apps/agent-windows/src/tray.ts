@@ -4,21 +4,20 @@ import os from "node:os";
 import path from "node:path";
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, shell, Tray, type NativeImage } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, Notification, safeStorage, screen, shell, Tray, type NativeImage } from "electron";
 import type { OpenDialogOptions } from "electron";
 import { companionRestartDelayMs, companionRunWasStable } from "./companion-supervisor.js";
 import { formatTrayTooltip, LineSplitter, parseAccent, parseTrayStatus, prepareTrayIcon, trayFrames, trayFramesPerTurn, trayTurnMs, type TrayStatus } from "./tray-animation.js";
 import { loadOrCreateCompanionIdentity } from "./identity.js";
 import { generateCompanionToken, minimumCompanionTokenLength } from "./local-auth.js";
 import { configFrom, configKeys, normalizeConfig, parseEnvText, parseTargets, trayClickActions, writeConfig, type TrayClickAction } from "./config-store.js";
-import type { AvailableDrive, IdentityCheckResult, MarkerResult } from "./drive-identity.js";
-import type { HealthResult, HealthStatus } from "./disk-health-control.js";
-import type { PairingResult as AgentPairingResult } from "./pairing.js";
+import { ActivityLog, logPushSize, type LogLevel } from "./activity-log.js";
+import { waitingPageHtml } from "./shell-pages.js";
+import { parseShellAskLine, type CompanionPage, type PairingStatus, type ShellAsk, type UpdateStatus } from "./shell-link.js";
 import { parseTrayApiLine } from "./tray-api.js";
 import type { DiskMarker } from "./disk-marker.js";
 import { CompanionUpdater, createUpdateClient, runVelopackHooks } from "./updater.js";
 import { resolveTrayLanguage, translateTray, type TrayLanguage } from "./tray-i18n.js";
-import { configHtml, logHtml } from "./tray-pages.js";
 
 // Velopack may start the app only to run an install/update hook and exit, so this runs first.
 if (app.isPackaged && process.platform === "win32") runVelopackHooks();
@@ -28,18 +27,7 @@ type MountedDisk = {
   marker: DiskMarker;
 };
 
-type LogLevel = "info" | "warn" | "error";
-type LogEntry = {
-  id: number;
-  timestamp: string;
-  level: LogLevel;
-  source: string;
-  message: string;
-};
-
 const loadedEnvFiles: string[] = [];
-type ConfigSaveResult = { ok: true; path: string } | { ok: false; message: string };
-type PairingResult = { ok: true; companionId: string; issuedAt: string } | { ok: false; message: string };
 type StoredCompanionCredential = {
   schemaVersion: 1;
   companionId: string;
@@ -47,14 +35,6 @@ type StoredCompanionCredential = {
   encryptedCredential: string;
   issuedAt: string;
 };
-type PairingStatus = {
-  paired: boolean;
-  companionId: string | null;
-  serverUrl: string | null;
-  issuedAt: string | null;
-  encryptionAvailable: boolean;
-};
-
 let tray: Tray | null = null;
 
 // The interface language: COMPANION_LANGUAGE, or Windows' display language (tray-i18n.ts).
@@ -70,18 +50,14 @@ let companionRestartTimer: NodeJS.Timeout | null = null;
 let companionRestartFailures = 0;
 let appQuitting = false;
 let lastMounted: MountedDisk[] = [];
-let configWindow: BrowserWindow | null = null;
-let logWindow: BrowserWindow | null = null;
 let busy = false;
-let nextLogId = 1;
 let duplicateLaunchPending = false;
 const updater = new CompanionUpdater(app.isPackaged && process.platform === "win32" ? createUpdateClient() : null);
 const firstUpdateCheckDelayMs = 60 * 1000;
 const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
 let pairedCredential: string | null = null;
 let storedCredential: StoredCompanionCredential | null = null;
-const logEntries: LogEntry[] = [];
-const maxLogEntries = 1000;
+const activity = new ActivityLog();
 
 function resourcesPath(): string {
   return (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath ?? process.cwd();
@@ -148,11 +124,6 @@ async function pairingStatus(): Promise<PairingStatus> {
     issuedAt: storedCredential?.issuedAt ?? null,
     encryptionAvailable: safeStorage.isEncryptionAvailable()
   };
-}
-
-function preloadPath(): string {
-  if (app.isPackaged) return path.join(resourcesPath(), "app.asar", "dist", "tray-preload.cjs");
-  return path.join(app.getAppPath(), "dist", "tray-preload.cjs");
 }
 
 async function loadEnvCandidate(candidate: string, overrideExisting: boolean): Promise<void> {
@@ -223,10 +194,6 @@ async function reloadSettings(): Promise<void> {
   await loadEnvCandidate(userEnvPath(), true);
 }
 
-function pairedServerUrl(): string | null {
-  return pairedCredential && storedCredential ? storedCredential.serverUrl : null;
-}
-
 function agentScriptPath(): string {
   if (app.isPackaged) return path.join(resourcesPath(), "app.asar", "dist", "index.js");
   return path.join(app.getAppPath(), "dist", "index.js");
@@ -246,6 +213,9 @@ function childEnv(): NodeJS.ProcessEnv {
     VIDEOCAT_TRAY_TOKEN: trayToken,
     VIDEOCAT_CONFIG_PATH: userEnvPath(),
     VIDEOCAT_SMART_TOOLS_DIR: smartToolsDir(),
+    // What the windows it serves show (ui-server.ts).
+    VIDEOCAT_APP_VERSION: app.getVersion(),
+    VIDEOCAT_ICON_PATH: iconPath(),
     ...(credential && storedCredential ? {
       VIDEOCAT_AGENT_CREDENTIAL: credential,
       VIDEOCAT_COMPANION_ID: storedCredential.companionId
@@ -261,37 +231,11 @@ function childEnv(): NodeJS.ProcessEnv {
   };
 }
 
-async function pairCompanion(code: string, values: Record<string, string>): Promise<PairingResult> {
-  try {
-    const paired = await agentApi<AgentPairingResult>("POST", "/tray/pair", { code, values });
-    if (!paired.ok) return paired;
-    // The credential is encrypted and kept first; only then the shared token leaves the settings.
-    await saveStoredCredential({ companionId: paired.companionId, serverUrl: paired.serverUrl, issuedAt: paired.issuedAt }, paired.credential);
-    const saved = await agentApi<ConfigSaveResult>("PUT", "/tray/config", { values: { ...values, SERVER_URL: paired.serverUrl, AGENT_TOKEN: "" }, pairedServerUrl: paired.serverUrl });
-    if (!saved.ok) return saved;
-    await reloadSettings();
-    addLog("info", "seguridad", `Companion emparejado con ${paired.serverUrl}. Configuración: ${saved.path}`);
-    restartCompanion();
-    updateMenu();
-    notify("VideoCAT Companion", t("Emparejamiento completado. La credencial individual se guardo cifrada."));
-    return { ok: true, companionId: paired.companionId, issuedAt: paired.issuedAt };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
-  }
-}
-
 function notify(title: string, body: string): void {
   if (Notification.isSupported()) {
     new Notification({ title, body }).show();
   }
 }
-
-type UpdateStatus = {
-  installed: boolean;
-  currentVersion: string;
-  readyVersion: string | null;
-  message?: string;
-};
 
 function updateStatus(message?: string): UpdateStatus {
   return { installed: updater.installed, currentVersion: app.getVersion(), readyVersion: updater.readyVersion, message };
@@ -311,7 +255,7 @@ async function checkForUpdates(manual = false): Promise<UpdateStatus> {
     if (version !== previous) {
       addLog("info", "actualizaciones", `Versión v${version} descargada; se aplica al reiniciar.`);
       updateMenu();
-      configWindow?.webContents.send("update:ready", updateStatus());
+      void agentApi("POST", "/tray/update", updateStatus()).catch(() => undefined);
     }
     if (version !== previous || manual) notifyUpdateReady(version);
     return updateStatus(t("La versión v{version} está lista para instalar.", { version }));
@@ -361,28 +305,61 @@ function notifyAlreadyRunning(): void {
 }
 
 function addLog(level: LogLevel, source: string, message: string): void {
-  const lines = String(message)
-    .replace(/\r/g, "")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter(Boolean);
-  for (const line of lines.length > 0 ? lines : [""]) {
-    const entry: LogEntry = {
-      id: nextLogId++,
-      timestamp: new Date().toISOString(),
-      level,
-      source,
-      message: line
-    };
-    logEntries.push(entry);
-    if (logEntries.length > maxLogEntries) logEntries.shift();
-    logWindow?.webContents.send("log:entry", entry);
+  activity.add(level, source, message);
+  scheduleActivityPush();
+}
+
+// The activity log is kept here, so it can be read when the agent is down, and sent to the agent,
+// which serves its window: all of it when an agent starts, then each new line.
+let activityPushTimer: NodeJS.Timeout | null = null;
+let activityPushedId = 0;
+let activityCleared = false;
+let activityPushing = false;
+let agentGeneration = 0;
+
+function scheduleActivityPush(): void {
+  if (activityPushTimer) return;
+  activityPushTimer = setTimeout(() => {
+    activityPushTimer = null;
+    void pushActivity();
+  }, 250);
+}
+
+async function pushActivity(): Promise<void> {
+  const page = pages.activity;
+  // Without an agent the window shows the lines by itself (shell-pages.ts).
+  if (agentApiPort == null) {
+    if (page?.shown === null) loadWaitingPage("activity", page);
+    return;
+  }
+  if (activityPushing) return scheduleActivityPush();
+  activityPushing = true;
+  const generation = agentGeneration;
+  try {
+    for (;;) {
+      const cleared = activityCleared;
+      const entries = activity.after(activityPushedId).slice(0, logPushSize);
+      if (entries.length === 0 && !cleared) break;
+      activityCleared = false;
+      await agentApi("POST", "/tray/activity", { entries, cleared }).catch((error: unknown) => {
+        activityCleared ||= cleared;
+        throw error;
+      });
+      // Another agent took its place meanwhile: it gets everything from the start.
+      if (agentGeneration !== generation) break;
+      activityPushedId = entries.at(-1)?.id ?? activityPushedId;
+    }
+  } catch {
+    // The agent is leaving; the next one gets the whole log.
+  } finally {
+    activityPushing = false;
   }
 }
 
 function clearLogs(): void {
-  logEntries.length = 0;
-  logWindow?.webContents.send("log:cleared");
+  activity.clear();
+  activityCleared = true;
+  scheduleActivityPush();
 }
 
 // Installed builds carry the agent as its own executable on a patched Node.js (Node SEA,
@@ -458,18 +435,6 @@ async function refreshMountedDisks(): Promise<void> {
   }
 }
 
-// A marker written or a route by letter retired: the agent saved the settings, so the tray reads
-// them again and restarts the agent, which follows the drive by its marker from then on.
-async function afterMarkerChange(result: MarkerResult): Promise<MarkerResult> {
-  if (result.ok && (result.removedTargetId || result.pausedTargetIds.length > 0)) {
-    await reloadSettings();
-    restartCompanion();
-  }
-  await refreshMountedDisks();
-  updateMenu();
-  return result;
-}
-
 // Tray icon while the Companion works: the web's accent travels around the cat's white outline
 // (tray-animation.ts). Frames are built once per accent and screen scale; idle shows the usual icon.
 const defaultTrayAccent = "#fc6121";
@@ -540,8 +505,10 @@ function startCompanion(): void {
     for (const line of lines.push(String(chunk))) {
       const status = parseTrayStatus(line);
       const port = status ? null : parseTrayApiLine(line);
+      const ask = status || port != null ? null : parseShellAskLine(line);
       if (status) applyTrayStatus(status);
-      else if (port != null) agentApiPort = port;
+      else if (port != null) onAgentReady(port);
+      else if (ask) void answerAgent(ask);
       else if (line.trim()) logged.push(line);
     }
     if (logged.length === 0) return;
@@ -571,6 +538,7 @@ function startCompanion(): void {
     if (companionRunWasStable(startedAt, Date.now())) companionRestartFailures = 0;
     const delayMs = companionRestartDelayMs(companionRestartFailures);
     companionRestartFailures += 1;
+    onAgentGone(delayMs);
     addLog("warn", "companion", `Reinicio automático programado en ${Math.round(delayMs / 1000)} segundo(s).`);
     if (companionRestartFailures === 1) {
       notify("VideoCAT Companion", t("El proceso se detuvo inesperadamente. Se intentara reiniciar automaticamente."));
@@ -614,8 +582,8 @@ function onTrayActivated(): void {
   if (now - lastTrayActivation < trayGestureMs) return;
   lastTrayActivation = now;
   const action = trayClickAction(process.env.TRAY_CLICK_ACTION);
-  if (action === "activity") openLogWindow();
-  else if (action === "settings") openConfigWindow();
+  if (action === "activity") openPage("activity");
+  else if (action === "settings") openPage("settings");
   else void openVideoCat();
 }
 
@@ -629,66 +597,158 @@ async function openVideoCat(): Promise<void> {
 }
 
 
-function configLogoDataUrl(): string {
-  const icon = iconPath();
-  if (!icon) return "";
-  const image = nativeImage.createFromPath(icon);
-  return image.isEmpty() ? "" : image.resize({ width: 96 }).toDataURL();
-}
+// The windows. The agent serves them (ui-server.ts) and they get nothing from Electron: no preload,
+// no Node, and no way to leave the agent's address.
+// shown: the agent's port and the language of the page on screen, or null while it is the notice.
+type PageWindow = { window: BrowserWindow; shown: { port: number; language: TrayLanguage } | null };
+const pages: Partial<Record<CompanionPage, PageWindow>> = {};
+const pageNames: CompanionPage[] = ["settings", "activity"];
+// A restart within 5 seconds only shows as a pause in the page; past that, a notice says it.
+const shortRestartMs = 5_000;
+const agentGoneNoticeMs = 10_000;
 
-function openConfigWindow(): void {
-  if (configWindow) {
-    configWindow.focus();
+function openPage(name: CompanionPage): void {
+  const open = pages[name];
+  if (open) {
+    open.window.focus();
     return;
   }
-
-  configWindow = new BrowserWindow({
-    width: 920,
-    height: 620,
-    minWidth: 640,
-    minHeight: 500,
-    title: `VideoCAT Companion v${app.getVersion()}`,
+  const window = new BrowserWindow({
+    ...(name === "settings" ? { width: 920, height: 620, minWidth: 640, minHeight: 500 } : { width: 980, height: 620 }),
+    title: name === "settings" ? `VideoCAT Companion v${app.getVersion()}` : `VideoCAT Actividad v${app.getVersion()}`,
     icon: iconPath() || undefined,
     resizable: true,
-    webPreferences: {
-      preload: preloadPath(),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
-  configWindow.removeMenu();
-  configWindow.on("closed", () => {
-    configWindow = null;
+  const page: PageWindow = { window, shown: null };
+  pages[name] = page;
+  window.removeMenu();
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.on("closed", () => {
+    delete pages[name];
   });
-  void configWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(configHtml(configLogoDataUrl(), app.getVersion(), trayLanguage()))}`);
+  void showPage(name, page);
 }
 
+function loadWaitingPage(name: CompanionPage, page: PageWindow): void {
+  page.shown = null;
+  const html = waitingPageHtml(name, trayLanguage(), name === "activity" ? activity.after(0) : []);
+  page.window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => undefined);
+}
 
-function openLogWindow(): void {
-  if (logWindow) {
-    logWindow.focus();
-    return;
-  }
-
-  logWindow = new BrowserWindow({
-    width: 980,
-    height: 620,
-    title: `VideoCAT Actividad v${app.getVersion()}`,
-    icon: iconPath() || undefined,
-    resizable: true,
-    webPreferences: {
-      preload: preloadPath(),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
+async function showPage(name: CompanionPage, page: PageWindow): Promise<void> {
+  const port = agentApiPort;
+  if (port != null) {
+    const shown = { port, language: trayLanguage() };
+    page.shown = shown;
+    try {
+      const link = await agentApi<{ path: string }>("POST", "/tray/ui/link", { page: name });
+      await page.window.loadURL(`http://127.0.0.1:${port}${link.path}`);
+      return;
+    } catch {
+      // A newer attempt is already showing the page, or the window was closed.
+      if (page.shown !== shown || page.window.isDestroyed()) return;
     }
-  });
-  logWindow.removeMenu();
-  logWindow.on("closed", () => {
-    logWindow = null;
-  });
-  void logWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(logHtml(app.getVersion(), trayLanguage()))}`);
+  }
+  loadWaitingPage(name, page);
+}
+
+// An agent listens. A page of the previous one goes on by itself, unless the address or the
+// language changed; a notice gives way to the page.
+function onAgentReady(port: number): void {
+  agentApiPort = port;
+  agentGeneration += 1;
+  activityPushedId = 0;
+  scheduleActivityPush();
+  for (const name of pageNames) {
+    const page = pages[name];
+    if (page && (page.shown?.port !== port || page.shown.language !== trayLanguage())) void showPage(name, page);
+  }
+}
+
+// Actividad shows why the agent stopped when it does not come back at once. Configuración stays as
+// it is: it may hold changes that were not saved yet.
+function onAgentGone(restartInMs: number): void {
+  setTimeout(() => {
+    const page = pages.activity;
+    if (agentApiPort == null && page && !appQuitting) loadWaitingPage("activity", page);
+  }, restartInMs > shortRestartMs ? 0 : agentGoneNoticeMs);
+}
+
+// What the agent asks for on behalf of its windows (shell-link.ts).
+async function answerAgent(id: string): Promise<void> {
+  try {
+    const ask = await agentApi<ShellAsk>("GET", `/tray/asks/${id}`);
+    let answer: { ok: true; value: unknown } | { ok: false; message: string };
+    try {
+      answer = { ok: true, value: await answerAsk(ask) };
+    } catch (error) {
+      answer = { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+    // The settings changed: that agent is gone by now.
+    if (ask.type !== "settings-changed") await agentApi("POST", `/tray/asks/${id}`, answer);
+  } catch {
+    // The agent stopped meanwhile; its page tells the user.
+  }
+}
+
+async function answerAsk(ask: ShellAsk): Promise<unknown> {
+  switch (ask.type) {
+    case "choose-folder": {
+      const options: OpenDialogOptions = {
+        title: t("Seleccionar carpeta para monitorear"),
+        properties: ["openDirectory", "createDirectory"]
+      };
+      const owner = pages.settings?.window;
+      const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return result.canceled ? null : result.filePaths[0] ?? null;
+    }
+    case "copy-token": {
+      const token = process.env.COMPANION_TOKEN?.trim();
+      if (!token) return false;
+      clipboard.writeText(token);
+      return true;
+    }
+    case "pairing-status":
+      return pairingStatus();
+    case "store-credential": {
+      const { credential, ...record } = ask.payload;
+      await saveStoredCredential(record, credential);
+      return null;
+    }
+    case "settings-changed":
+      await onSettingsChanged(ask.payload.reason);
+      return null;
+    case "drives-changed":
+      void refreshMountedDisks().finally(updateMenu);
+      return null;
+    case "update-status":
+      return updateStatus();
+    case "check-updates":
+      return checkForUpdates();
+    case "install-update":
+      installUpdate();
+      return null;
+    case "clear-activity":
+      clearLogs();
+      return null;
+    case "close-window":
+      pages[ask.payload.page]?.window.close();
+      return null;
+  }
+}
+
+// The agent wrote the settings: the tray reads them and restarts it with them.
+async function onSettingsChanged(reason: "saved" | "paired" | "drives"): Promise<void> {
+  await reloadSettings();
+  if (reason === "paired") addLog("info", "seguridad", `Companion emparejado con ${storedCredential?.serverUrl}. Configuración: ${userEnvPath()}`);
+  restartCompanion();
+  updateMenu();
+  if (reason === "saved") notify("VideoCAT Companion", t("Configuración guardada. Companion reiniciado."));
+  if (reason === "paired") notify("VideoCAT Companion", t("Emparejamiento completado. La credencial individual se guardo cifrada."));
+  await refreshMountedDisks();
+  updateMenu();
 }
 
 function iconPath(): string {
@@ -761,8 +821,8 @@ function updateMenu(): void {
     ...(readyVersion ? [{ label: t("Reiniciar para actualizar a v{version}", { version: readyVersion }), enabled: !busy, click: () => installUpdate() }] : []),
     { type: "separator" },
     { label: t("Abrir VideoCAT"), click: () => void openVideoCat() },
-    { label: t("Configuración..."), click: () => openConfigWindow() },
-    { label: t("Ver actividad..."), click: () => openLogWindow() },
+    { label: t("Configuración..."), click: () => openPage("settings") },
+    { label: t("Ver actividad..."), click: () => openPage("activity") },
     { label: t("Actualizar discos"), click: () => void refreshMountedDisks().finally(updateMenu) },
     { label: t("Discos conectados"), submenu: diskItems },
     { type: "separator" },
@@ -811,83 +871,6 @@ async function main(): Promise<void> {
   await ensureCompanionToken();
   await loadStoredCredential();
 
-  ipcMain.handle("config:load", async () => {
-    try {
-      return (await agentApi<{ values: Record<string, string> }>("GET", "/tray/config")).values;
-    } catch {
-      return currentConfig();
-    }
-  });
-  ipcMain.handle("config:copy-token", () => {
-    const token = process.env.COMPANION_TOKEN?.trim();
-    if (!token) return false;
-    clipboard.writeText(token);
-    return true;
-  });
-  ipcMain.handle("config:pairing-status", () => pairingStatus());
-  ipcMain.handle("config:pair", (_event, code: string, values: Record<string, string>) => pairCompanion(code, values));
-  ipcMain.handle("config:choose-folder", async () => {
-    const options: OpenDialogOptions = {
-      title: t("Seleccionar carpeta para monitorear"),
-      properties: ["openDirectory", "createDirectory"]
-    };
-    const result = configWindow
-      ? await dialog.showOpenDialog(configWindow, options)
-      : await dialog.showOpenDialog(options);
-    return result.canceled ? null : result.filePaths[0] ?? null;
-  });
-  // Everything below is the agent's (tray-api.ts); a failure comes back as the action's message.
-  const failure = (error: unknown) => ({ ok: false as const, message: error instanceof Error ? error.message : String(error) });
-  ipcMain.handle("config:list-drives", async () => (await agentApi<{ drives: AvailableDrive[] }>("GET", "/tray/drives").catch(() => ({ drives: [] }))).drives);
-  ipcMain.handle("health:status", async () => agentApi<HealthStatus>("GET", "/tray/health")
-    .catch((): HealthStatus => ({ supported: process.platform === "win32", installed: false, administrator: false, lastCheckedAt: null })));
-  // Turning it on or off waits for Windows' administrator prompt.
-  ipcMain.handle("health:enable", async () => agentApi<HealthResult>("POST", "/tray/health/enable", undefined, 6 * 60_000).catch(failure));
-  ipcMain.handle("health:disable", async () => agentApi<HealthResult>("POST", "/tray/health/disable", undefined, 6 * 60_000).catch(failure));
-  ipcMain.handle("health:check", async () => agentApi<HealthResult>("POST", "/tray/health/check").catch(failure));
-  ipcMain.handle("config:convert-drive", async (_event, input: { root: string; name: string }) =>
-    afterMarkerChange(await agentApi<MarkerResult>("POST", "/tray/drives/convert", { root: input.root, name: input.name }).catch(failure)));
-  ipcMain.handle("config:check-identity", async (_event, targetId: string, root: string) =>
-    agentApi<IdentityCheckResult>("POST", "/tray/drives/check-identity", { targetId: String(targetId), root: String(root) }).catch(failure));
-  ipcMain.handle("config:pin-identity", async (_event, input: { targetId: string; root: string; name: string; acceptMixed?: boolean }) =>
-    afterMarkerChange(await agentApi<MarkerResult>("POST", "/tray/drives/pin-identity", input).catch(failure)));
-  ipcMain.handle("config:save", async (_event, values: Record<string, string>): Promise<ConfigSaveResult> => {
-    try {
-      // The agent checks and writes them (tray-api.ts); the tray reads them back and restarts it.
-      const saved = await agentApi<ConfigSaveResult>("PUT", "/tray/config", { values, pairedServerUrl: pairedServerUrl() });
-      if (!saved.ok) return saved;
-      const languageBefore = trayLanguage();
-      await reloadSettings();
-      const target = saved.path;
-      restartCompanion();
-      updateMenu();
-      // A new language: the open windows are drawn again in it.
-      if (trayLanguage() !== languageBefore) {
-        void configWindow?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(configHtml(configLogoDataUrl(), app.getVersion(), trayLanguage()))}`);
-        void logWindow?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(logHtml(app.getVersion(), trayLanguage()))}`);
-      }
-      notify("VideoCAT Companion", t("Configuración guardada. Companion reiniciado."));
-      return { ok: true, path: target };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return { ok: false, message };
-    }
-  });
-  ipcMain.on("config:close", () => {
-    configWindow?.close();
-  });
-  ipcMain.handle("update:status", () => updateStatus());
-  ipcMain.handle("update:check", () => checkForUpdates());
-  ipcMain.on("update:install", () => installUpdate());
-  ipcMain.handle("log:load", () => logEntries);
-  ipcMain.handle("log:clear", () => {
-    clearLogs();
-    return { ok: true };
-  });
-  ipcMain.on("log:close", () => {
-    logWindow?.close();
-  });
-
   const icon = iconPath();
   trayBaseImage = icon ? nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
   tray = new Tray(trayBaseImage);
@@ -901,8 +884,8 @@ async function main(): Promise<void> {
   updateMenu();
   notify("VideoCAT Companion", t("Listo en la bandeja del sistema."));
   // Development only (tests): a window opens without clicking the tray icon.
-  if (!app.isPackaged && process.env.VIDEOCAT_TRAY_OPEN === "settings") openConfigWindow();
-  if (!app.isPackaged && process.env.VIDEOCAT_TRAY_OPEN === "activity") openLogWindow();
+  if (!app.isPackaged && process.env.VIDEOCAT_TRAY_OPEN === "settings") openPage("settings");
+  if (!app.isPackaged && process.env.VIDEOCAT_TRAY_OPEN === "activity") openPage("activity");
 
   setInterval(() => {
     void refreshMountedDisks().finally(updateMenu);

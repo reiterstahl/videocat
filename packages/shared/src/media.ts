@@ -304,11 +304,15 @@ export async function analyzeMedia(source: string, options: {
   rawPath: (kind: string) => string;
   signal?: AbortSignal;
   log?: MediaLog;
+  // Told how long ffprobe took and how long each frame took, retries included.
+  onStage?: (stage: "metadata" | "frames", ms: number) => void;
 }): Promise<AnalyzedMedia> {
   const log = options.log ?? consoleLog;
   const { createThumbnails, createFingerprint, signal } = options;
   try {
-    const metadata = await probeMedia(source, options.tools, { label: options.label, signal, log });
+    const probedAt = performance.now();
+    const metadata = await probeMedia(source, options.tools, { label: options.label, signal, log })
+      .finally(() => options.onStage?.("metadata", performance.now() - probedAt));
     const thumbnails: MediaThumbnail[] = [];
     const fingerprintFrames: VisualFingerprintFrame[] = [];
     let status: AnalyzedMedia["status"] = "scanned";
@@ -341,8 +345,10 @@ export async function analyzeMedia(source: string, options: {
           if (createThumbnails) thumbnailFailures += 1;
           continue;
         }
+        const frameAt = performance.now();
         try {
-          const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log, options.thumbnailWidth, { sinceSeconds, untilSeconds });
+          const extracted = await extractVisualHash(source, options.tools, options.rawPath(kind), timestampSeconds, createThumbnails ? destination : undefined, signal, log, options.thumbnailWidth, { sinceSeconds, untilSeconds })
+            .finally(() => options.onStage?.("frames", performance.now() - frameAt));
           fingerprintFrames.push({ index: Number(kind.slice(-2)), hash: extracted.hash });
           if (createThumbnails) thumbnails.push({ kind, timestampSeconds: extracted.timestampSeconds, filePath: destination });
           outcomes.push({ timestampSeconds, foundAt: extracted.timestampSeconds, found: extracted.timestampSeconds < timestampSeconds ? "before" : "here" });

@@ -35,12 +35,15 @@ import { DownloadPriority } from "./work-priority.js";
 import { trayStatusLine } from "./tray-animation.js";
 import { tl } from "./agent-language.js";
 import { handleTrayRequest, trayApiLine, type TrayApiContext } from "./tray-api.js";
+import { ShellLink } from "./shell-link.js";
+import { UiServer } from "./ui-server.js";
 import { HealthMonitor, healthForDrives, healthTaskInstalled, readCollectedHealth, runHealthTask } from "./disk-health.js";
 import { clearRisky, fileTimeoutSeconds, isRiskyNow, markRisky, riskyRetryDays, withDeadline, type RiskyFiles } from "./scan-watchdog.js";
+import { StageTimes, recordTimes, scanTimesLines, transferTimesLine } from "./stage-times.js";
 import { ActivityReporter } from "./activity.js";
 import { renameDiskMarker } from "./disk-marker.js";
 import { MoveCandidates, resolveMoves } from "./move-detection.js";
-import { DriveWriteMonitor, busyWriteBytesPerSecond, recentlyTouched, settleMs, stillChanging, type FileStamp } from "./write-activity.js";
+import { DriveWriteMonitor, FirstLooks, busyWriteBytesPerSecond, recentlyTouched, stillChanging, type FileStamp } from "./write-activity.js";
 import {
   deletionFingerprintFrameIndexes,
   validateDeletionFingerprint,
@@ -769,6 +772,7 @@ async function startCompanionDiskWatcher(): Promise<void> {
     if (transferReviewRunning || !stagingDir || !companionAgentApiEnabled()) return;
     if (transfersStopped || !downloadPriority.transfersMayRun()) return;
     transferReviewRunning = true;
+    const times = new StageTimes();
     try {
       const mounted = await discoverCompanionTargets();
       const roots = new Map(mounted.map(({ root, marker }) => [marker.diskId, root]));
@@ -795,6 +799,7 @@ async function startCompanionDiskWatcher(): Promise<void> {
             const reached = await downloadPriority.runTransferItem(() => processTransferItem({
               stagingDir,
               resolveRoot: (identifiers) => identifiers.map((identifier) => roots.get(identifier)).find(Boolean) ?? null,
+              timing: (leg, step, ms, bytes) => times.add(`${leg}:${step}`, ms, bytes),
               progress: ({ item: current, phase, bytesDone, bytesTotal }) => activityReporter?.set("transfer", {
                 kind: "transfer",
                 phase,
@@ -839,6 +844,11 @@ async function startCompanionDiskWatcher(): Promise<void> {
       });
       for (const file of stale) await fs.rm(file, { force: true }).catch(() => undefined);
     } finally {
+      const summary = transferTimesLine(times, formatBytes);
+      if (summary) {
+        console.log(summary);
+        await recordTimes(agentStateRoot(), [summary]).catch(() => undefined);
+      }
       transferReviewRunning = false;
     }
   }
@@ -1495,7 +1505,7 @@ async function copyFileWithProgressUnreported(source: DownloadSource, destinatio
     await updateDownloadStatus(file.id, "downloading", { progressBytes: copiedBytes }).catch(() => undefined);
   }
 
-  const sourceStream = typeof source === "string" ? createReadStream(source) : await source();
+  const sourceStream = typeof source === "string" ? createReadStream(source, { highWaterMark: 1024 * 1024 }) : await source();
   const destinationStream = createWriteStream(destination, { flags: "wx" });
   const progress = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
@@ -1866,6 +1876,15 @@ async function runCompanion(): Promise<void> {
     version: companionVersion,
     log: (message) => console.log(message)
   };
+  // The windows (ui-server.ts) and what they need from the tray (shell-link.ts).
+  const shell = new ShellLink((line) => console.log(line), () => tl("La bandeja del Companion no respondió. Ciérralo desde su menú y vuelve a abrirlo."));
+  const ui = new UiServer({
+    api: trayApiContext,
+    shell,
+    sessionKey: process.env.VIDEOCAT_TRAY_TOKEN?.trim() ?? "",
+    appVersion: process.env.VIDEOCAT_APP_VERSION?.trim() || String(companionVersion),
+    iconPath: process.env.VIDEOCAT_ICON_PATH?.trim() || null
+  });
 
   let activeServer: http.Server | null = null;
   const requestHandler: http.RequestListener = (request, response) => {
@@ -1884,7 +1903,12 @@ async function runCompanion(): Promise<void> {
       }
 
       if (request.url?.startsWith("/tray/") && trayApiContext.configPath) {
-        await handleTrayRequest(request, response, trayApiContext);
+        await handleTrayRequest(request, response, { context: trayApiContext, ui, shell });
+        return;
+      }
+
+      if (request.url?.startsWith("/ui/") && trayApiContext.configPath) {
+        await ui.handle(request, response);
         return;
       }
 
@@ -1905,7 +1929,10 @@ async function runCompanion(): Promise<void> {
 
       if (request.url === "/shutdown" && request.method === "POST") {
         jsonResponse(response, 200, { ok: true }, responseOrigin);
-        setTimeout(() => activeServer?.close(() => process.exit(0)), 50);
+        setTimeout(() => {
+          ui.closeStreams();
+          activeServer?.close(() => process.exit(0));
+        }, 50);
         return;
       }
 
@@ -2365,6 +2392,17 @@ async function reportMediaToolAvailability(): Promise<void> {
 
 // Before a scan: the tools found at start must still answer (an update, an uninstall); when not,
 // they are looked for again.
+// How long ffmpeg takes just to start: each frame pays it once.
+async function mediaToolStartMs(): Promise<number | null> {
+  const startedAt = performance.now();
+  try {
+    await execFileAsync(mediaTools().ffmpeg, ["-version"], { timeout: 10_000, windowsHide: true });
+    return performance.now() - startedAt;
+  } catch {
+    return null;
+  }
+}
+
 async function refreshMediaToolsIfMissing(): Promise<void> {
   for (const [environmentKey, fallback] of [["FFMPEG_PATH", "ffmpeg"], ["FFPROBE_PATH", "ffprobe"]] as const) {
     try {
@@ -2385,13 +2423,18 @@ function fingerprintTempName(relativePathValue: string, kind: string): string {
   return thumbnailTempName(relativePathValue, kind).replace(/\.jpg$/, ".gray");
 }
 
+function fileStamp(stat: { size: number | bigint; mtime: Date; birthtime: Date }): FileStamp {
+  return { size: Number(stat.size), mtimeMs: stat.mtime.getTime(), birthtimeMs: stat.birthtime.getTime() };
+}
+
 async function countVideos(
   targets: ScanTarget[],
   diskRoot: string,
   state: State,
   errors: PendingAgentError[],
   processingPaths: Set<string>,
-  completeness: ScanCompleteness
+  completeness: ScanCompleteness,
+  firstLooks: FirstLooks
 ): Promise<CountResult> {
   let total = 0;
   let pending = 0;
@@ -2408,6 +2451,7 @@ async function countVideos(
           skipped += 1;
         } else {
           pending += 1;
+          firstLooks.note(rel, fileStamp(stat), Date.now());
         }
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
@@ -2475,6 +2519,7 @@ async function processFile(
   folderSizeCache: Map<string, number | null>,
   errors: PendingAgentError[],
   thumbnailWidth: number,
+  times: StageTimes,
   signal?: AbortSignal
 ): Promise<ProcessedFile> {
   const stats = await fs.stat(filePath);
@@ -2501,7 +2546,8 @@ async function processFile(
     thumbnailPath: (kind) => path.join(agentStateRoot(), "temporary-thumbnails", scanId, thumbnailTempName(rel, kind)),
     rawPath: (kind) => path.join(agentStateRoot(), "temporary-thumbnails", scanId, fingerprintTempName(rel, kind)),
     signal,
-    log: mediaLog
+    log: mediaLog,
+    onStage: (stage, ms) => times.add(stage, ms)
   });
   if (analyzed.toolMissing) throw new MediaToolMissingError(analyzed.toolMissing);
   if (analyzed.unreadable) throw new UnreadableFileError();
@@ -2801,6 +2847,9 @@ async function runScan(args: Args): Promise<void> {
 
 async function runScanUnreported(args: Args, activityKey: string): Promise<void> {
   const concurrency = Number(process.env.AGENT_CONCURRENCY ?? 2);
+  // Told at the end of the scan (stage-times.ts).
+  const times = new StageTimes();
+  const startedAt = performance.now();
   const resolved = await resolveDisk(args);
   const scanTargets = scanTargetsFor(args, resolved.diskRoot, resolved.marker);
   const diskInfo = await inspectDisk(resolved.diskRoot);
@@ -2849,10 +2898,12 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     headers: authHeaders(),
     body: JSON.stringify({ diskId: disk.id, rootPath: resolved.diskRoot })
   });
+  times.add("server", performance.now() - startedAt);
   const auditErrors: PendingAgentError[] = [];
   const completeness: ScanCompleteness = { complete: true };
   const folderSizeCache = new Map<string, number | null>();
-  const counts = await countVideos(scanTargets, resolved.diskRoot, state, auditErrors, processingPaths, completeness);
+  const firstLooks = new FirstLooks();
+  const counts = await times.measure("count", () => countVideos(scanTargets, resolved.diskRoot, state, auditErrors, processingPaths, completeness, firstLooks));
   if (auditErrors.length > 0) {
     await uploadAuditErrors(scan.id, disk.id, auditErrors.splice(0, auditErrors.length));
   }
@@ -2930,6 +2981,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
         folderSizeCache,
         auditErrors,
         thumbnailWidth,
+        times,
         signal
       ), fileTimeoutMs);
     } catch (error) {
@@ -2978,6 +3030,8 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   }
 
   async function processGroup(paths: PendingScanFile[]) {
+    const groupAt = performance.now();
+    let firstDoneAt: number | null = null;
     const processed = await Promise.all(paths.map((item) => {
       processedPending += 1;
       const remaining = Math.max(counts.pending - processedPending, 0);
@@ -2990,13 +3044,16 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
         filesDone: processedPending,
         filesTotal: counts.pending
       });
-      return processGuarded(item);
+      return processGuarded(item).finally(() => { firstDoneAt ??= performance.now(); });
     }));
+    const groupDoneAt = performance.now();
+    if (paths.length > 1 && firstDoneAt !== null) times.add("wait", groupDoneAt - firstDoneAt);
+    times.add("group", groupDoneAt - groupAt);
     const done = processed.filter((item): item is ProcessedFile => item !== null);
     batch.push(...done);
     failed += done.filter((item) => item.record.status !== "scanned").length;
     if (batch.length >= args.batchSize) {
-      failed += await uploadBatch(scan.id, disk.id, batch, auditErrors);
+      failed += await times.measure("upload", () => uploadBatch(scan.id, disk.id, batch, auditErrors));
       for (const item of batch) {
         setCompletedState(
           state,
@@ -3093,6 +3150,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     }
   }
 
+  const walkAt = performance.now();
   for (const target of scanTargets) {
     console.log(tl("Escaneando {scanPath}", { scanPath: target.scanPath }));
     for await (const filePath of walkVideos(target.scanPath, auditErrors, resolved.diskRoot, completeness)) {
@@ -3134,12 +3192,16 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
       }
 
       // A file that is still being copied waits for the next check of the drive.
-      const stamp: FileStamp = { size: Number(stat.size), mtimeMs: stat.mtime.getTime(), birthtimeMs: stat.birthtime.getTime() };
+      const stamp = fileStamp(stat);
       if (recentlyTouched(stamp, Date.now())) {
-        await new Promise((resolve) => setTimeout(resolve, settleMs));
-        const again = await withDeadline(() => fs.stat(filePath), statTimeoutMs).catch(() => null);
-        const settled = again?.done ? { size: Number(again.value.size), mtimeMs: again.value.mtime.getTime(), birthtimeMs: again.value.birthtime.getTime() } : null;
-        if (!settled || stillChanging(stamp, settled)) {
+        const first = firstLooks.firstLook(rel, stamp, Date.now());
+        let settled: FileStamp | null = stamp;
+        if (first.waitMs > 0) {
+          await times.measure("pause", () => new Promise((resolve) => setTimeout(resolve, first.waitMs)));
+          const again = await withDeadline(() => fs.stat(filePath), statTimeoutMs).catch(() => null);
+          settled = again?.done ? fileStamp(again.value) : null;
+        }
+        if (!settled || stillChanging(first.stamp, settled)) {
           deferredInProgress += 1;
           console.log(tl("Todavía se está copiando; queda para la próxima revisión: {value}", { value: compactFileLabel(filePath) }));
           continue;
@@ -3150,7 +3212,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
       let createFingerprint = !unchanged || fingerprintPaths.has(rel) || repairPaths.has(rel);
       // While the drive receives a lot of data, frames and fingerprints wait: the server asks for
       // them again on the next scan, and the copy is not slowed down.
-      if ((createThumbnails || createFingerprint) && await writeMonitor.isBusy()) {
+      if ((createThumbnails || createFingerprint) && await times.measure("pause", () => writeMonitor.isBusy())) {
         if (!reportedBusy) {
           reportedBusy = true;
           console.log(tl("{diskName} está recibiendo datos (~{rate}/s): se catalogan los videos y las capturas quedan para la próxima revisión.", { diskName: resolved.diskName, rate: formatBytes(writeMonitor.rateBytesPerSecond) }));
@@ -3181,10 +3243,12 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     }
   }
 
+  // The walk itself: this loop without the videos it stopped to read and upload.
+  times.add("walk", performance.now() - walkAt - times.get("group").ms - times.get("upload").ms - times.get("pause").ms);
   await applyMoves();
   if (pendingPaths.length > 0) await processGroup(pendingPaths);
   if (batch.length > 0) {
-    failed += await uploadBatch(scan.id, disk.id, batch, auditErrors);
+    failed += await times.measure("upload", () => uploadBatch(scan.id, disk.id, batch, auditErrors));
     for (const item of batch) {
       setCompletedState(
         state,
@@ -3202,6 +3266,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     await uploadAuditErrors(scan.id, disk.id, auditErrors.splice(0, auditErrors.length));
   }
 
+  const finishAt = performance.now();
   const reactivated = await uploadSeenPaths(scan.id, [...seenRelativePaths]);
   const scanRoots = scanTargets.map((target) => {
     const root = relativePath(resolved.diskRoot, target.scanPath);
@@ -3212,6 +3277,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     headers: authHeaders(),
     body: JSON.stringify({ scanId: scan.id, reconcile: completeness.complete, scanRoots })
   });
+  times.add("server", performance.now() - finishAt);
   await fs.rm(path.join(agentStateRoot(), "temporary-thumbnails", scan.id), { recursive: true, force: true }).catch(() => undefined);
 
   console.log(tl("Escaneo finalizado."));
@@ -3221,6 +3287,13 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   if (deferredInProgress > 0) console.log(tl("Archivos todavía en copia, para la próxima revisión: {deferredInProgress}.", { deferredInProgress }));
   if (framesPostponed > 0) console.log(tl("Videos catalogados sin capturas mientras el disco recibía datos: {framesPostponed}.", { framesPostponed }));
   if (deferredForTools > 0) console.warn(tl("Videos que esperan a {tool} para la próxima revisión: {deferredForTools}.", { tool: missingMediaTool ?? "ffprobe", deferredForTools }));
+  const totalMs = performance.now() - startedAt;
+  const toolStartMs = times.get("frames").count > 0 ? await mediaToolStartMs() : null;
+  const read = times.get("metadata").count;
+  const timesLines = scanTimesLines(times, { totalMs, found: discovered, read, concurrency, toolStartMs });
+  for (const line of timesLines) console.log(line);
+  // The checks every few minutes that find nothing new are not worth keeping.
+  if (read > 0) await recordTimes(agentStateRoot(), timesLines).catch(() => undefined);
   if (completeness.complete) {
     console.log(tl("Conciliacion terminada: {markedAbsent} ausente(s), {reactivated} reactivado(s).", { markedAbsent: finished.reconciliation.markedAbsent, reactivated }));
   } else {

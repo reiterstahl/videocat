@@ -87,6 +87,13 @@ Security release, no migration and no settings to change: pull and redeploy.
 - The images' system packages are updated on build: glibc (CVE-2026-136270) in the server and scanner, and dbus (CVE-2026-143951) in the scanner. The web image moves to nginx-unprivileged 1.31.7.
 - Fastify 5.12.9 and its cookie, CORS and multipart plugins.
 
+## Windows Companion 0.2.31 (beta)
+
+- **The agent serves the Companion's windows** (phase 1b of the move to Tauri, `COMPANION_TAURI_PLAN.es.md`), on 127.0.0.1 under `/ui/`. They only open from the tray, through a link that works once and for 30 seconds; the browser's `COMPANION_TOKEN` does not open them. Nothing changes on screen, except that Activity shows a notice with the latest lines while the agent is down.
+- **Times**: a scan that read new videos and a round of transfers end with a line in the activity log saying how long each part took. **Activity › Copy times** copies the latest ones, without names or paths; they are kept in `times.log` in the state folder.
+- **Faster scans after a copy**: files copied in the last five minutes no longer cost a 1.5 s pause each. Transfers and downloads read 1 MB at a time instead of 64 KB.
+- No new settings. Works with any stack from 0.2.63.
+
 ## Windows Companion 0.2.30
 
 - **Agent on Node.js 24.24.0**, the December 2026 security release; packaging refuses an older one.

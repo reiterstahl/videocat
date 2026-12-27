@@ -25,7 +25,6 @@ const archiveEntries = new Set(listPackage(archivePath).map((entry) => entry.rep
 const pending = [
   { archive: "/dist/index.js", source: path.join(agentRoot, "dist", "index.js") },
   { archive: "/dist/tray.js", source: path.join(agentRoot, "dist", "tray.js") },
-  { archive: "/dist/tray-preload.cjs", source: path.join(agentRoot, "dist", "tray-preload.cjs") },
   {
     archive: "/node_modules/@videocat/shared/dist/index.js",
     source: path.join(repositoryRoot, "packages", "shared", "dist", "index.js")

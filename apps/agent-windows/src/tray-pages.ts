@@ -434,8 +434,8 @@ ${trayLocalizerScript(language)}
       }
     }
 
-    // This window is a data: URL (not a secure context), so crypto.randomUUID is missing here;
-    // getRandomValues is always available and gives a proper v4 UUID for the disk identity.
+    // Outside a secure context crypto.randomUUID is missing; getRandomValues is always available and
+    // gives a proper v4 UUID for the disk identity.
     function newId() {
       if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
       const bytes = new Uint8Array(16);
@@ -891,7 +891,7 @@ ${trayLocalizerScript(language)}
 
     async function loadConfig() {
       if (!window.videocatConfig) {
-        setStatus("No se pudo cargar el puente de configuración de Electron.", "error");
+        setStatus("No se pudo cargar la configuración.", "error");
         return;
       }
 
@@ -1051,7 +1051,7 @@ ${trayLocalizerScript(language)}
         return;
       }
       if (!window.videocatConfig) {
-        setStatus("No se pudo cargar el puente de configuración de Electron. Cierra y abre de nuevo el Companion.", "error");
+        setStatus("No se pudo cargar la configuración. Cierra y abre de nuevo el Companion.", "error");
         return;
       }
       syncMonitorInputs();
@@ -1115,6 +1115,7 @@ ${trayLocalizerScript(language)}
       <h1>Actividad de VideoCAT Companion <span class="version">v${version}</span></h1>
       <div class="actions">
         <label><input id="follow" type="checkbox" checked /> Seguir</label>
+        <button id="copyTimes" type="button" title="Cuánto tardó cada parte de los últimos escaneos y traslados, sin nombres ni rutas">Copiar tiempos</button>
         <button id="clear" type="button">Limpiar</button>
         <button id="close" class="primary" type="button">Cerrar</button>
       </div>
@@ -1161,7 +1162,7 @@ ${trayLocalizerScript(language)}
 
     async function loadLogs() {
       if (!window.videocatLog) {
-        log.innerHTML = '<div class="empty">No se pudo cargar el puente de logs de Electron.</div>';
+        log.innerHTML = '<div class="empty">No se pudo cargar la actividad.</div>';
         return;
       }
       const entries = await window.videocatLog.load();
@@ -1181,6 +1182,26 @@ ${trayLocalizerScript(language)}
       total = 0;
       log.innerHTML = '<div class="empty">Log limpio.</div>';
       renderCount();
+    });
+    let noticeTimer = 0;
+    function notice(message) {
+      count.textContent = message;
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(renderCount, 5000);
+    }
+
+    document.getElementById("copyTimes").addEventListener("click", async () => {
+      try {
+        const lines = await window.videocatLog.times();
+        if (lines.length === 0) {
+          notice("Todavía no hay tiempos: aparecen al terminar un escaneo con videos nuevos o un traslado.");
+          return;
+        }
+        await navigator.clipboard.writeText(["VideoCAT Companion v${version}", ...lines].join("\\n"));
+        notice(tr("Tiempos copiados: {count} línea(s), sin nombres ni rutas.", { count: lines.length }));
+      } catch (error) {
+        notice(error?.message || "No se pudieron copiar los tiempos.");
+      }
     });
     document.getElementById("clear").addEventListener("click", () => window.videocatLog?.clear());
     document.getElementById("close").addEventListener("click", () => window.videocatLog?.close());

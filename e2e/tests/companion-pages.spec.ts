@@ -4,8 +4,8 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { configHtml, logHtml } from "../../apps/agent-windows/src/tray-pages";
 
-// The Companion's windows in English, outside Electron: the pages with a stand-in for the bridge
-// its preload exposes. Nothing the user reads may stay in Spanish; user data (drive names, the
+// The Companion's windows in English, by themselves: the pages with a stand-in for the calls to the
+// agent (ui-bridge.ts). Nothing the user reads may stay in Spanish; user data (drive names, the
 // agent's own log lines) is not checked.
 const spanish = /[áéíóúñ¿¡]|\b(de|del|la|las|los|el|que|para|con|sin|una|unidad|unidades|disco|discos|archivo|archivos|carpeta|ruta|rutas|guardar|abrir)\b/i;
 

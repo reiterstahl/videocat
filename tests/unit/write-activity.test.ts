@@ -4,7 +4,9 @@ import {
   DriveWriteMonitor,
   busyCheckIntervalMs,
   busyWriteBytesPerSecond,
+  FirstLooks,
   recentlyTouched,
+  settleMs,
   stillChanging,
   writeRate
 } from "../../apps/agent-windows/src/write-activity.ts";
@@ -58,4 +60,19 @@ test("a drive receiving data counts as busy, and is measured again only after a 
 test("without free-space figures the drive never counts as busy", async () => {
   const monitor = new DriveWriteMonitor(async () => null, 8 * mb, () => 0, async () => undefined);
   assert.equal(await monitor.isBusy(), false);
+});
+
+test("a file seen while counting is not waited for again, unless it changed since or was seen just now", () => {
+  const looks = new FirstLooks();
+  const stamp = { size: 10, mtimeMs: 1_000_000, birthtimeMs: 1_000_000 };
+  looks.note("a", stamp, 1_010_000);
+  assert.deepEqual(looks.firstLook("a", stamp, 1_020_000), { stamp, waitMs: 0 });
+  assert.deepEqual(looks.firstLook("a", stamp, 1_010_500), { stamp, waitMs: settleMs - 500 });
+  // Grew after the count, or was not there: its first look is now, with the whole wait.
+  const grown = { ...stamp, size: 20 };
+  assert.deepEqual(looks.firstLook("a", grown, 1_020_000), { stamp: grown, waitMs: settleMs });
+  assert.deepEqual(looks.firstLook("b", stamp, 1_020_000), { stamp, waitMs: settleMs });
+  // Old files are never kept: they do not need a second look.
+  looks.note("old", { size: 1, mtimeMs: 0, birthtimeMs: 0 }, 1_010_000);
+  assert.equal(looks.firstLook("old", { size: 1, mtimeMs: 0, birthtimeMs: 0 }, 1_020_000).waitMs, settleMs);
 });
