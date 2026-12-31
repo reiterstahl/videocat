@@ -1,5 +1,7 @@
 # Companion más liviano: de Electron a Tauri
 
+> **2026-12-31:** el Companion se rehace entero en Rust, sin Tauri ni Node. Ese plan reemplaza las fases 2 a 5: [COMPANION_RUST_PLAN.es.md](COMPANION_RUST_PLAN.es.md).
+
 Plan para bajar el instalador del Companion de Windows de **194 MB a ~45–50 MB** sin reescribir la lógica que cuida los archivos, y de paso dejar todo el Companion sobre un Node parchado. Medido el 2026-10-18 sobre la 0.2.17 y actualizado el 2026-10-23 con la 0.2.22 y la beta 0.2.23.
 
 ## Por qué pesa tanto hoy
