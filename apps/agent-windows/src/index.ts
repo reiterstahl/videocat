@@ -122,6 +122,9 @@ type State = {
   completed: Record<string, number | { modifiedAtMs: number; sizeBytes: number }>;
   // Files whose reading stopped answering: later scans skip them until the retry time passes.
   risky?: RiskyFiles;
+  // When the last scan that left nothing for later began; null while none has. VideoCAT Lector
+  // tells a scan still under way from a video that was missed by it.
+  scannedAt?: number | null;
 };
 
 type CountResult = {
@@ -2756,6 +2759,7 @@ async function hydrateStateFromServer(diskId: string, state: State): Promise<num
     for (const rel of response.readRetry ?? []) {
       clearRisky(state.risky, rel);
       delete state.completed[rel];
+      state.scannedAt = null;
       restored += 1;
     }
     if (response.readRetry?.length) console.log(tl("Se vuelven a leer {length} archivo(s) con problema de lectura, a pedido de la web.", { length: response.readRetry.length }));
@@ -2906,6 +2910,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   // Told at the end of the scan (stage-times.ts).
   const times = new StageTimes();
   const startedAt = performance.now();
+  const scanBeganAt = Date.now();
   const resolved = await resolveDisk(args);
   const scanTargets = scanTargetsFor(args, resolved.diskRoot, resolved.marker);
   const diskInfo = await inspectDisk(resolved.diskRoot);
@@ -2929,6 +2934,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   const state = await loadState(statePath, [
     path.join(process.cwd(), ".videocat-agent-state", stateIdentifier, "scan-state.json")
   ]);
+  state.scannedAt ??= null;
   const restoredStateEntries = await hydrateStateFromServer(disk.id, state);
   if (restoredStateEntries > 0) {
     await saveState(statePath, state);
@@ -2971,6 +2977,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   if (resolved.marker) console.log(tl("diskId marcador: {diskId}", { diskId: resolved.marker.diskId }));
   console.log(tl("Concurrencia: {concurrency}", { concurrency }));
   console.log(tl("Videos encontrados: {total}. Pendientes: {pending}. Ya omitidos por estado local: {skipped}.", { total: counts.total, pending: counts.pending, skipped: counts.skipped }));
+  if (counts.pending > 0) console.log(tl("{diskName}: {pending} de {total} video(s) por leer.", { diskName: resolved.diskName, pending: counts.pending, total: counts.total }));
 
   let pendingPaths: PendingScanFile[] = [];
   let batch: ProcessedFile[] = [];
@@ -3316,6 +3323,8 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
     uploaded += batch.length;
     await saveState(statePath, state);
   }
+  // Nothing left for the next check: every video on the drive is noted, or at risk.
+  if (deferredInProgress === 0 && deferredForTools === 0) state.scannedAt = scanBeganAt;
   // Keeps the at-risk list even when the last files were skipped or stopped answering.
   await saveState(statePath, state);
   if (auditErrors.length > 0) {
@@ -3336,7 +3345,9 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   times.add("server", performance.now() - finishAt);
   await fs.rm(path.join(agentStateRoot(), "temporary-thumbnails", scan.id), { recursive: true, force: true }).catch(() => undefined);
 
-  console.log(tl("Escaneo finalizado."));
+  console.log(uploaded === 0 && failed === 0
+    ? tl("{diskName}: {discovered} video(s), nada nuevo.", { diskName: resolved.diskName, discovered })
+    : tl("{diskName}: {discovered} video(s), {uploaded} actualizado(s) y {failed} con fallos.", { diskName: resolved.diskName, discovered, uploaded, failed }));
   console.log(tl("Detectados: {discovered}. Omitidos por estado local: {skipped}. Subidos: {uploaded}. Fallos: {failed}.", { discovered, skipped, uploaded, failed }));
   if (relocatedCount > 0) console.log(tl("Movidos o en carpetas renombradas (sin volver a procesarlos): {relocatedCount}.", { relocatedCount }));
   if (riskySkipped > 0) console.log(tl("Archivos en riesgo omitidos sin leerlos: {riskySkipped}.", { riskySkipped }));

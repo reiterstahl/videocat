@@ -24,7 +24,7 @@ Esta app ejecuta VideoCAT desde la bandeja de Windows. Mantiene el companion loc
 - Mantiene un túnel de control saliente autenticado con el servidor después de emparejarse, sin abrir puertos entrantes de Windows.
 - Permite configurar `SERVER_URL`, `WEB_URL`, el `AGENT_TOKEN` heredado opcional y las opciones del companion desde el menú de bandeja.
 - Informa a la web lo que está haciendo en cada momento (indicador de actividad del encabezado) y el espacio libre real de los discos conectados.
-- Permite abrir `Ver actividad...` para revisar logs en vivo del companion, escaneos, borrados y traslados.
+- Permite abrir `Ver actividad...`: una línea por cosa que pasó, en vivo, con filtros por tema (escaneos, traslados, descargas, borrados, sistema), **Avisos** y búsqueda. Las revisiones que no encontraron nada y los datos técnicos solo se ven con **Detalle** o al buscar; **Copiar** se lleva las líneas que se ven, con nombres y rutas, y **Copiar tiempos** cuánto tardó cada parte, sin ellos.
 - Mueve los archivos de **Traslados** (consolidar carpetas y agrupar archivos) a través de la carpeta temporal `COMPANION_STAGING_DIR`: copia con SHA-256, verifica releyendo, borra del origen solo después de verificar y registrar, y deja libre siempre el 5 % de esa unidad.
 - Mantiene las tareas periódicas existentes del companion:
   - detección de discos,

@@ -620,7 +620,7 @@ const pageNames: CompanionPage[] = ["settings", "activity"];
 const shortRestartMs = 5_000;
 const agentGoneNoticeMs = 10_000;
 
-// The same colours as the page's header (settings-page.ts), which follows Windows' theme too.
+// The same colours as the pages' header (page-style.ts), which follows Windows' theme too.
 function titleBarColors(): { color: string; symbolColor: string; height: number } {
   return { ...(nativeTheme.shouldUseDarkColors ? { color: "#1b1c20", symbolColor: "#f1f2f4" } : { color: "#ffffff", symbolColor: "#17181b" }), height: 50 };
 }
@@ -632,10 +632,11 @@ function openPage(name: CompanionPage): void {
     return;
   }
   const window = new BrowserWindow({
-    // Settings has no title bar: its header moves the window and Windows draws its buttons over it.
-    ...(name === "settings"
-      ? { width: 740, height: 600, minWidth: 560, minHeight: 460, titleBarStyle: "hidden" as const, titleBarOverlay: titleBarColors(), backgroundColor: titleBarColors().color }
-      : { width: 980, height: 620 }),
+    ...(name === "settings" ? { width: 740, height: 600, minWidth: 560, minHeight: 460 } : { width: 900, height: 620, minWidth: 640, minHeight: 360 }),
+    // No title bar: the page's header moves the window and Windows draws its buttons over it.
+    titleBarStyle: "hidden",
+    titleBarOverlay: titleBarColors(),
+    backgroundColor: titleBarColors().color,
     title: name === "settings" ? `VideoCAT Companion v${app.getVersion()}` : `VideoCAT Actividad v${app.getVersion()}`,
     icon: iconPath() || undefined,
     resizable: true,
@@ -647,7 +648,7 @@ function openPage(name: CompanionPage): void {
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   const followTheme = () => window.setTitleBarOverlay(titleBarColors());
-  if (name === "settings") nativeTheme.on("updated", followTheme);
+  nativeTheme.on("updated", followTheme);
   window.on("closed", () => {
     nativeTheme.off("updated", followTheme);
     delete pages[name];

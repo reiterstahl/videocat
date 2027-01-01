@@ -12,7 +12,7 @@ use videocat_core::js;
 use videocat_core::media::{self, Analyzed, Tools};
 use videocat_core::own_folder::OwnFolder;
 use videocat_core::patience::Patience;
-use videocat_core::state::{Recorded, State};
+use videocat_core::state::{Recorded, Scanned, State};
 use videocat_core::text::{compact_file_label, format_duration, split_extension};
 use videocat_core::walk::{self, Found, Issue, Problem, Stamp, Visitor};
 
@@ -33,6 +33,10 @@ pub struct Walked {
     pub same: usize,
     /// Not noted, and there since before the last scan: a difference to explain.
     pub unexplained_new: Vec<String>,
+    /// Not noted because no scan has gone through the whole drive yet.
+    pub not_scanned_yet: usize,
+    /// The Companion does not say whether its last scan ended.
+    pub scan_end_untold: bool,
     /// Not noted there, but one noted elsewhere with the same size and time is gone: only moved.
     pub moved: usize,
     pub recent_new: usize,
@@ -43,7 +47,8 @@ pub struct Walked {
     pub off_by_whole_hours: usize,
     pub size_changed: usize,
     pub at_risk: usize,
-    pub gone: usize,
+    /// Noted, and no longer on the drive.
+    pub gone: Vec<String>,
     pub issues: Vec<Issue>,
     pub time: Duration,
     pub cancelled: bool,
@@ -134,9 +139,13 @@ fn now_ms() -> f64 {
         .map_or(0.0, |since| since.as_millis() as f64)
 }
 
-/// When the Companion last wrote what it noted of the drive.
-pub fn noted_at(state_file: &Path) -> Option<f64> {
-    walk::stamp(state_file).ok().map(|stamp| stamp.modified_ms)
+/// When the last scan of the whole drive began. Older Companions do not say it: when they last
+/// wrote what they noted.
+pub fn scanned_at(state: &State, state_file: &Path) -> Option<f64> {
+    match state.scanned {
+        Scanned::Since(at) => Some(at),
+        _ => walk::stamp(state_file).ok().map(|stamp| stamp.modified_ms),
+    }
 }
 
 /// Walks the drive. Also returns the videos that can be read, in order.
@@ -172,19 +181,22 @@ pub fn walk_target(
         ..
     } = tally;
     walked.cancelled = finished == Err(Cancelled);
-    let gone: Vec<&Recorded> = state
+    let gone: Vec<(&String, &Recorded)> = state
         .completed
         .iter()
         .filter(|(path, _)| !seen.contains(*path))
-        .map(|(_, noted)| noted)
         .collect();
-    walked.gone = gone.len();
+    walked.gone = gone.iter().map(|(path, _)| path.to_string()).collect();
+    walked.gone.sort();
+    walked.scan_end_untold = state.scanned == Scanned::Untold;
     for (relative, stamp) in unknown {
         if gone
             .iter()
-            .any(|noted| noted.size.is_some() && noted.matches(stamp.modified_ms, stamp.size))
+            .any(|(_, noted)| noted.size.is_some() && noted.matches(stamp.modified_ms, stamp.size))
         {
             walked.moved += 1;
+        } else if state.scanned == Scanned::NotYet {
+            walked.not_scanned_yet += 1;
         } else {
             walked.unexplained_new.push(relative);
         }
@@ -393,7 +405,7 @@ pub fn review_drive(
             State::default()
         }
     };
-    let (walked, videos) = walk_target(target, &state, noted_at(state_file), &cancel, progress);
+    let (walked, videos) = walk_target(target, &state, scanned_at(&state, state_file), &cancel, progress);
     let mut reviewed = Reviewed {
         cancelled: walked.cancelled,
         walked: Some(walked),

@@ -229,6 +229,28 @@ function plantedDifferences(current, next) {
   }).map(([what]) => what);
 }
 
+// A video the Companion did not note, in its real state file: a difference only if its scan ended.
+async function wrongAboutTheScan(stateFile) {
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  if (typeof state.scannedAt !== "number") return ["el escaneo terminó y el Companion no lo anotó"];
+  delete state.completed["sanos/clip.mp4"];
+  const wrong = [];
+  for (const [what, scannedAt, expected] of [
+    ["escaneo terminado", Date.now(), "» Sin anotar, y ya estaban antes: 1\n"],
+    ["escaneo sin terminar", null, "  Sin anotar todavía, escaneo sin terminar: 1\n"],
+    ["Companion que no lo dice", undefined, "» Sin anotar, y ya estaban antes: 1 (o el escaneo no había terminado"]
+  ]) {
+    const changed = path.join(work, "estado", "cambiado.json");
+    fs.writeFileSync(changed, JSON.stringify({ ...state, scannedAt }));
+    const report = await reader([
+      "review", "--root", corpus, "--state", changed, "--ffmpeg", options.ffmpeg, "--ffprobe", options.ffprobe,
+      "--work", path.join(work, "capturas"), "--sample", "0"
+    ]);
+    if (!report.replaceAll("\r\n", "\n").includes(expected)) wrong.push(`${what}:\n${report}`);
+  }
+  return wrong;
+}
+
 // Short enough to read: one item of each list, and nothing of the PC it ran on.
 function writeExamples(examples, file) {
   const short = (value) => JSON.parse(JSON.stringify(value, (key, item) => {
@@ -267,7 +289,9 @@ async function main() {
     }
     const missed = found.length ? [] : plantedDifferences(current, next);
     for (const what of missed) console.log(`EL COMPARADOR NO VIO: ${what}`);
-    if (found.length || missed.length) process.exitCode = 1;
+    const wrong = await wrongAboutTheScan(current.stateFile);
+    for (const what of wrong) console.log(`EL LECTOR SE EQUIVOCA: ${what}`);
+    if (found.length || missed.length || wrong.length) process.exitCode = 1;
     else console.log("Todo coincide, y el comparador vio cada diferencia puesta a propósito.");
   } finally {
     if (!options.keep) fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });

@@ -105,7 +105,18 @@ fn walk_lines(walked: &Walked, line: &mut impl FnMut(String)) {
         walked.moved
     ));
     let new = walked.unexplained_new.len();
-    line(format!("{}Sin anotar, y ya estaban antes: {new}", mark(new > 0)));
+    let doubt = if new > 0 && walked.scan_end_untold {
+        " (o el escaneo no había terminado: este Companion no lo anota)"
+    } else {
+        ""
+    };
+    line(format!("{}Sin anotar, y ya estaban antes: {new}{doubt}", mark(new > 0)));
+    if walked.not_scanned_yet > 0 {
+        line(format!(
+            "  Sin anotar todavía, escaneo sin terminar: {}",
+            thousands(walked.not_scanned_yet)
+        ));
+    }
     let changed = walked.unexplained_changed.len();
     line(format!(
         "{}Con otra fecha u otro tamaño, sin cambio reciente: {changed}",
@@ -120,7 +131,7 @@ fn walk_lines(walked: &Walked, line: &mut impl FnMut(String)) {
     line(format!("  En riesgo, no se tocaron: {}", walked.at_risk));
     line(format!(
         "  Anotados que ya no están en el disco: {}",
-        thousands(walked.gone)
+        thousands(walked.gone.len())
     ));
     line(format!("  Sin permiso para verlos: {}", count(Problem::NotAccessible)));
     let failed = count(Problem::Failed);
@@ -192,6 +203,7 @@ pub fn with_names(reviewed: &Reviewed) -> String {
     if let Some(walked) = &reviewed.walked {
         list("Sin anotar, y ya estaban antes", walked.unexplained_new.clone());
         list("Con otra fecha u otro tamaño", walked.unexplained_changed.clone());
+        list("Anotados que ya no están en el disco", walked.gone.clone());
         let issues = walked.issues.iter();
         list(
             "Carpetas y archivos con problemas",
@@ -279,6 +291,24 @@ mod tests {
             assert!(!text.contains(name), "{name}");
         }
         assert!(with_names(&reviewed).contains("Bodas/otro.mp4"));
+    }
+
+    #[test]
+    fn a_scan_that_has_not_ended_is_not_a_difference() {
+        let mut reviewed = sample(vec![]);
+        let walked = reviewed.walked.as_mut().unwrap();
+        walked.not_scanned_yet = 59;
+        walked.gone = vec!["Bodas/perdido.mp4".into()];
+        let text = shareable(&Context::default(), &reviewed);
+        assert!(text.contains("TODO COINCIDE") && text.contains("  Sin anotar todavía, escaneo sin terminar: 59"));
+        assert!(text.contains("ya no están en el disco: 1") && !text.contains("perdido"));
+        assert!(with_names(&reviewed).contains("Bodas/perdido.mp4"));
+
+        let walked = reviewed.walked.as_mut().unwrap();
+        walked.scan_end_untold = true;
+        walked.unexplained_new.push("Bodas/otro.mp4".into());
+        let text = shareable(&Context::default(), &reviewed);
+        assert!(text.contains("» Sin anotar, y ya estaban antes: 1 (o el escaneo no había terminado"));
     }
 
     #[test]

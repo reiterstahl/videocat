@@ -20,7 +20,8 @@ export function logEntriesFrom(lines: string[]): Array<{ level: LogLevel; text: 
   return entries;
 }
 
-export type LogEntry = { id: number; timestamp: string; level: LogLevel; source: string; message: string };
+// topic and routine: what the line is about, told by the agent for the window's filters (activity-kinds.ts).
+export type LogEntry = { id: number; timestamp: string; level: LogLevel; source: string; message: string; topic?: string; routine?: boolean };
 
 export const maxLogEntries = 1000;
 const maxMessageLength = 2000;

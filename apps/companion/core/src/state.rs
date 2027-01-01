@@ -22,6 +22,18 @@ pub struct State {
     pub completed: HashMap<String, Recorded>,
     /// When each file at risk was noted, in milliseconds.
     pub risky: HashMap<String, f64>,
+    pub scanned: Scanned,
+}
+
+/// Whether a scan went through the whole drive.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Scanned {
+    /// Written by a Companion that does not say it (up to 0.2.31-beta.3).
+    #[default]
+    Untold,
+    NotYet,
+    /// When the last one that left nothing for later began, in milliseconds.
+    Since(f64),
 }
 
 fn recorded(value: &Value) -> Option<Recorded> {
@@ -56,6 +68,10 @@ impl State {
                 .flatten()
                 .filter_map(|(path, entry)| Some((path.clone(), entry.get("at")?.as_f64()?)))
                 .collect(),
+            scanned: match value.get("scannedAt") {
+                None => Scanned::Untold,
+                Some(at) => at.as_f64().map_or(Scanned::NotYet, Scanned::Since),
+            },
         })
     }
 
@@ -100,6 +116,13 @@ mod tests {
         let days = |days: f64| days * 86_400_000.0;
         assert!(state.is_risky("c.mp4", days(29.0)) && !state.is_risky("c.mp4", days(31.0)));
         assert!(!state.is_risky("a/ñ.mp4", 0.0));
+        assert_eq!(state.scanned, Scanned::Untold);
+        let scanned = |text: &str| State::parse(text).unwrap().scanned;
+        assert_eq!(scanned(r#"{"completed":{},"scannedAt":null}"#), Scanned::NotYet);
+        assert_eq!(
+            scanned(r#"{"completed":{},"scannedAt":1700000000000}"#),
+            Scanned::Since(1_700_000_000_000.0)
+        );
         assert!(State::parse("{}").is_err() && State::parse("{\"completed\":").is_err());
     }
 }

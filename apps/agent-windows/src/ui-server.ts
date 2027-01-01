@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import type http from "node:http";
+import { activityKind } from "./activity-kinds.js";
 import { ActivityLog, type LogEntry } from "./activity-log.js";
+import { activityHtml } from "./activity-page.js";
 import { agentLanguage, tl } from "./agent-language.js";
 import { pairWithServer } from "./pairing.js";
 import type { CompanionPage, ShellLink, UpdateStatus } from "./shell-link.js";
@@ -10,7 +12,6 @@ import { configFrom, readEnvFile, type CompanionConfig, type ConfigKey } from ".
 import type { SettingsEffect } from "./settings-apply.js";
 import { changeSettings, companionOperation, readBody, RequestError, saveSettings, stringRecord, text, type TrayApiContext } from "./tray-api.js";
 import { settingsHtml } from "./settings-page.js";
-import { logHtml } from "./tray-pages.js";
 import { uiBridgeScript } from "./ui-bridge.js";
 
 // The Companion's windows (Configuración and Actividad), served by the agent on 127.0.0.1 under
@@ -76,7 +77,7 @@ export class UiServer {
       this.activity.clear();
       this.broadcast("cleared", {}, true);
     }
-    const fresh = this.activity.append(entries);
+    const fresh = this.activity.append(entries.map((entry) => ({ ...entry, ...activityKind(entry) })));
     if (fresh.length > 0) this.broadcast("entries", fresh, true);
   }
 
@@ -162,7 +163,7 @@ export class UiServer {
     const language = agentLanguage();
     const html = page === "settings"
       ? settingsHtml("/ui/icon.png", this.options.appVersion, language)
-      : logHtml(this.options.appVersion, language);
+      : activityHtml("/ui/icon.png", this.options.appVersion, language);
     const nonce = crypto.randomBytes(16).toString("base64");
     response.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",

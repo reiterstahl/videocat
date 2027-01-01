@@ -166,7 +166,7 @@ test("the activity window goes on when the agent restarts, and tells why while i
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toMatch(/^VideoCAT Companion v.+\n2026-12-27T00:00:00\.000Z Tiempos del escaneo: 1\.0 s$/);
 
     await win.locator("#clear").click();
-    await expect(win.locator("#log")).toHaveText("Log limpio.", { timeout: 10_000 });
+    await expect(win.locator("#log")).toHaveText("Todavía no hay actividad.", { timeout: 10_000 });
   } finally {
     await app.close().catch(() => undefined);
     fs.rmSync(home, { recursive: true, force: true });

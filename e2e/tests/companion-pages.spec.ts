@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { settingsHtml } from "../../apps/agent-windows/src/settings-page";
-import { logHtml } from "../../apps/agent-windows/src/tray-pages";
+import { activityKind } from "../../apps/agent-windows/src/activity-kinds";
+import { activityHtml } from "../../apps/agent-windows/src/activity-page";
 
 // The Companion's windows in English, by themselves: the pages with a stand-in for the calls to the
 // agent (ui-bridge.ts). Nothing the user reads may stay in Spanish; user data (drive names, the
@@ -261,17 +262,135 @@ test("nothing is cut or hidden sideways, from the smallest window up", async ({ 
   }
 });
 
-test("the Companion's activity window shows nothing in Spanish when its language is English", async ({ page }) => {
-  await page.addInitScript(() => {
-    (window as unknown as { videocatLog: Record<string, unknown> }).videocatLog = {
-      load: () => Promise.resolve([{ id: 1, timestamp: "2026-10-24T10:00:00.000Z", level: "info", source: "companion", message: "Escaneando E:\\ (línea del agente)" }]),
-      onEntry: () => undefined,
-      onCleared: () => undefined,
-      clear: () => undefined,
-      close: () => undefined
-    };
-  });
-  await page.goto(pageFile(logHtml("0.2.23", "en"), "activity.html"));
-  await expect(page.locator("#count")).toHaveText("1 event");
+type Line = { level?: "info" | "warn" | "error"; message: string; minutesAgo?: number };
+
+// An agent that keeps the lines it is given; window.feed adds more, as if they were just written.
+async function openActivity(page: Page, language: "es" | "en", lines: Line[]): Promise<void> {
+  const entry = (line: Line, index: number) => {
+    const { level = "info", message, minutesAgo = 0 } = line;
+    return { id: index + 1, timestamp: new Date(Date.UTC(2027, 0, 1, 18) - minutesAgo * 60_000).toISOString(), level, source: "companion", message, ...activityKind({ level, message }) };
+  };
+  await page.addInitScript((entries) => {
+    let show: (entry: unknown) => void = () => undefined;
+    let empty = () => undefined as void;
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => void copied.push(text) } });
+    Object.assign(window, {
+      copied,
+      feed: (more: unknown[]) => more.forEach((entry) => show(entry)),
+      videocatLog: {
+        load: () => Promise.resolve(entries),
+        times: () => Promise.resolve([]),
+        onEntry: (handler: typeof show) => { show = handler; },
+        onCleared: (handler: typeof empty) => { empty = handler; },
+        clear: () => empty()
+      }
+    });
+  }, lines.map(entry));
+  await page.goto(pageFile(activityHtml("icon.png", "0.2.31", language), "activity.html"));
+}
+const feed = (page: Page, count: number, message: string) => page.evaluate(([count, message]) => {
+  const more = Array.from({ length: count as number }, (_, index) => ({ id: 5000 + index, timestamp: "2027-01-01T18:05:00.000Z", level: "info", source: "companion", message: `${message} ${index}`, topic: "scan", routine: false }));
+  (window as unknown as { feed: (more: unknown[]) => void }).feed(more);
+}, [count, message] as const);
+
+const quietScan: Line[] = [
+  "Revision periodica de ruta VideoCAT: B:\\ -> DISCO-A", "Escaneo iniciado: 7c1", "Raiz del disco: B:\\", "Concurrencia: 2",
+  "Videos encontrados: 465. Pendientes: 0. Ya omitidos por estado local: 465.", "Omitiendo carpeta de sistema: B:\\$RECYCLE.BIN",
+  "DISCO-A: 465 video(s), nada nuevo.", "Conciliacion terminada: 0 ausente(s), 0 reactivado(s).", "Revision B:\\ (DISCO-A): sin descargas pendientes."
+].map((message) => ({ message }));
+
+test("the activity window tells what happened in one line each, and filters it", async ({ page }) => {
+  await openActivity(page, "es", [
+    { message: "Iniciando companion v0.2.31.", minutesAgo: 60 * 24 },
+    ...quietScan,
+    { message: "Llevando Año nuevo.mp4 a WD 6TB." },
+    { level: "warn", message: "Archivo dañado .mp4 ...ana: se ven 11 de 15 capturas" },
+    { level: "error", message: "Fallo revisando traslados: fetch failed" }
+  ]);
+  const rows = page.locator("#log .row");
+  const messages = page.locator("#log .message");
+  await expect(messages).toHaveText([/^Iniciando/, "DISCO-A: 465 video(s), nada nuevo.", /^Llevando/, /^Archivo dañado/, /^Fallo revisando/]);
+  await expect(page.locator("#log .day")).toHaveCount(2);
+  await expect(page.locator("#count")).toHaveText("5 de 13 líneas");
+  await expect(page.locator("#problemCount")).toHaveText("2");
+  const height = await rows.first().evaluate((row) => row.getBoundingClientRect().height);
+  expect(height).toBeLessThan(26);
+
+  await page.locator("#details").click();
+  await expect(rows).toHaveCount(13);
+  await page.locator("#details").click();
+  await page.locator("#topic-transfer").click();
+  await expect(messages).toHaveText([/^Llevando/, /^Fallo revisando traslados/]);
+  await expect(page.locator("#problemCount")).toHaveText("1");
+  await page.locator("#topic-transfer").press("ArrowLeft");
+  await expect(page.locator("#topic-scan")).toBeFocused();
+  await expect(messages).toHaveText(["DISCO-A: 465 video(s), nada nuevo.", /^Archivo dañado/]);
+  await page.locator("#problems").click();
+  await expect(messages).toHaveText([/^Archivo dañado/]);
+  await page.locator("#topic-delete").click();
+  await expect(page.locator(".empty")).toContainText("Ninguna línea coincide");
+  await page.locator("#clearFilters").click();
+  await expect(rows).toHaveCount(5);
+
+  // The search finds routine lines and does not mind accents.
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("ANO NUEVO");
+  await expect(messages).toHaveText([/^Llevando Año nuevo/]);
+  await page.locator("#copyShown").click();
+  await expect(page.locator("#count")).toHaveText("1 línea copiada.");
+  expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0])).toMatch(/^VideoCAT Companion v0\.2\.31\n2027-01-01 \d\d:\d\d:\d\d  Llevando Año nuevo\.mp4 a WD 6TB\.$/);
+  await page.locator("#search").fill("recycle");
+  await expect(rows).toHaveCount(1);
+  await page.locator("#search").fill("");
+  await page.locator("#clear").click();
+  await expect(page.locator(".empty")).toHaveText("Todavía no hay actividad.");
+});
+
+test("the activity window follows what is written, unless one is reading further up", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 620 });
+  await openActivity(page, "es", Array.from({ length: 990 }, (_, index) => ({ message: `Procesando ${index + 1}/990 (faltan ${989 - index}): .mp4 ...abc` })));
+  const gap = () => page.locator("#log").evaluate((log) => log.scrollHeight - log.scrollTop - log.clientHeight);
+  await expect(page.locator("#log .row")).toHaveCount(990);
+  await expect.poll(gap).toBeLessThan(2);
+  await feed(page, 5, "nueva");
+  await expect.poll(gap).toBeLessThan(2);
+  await expect(page.locator("#latest")).toBeHidden();
+
+  await page.locator("#log").hover();
+  await page.mouse.wheel(0, -3000);
+  await expect.poll(gap).toBeGreaterThan(1000);
+  const before = await page.locator("#log").evaluate((log) => log.scrollTop);
+  await feed(page, 3, "otra");
+  await expect(page.locator("#latest")).toHaveText("3 líneas nuevas");
+  expect(await page.locator("#log").evaluate((log) => log.scrollTop)).toBe(before);
+  await page.locator("#latest").click();
+  await expect.poll(gap).toBeLessThan(2);
+  await expect(page.locator("#latest")).toBeHidden();
+  // As many lines as the log keeps.
+  await feed(page, 40, "más");
+  await expect(page.locator("#log .row")).toHaveCount(1000);
+  await page.setViewportSize({ width: 900, height: 420 });
+  await expect.poll(gap).toBeLessThan(2);
+});
+
+test("the activity window fits from its smallest size up, and shows nothing in Spanish in English", async ({ page }) => {
+  await openActivity(page, "en", [
+    ...quietScan, { level: "warn", message: `Ruta muy larga ${"carpeta\\".repeat(60)}${"x".repeat(300)}` }
+  ]);
+  for (const width of [560, 900]) {
+    await page.setViewportSize({ width, height: 420 });
+    const over = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll("#log, nav, nav button, header, footer, .filters, .chip")]
+      .filter((element) => element.scrollWidth > element.clientWidth + 1).map((element) => element.id || element.tagName));
+    expect(over, `at ${width}`).toEqual([]);
+  }
+  expect(await leftovers(page)).toEqual([]);
+  await page.locator("#topic-delete").click();
+  await expect(page.locator(".empty")).toContainText("Nothing new here");
+  expect(await leftovers(page)).toEqual([]);
+  await page.locator("#problems").click();
+  await expect(page.locator(".empty")).toContainText("No line matches");
+  await page.locator("#clear").click();
+  await expect(page.locator(".empty")).toHaveText("No activity yet.");
   expect(await leftovers(page)).toEqual([]);
 });
