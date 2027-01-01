@@ -96,7 +96,7 @@ Un `.zip` que se descomprime y se abre: **sin instalar, sin red y sin permisos d
 
 **Lista cuando:** en un disco completo coinciden todos los videos, tamaños y fechas, y en la muestra los metadatos y las huellas son idénticos.
 
-**Estado (2026-12-31):** programa escrito y probado con Wine; falta la prueba en una PC real.
+**Estado (2027-01-01):** programa escrito y probado con Wine; falta la prueba en una PC real.
 
 ### Etapa 2 · Lector conectado
 

@@ -81,15 +81,19 @@ fn to_ms(seconds: i64, nanoseconds: i64) -> f64 {
 #[cfg(windows)]
 fn times(metadata: &Metadata) -> (f64, f64) {
     use std::os::windows::fs::MetadataExt;
-    // 100-nanosecond steps since 1601.
-    let ms = |filetime: u64| {
-        let since_1970 = filetime as i64 - 116_444_736_000_000_000;
-        to_ms(
-            since_1970.div_euclid(10_000_000),
-            since_1970.rem_euclid(10_000_000) * 100,
-        )
-    };
-    (ms(metadata.last_write_time()), ms(metadata.creation_time()))
+    (
+        filetime_ms(metadata.last_write_time()),
+        filetime_ms(metadata.creation_time()),
+    )
+}
+
+/// A Windows time (100-nanosecond steps since 1601) as Node tells it. Node keeps the seconds in 32 bits
+/// without sign: 1969 reads as 2106. Saying the right year here would make every such video be read again.
+#[cfg(any(windows, test))]
+fn filetime_ms(filetime: u64) -> f64 {
+    let since_1970 = filetime as i64 - 116_444_736_000_000_000;
+    let seconds = since_1970.div_euclid(10_000_000) as u32;
+    to_ms(i64::from(seconds), since_1970.rem_euclid(10_000_000) * 100)
 }
 
 #[cfg(unix)]
@@ -272,6 +276,15 @@ mod tests {
         assert_eq!(to_ms(1_700_000_000, 123_600_000), 1_700_000_000_124.0);
         assert_eq!(to_ms(1_700_000_000, 123_400_000), 1_700_000_000_123.0);
         assert_eq!(to_ms(-1, 999_000_000), -1.0);
+    }
+
+    #[test]
+    fn windows_times_are_the_ones_node_tells() {
+        let filetime = |ms: i64| (ms * 10_000 + 116_444_736_000_000_000) as u64;
+        assert_eq!(filetime_ms(filetime(1_700_000_000_123)), 1_700_000_000_123.0);
+        // Past 2038, and before 1970 (seen in GitHub's Windows with Node 24).
+        assert_eq!(filetime_ms(filetime(2_500_000_000_000)), 2_500_000_000_000.0);
+        assert_eq!(filetime_ms(filetime(-86_400_500)), 4_294_880_895_500.0);
     }
 
     #[cfg(windows)]

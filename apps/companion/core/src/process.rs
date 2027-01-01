@@ -117,8 +117,8 @@ pub fn run(
             Some((is_stderr, end)) => {
                 open -= 1;
                 let (End::Finished(bytes) | End::Overflow(bytes)) = &end;
-                // Started by Node, a Windows tool ends its lines with \n; started from here, with \r\n.
-                texts[usize::from(is_stderr)] = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+                // Line ends stay as they come, \r\n on Windows: the current engine keeps them too.
+                texts[usize::from(is_stderr)] = String::from_utf8_lossy(bytes).into_owned();
                 if matches!(end, End::Overflow(_)) {
                     overflow = Some(if is_stderr { "stderr" } else { "stdout" });
                     let _ = child.kill();
@@ -185,7 +185,7 @@ mod tests {
         assert_eq!((failed.code, failed.timed_out), (Some(69), false));
         assert_eq!(
             failed.message,
-            "Command failed: sh -c printf 'mal\\r\\n' >&2; exit 69\nmal\n"
+            "Command failed: sh -c printf 'mal\\r\\n' >&2; exit 69\nmal\r\n"
         );
 
         let started = Instant::now();

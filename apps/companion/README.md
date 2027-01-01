@@ -24,6 +24,8 @@ dev/cargo.sh clippy --all-targets --target x86_64-pc-windows-gnu
 dev/cargo.sh build --release --target x86_64-pc-windows-gnu
 ```
 
+Wine is good for looking at the window, not for deciding what Windows does: there, a tool started by Node ends its lines with `\n`, and in Windows with `\r\n`. The answer that counts is the `windows` job in GitHub.
+
 ## Comparing with the current Companion
 
 ```sh

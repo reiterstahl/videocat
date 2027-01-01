@@ -213,7 +213,8 @@ function plantedDifferences(current, next) {
     "un dato de FFprobe": (files) => { files.get(name).metadata.raw.format.size = "1"; },
     "otros saltos de línea": (files) => {
       const file = files.get("dañados/sin indice.mp4");
-      file.errorMessage = file.errorMessage.replaceAll("\n", "\r\n");
+      const text = file.errorMessage;
+      file.errorMessage = text.includes("\r") ? text.replaceAll("\r\n", "\n") : text.replaceAll("\n", "\r\n");
     },
     "otro mensaje": (files) => { files.get("dañados/hueco grande.mp4").errorMessage = "x"; }
   };
