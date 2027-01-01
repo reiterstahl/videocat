@@ -301,7 +301,19 @@ impl Readers<'_> {
             read.frames = analyzed.thumbnails.len();
             match current {
                 Some(Ok(value)) => {
-                    let verdict = compare(&value, current_folder.path(), &analyzed.to_json(), new_folder.path());
+                    let mut verdict = compare(&value, current_folder.path(), &analyzed.to_json(), new_folder.path());
+                    for _ in 0..2 {
+                        if !verdict.only_pictures_differ() {
+                            break;
+                        }
+                        // As long a name as the other two.
+                        let again_folder = folder("otros");
+                        let _ = again_folder.clear();
+                        if let Some(Ok(again)) = self.current_engine(path, &label, &again_folder)? {
+                            verdict.explain(&compare(&value, current_folder.path(), &again, again_folder.path()));
+                        }
+                        let _ = again_folder.clear();
+                    }
                     read.current = Some((current_time, verdict));
                 }
                 Some(Err(error)) => read.current_error = Some(error),

@@ -20,6 +20,27 @@ pub fn bounded_text(value: &str, maximum: usize) -> String {
     format!("{start}{MARKER}{end}")
 }
 
+/// Whether any of the phrases (in lower case) is in the text, in upper or lower case. FFmpeg can say
+/// megabytes about one damaged stretch: a pattern tried letter by letter took longer than FFmpeg did.
+pub fn says_any(text: &str, phrases: &[&str]) -> bool {
+    let text = text.as_bytes();
+    let mut starts = [false; 256];
+    for phrase in phrases {
+        let first = phrase.as_bytes()[0];
+        starts[usize::from(first)] = true;
+        starts[usize::from(first.to_ascii_uppercase())] = true;
+    }
+    let found = |at: usize| {
+        phrases.iter().any(|phrase| {
+            let here = text.get(at..at + phrase.len());
+            here.is_some_and(|here| here.eq_ignore_ascii_case(phrase.as_bytes()))
+        })
+    };
+    text.iter()
+        .enumerate()
+        .any(|(at, letter)| starts[usize::from(*letter)] && found(at))
+}
+
 pub fn bounded_error(message: &str, maximum: usize, fallback: &str) -> String {
     let trimmed = message.trim();
     bounded_text(if trimmed.is_empty() { fallback } else { trimmed }, maximum)
@@ -93,6 +114,15 @@ pub fn split_extension(name: &str) -> (&str, &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_a_phrase_in_any_case_and_up_to_the_end() {
+        let phrases = ["i/o error", "no packets"];
+        assert!(says_any("dañado: I/O Error", &phrases));
+        assert!(says_any("No Packets", &phrases));
+        assert!(!says_any("ñ i/o erro", &phrases));
+        assert!(!says_any("", &phrases));
+    }
 
     #[test]
     fn long_output_keeps_its_ends_and_its_limit() {

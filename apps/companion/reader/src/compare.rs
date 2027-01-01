@@ -11,6 +11,9 @@ use serde_json::Value;
 pub struct Verdict {
     /// What the catalog would keep different.
     pub different: Vec<String>,
+    /// The pictures are not the same, but the current engine's are not either from one read to the next:
+    /// over damage, FFmpeg fills in what is missing differently each time.
+    pub unrepeatable: bool,
     /// The end of a technical message, which FFmpeg itself writes in another order from one run to the next.
     pub detail_differs: bool,
     /// Both messages when they are not the same, the current engine's first. They may name the video.
@@ -58,6 +61,29 @@ fn log(value: &Value, folder: &Path) -> Vec<String> {
         .collect()
 }
 
+const PICTURES: &str = "imagen de ";
+const FINGERPRINT: &str = "huella";
+
+impl Verdict {
+    fn pictures_differ(&self) -> bool {
+        self.different.iter().any(|what| what.starts_with(PICTURES))
+    }
+
+    /// Only the pictures, and the fingerprint that comes from them.
+    pub fn only_pictures_differ(&self) -> bool {
+        let of_pictures = |what: &String| what.starts_with(PICTURES) || what == FINGERPRINT;
+        self.pictures_differ() && self.different.iter().all(of_pictures)
+    }
+
+    /// `again`: the current engine against itself, over the same video.
+    pub fn explain(&mut self, again: &Verdict) {
+        if self.only_pictures_differ() && again.pictures_differ() {
+            self.different.clear();
+            self.unrepeatable = true;
+        }
+    }
+}
+
 pub fn compare(current: &Value, current_folder: &Path, new: &Value, new_folder: &Path) -> Verdict {
     let mut verdict = Verdict::default();
     let mut differs = |what: &str| verdict.different.push(what.to_string());
@@ -66,7 +92,7 @@ pub fn compare(current: &Value, current_folder: &Path, new: &Value, new_folder: 
         ("unreadable", "lectura sin respuesta"),
         ("toolMissing", "programa que falta"),
         ("thumbnails", "segundos de las capturas"),
-        ("visualFingerprint", "huella"),
+        ("visualFingerprint", FINGERPRINT),
         ("fingerprintVersion", "versión de la huella"),
     ] {
         if current.get(key).unwrap_or(&Value::Null) != new.get(key).unwrap_or(&Value::Null) {
@@ -105,7 +131,7 @@ pub fn compare(current: &Value, current_folder: &Path, new: &Value, new_folder: 
     });
     let pictures = pictures.count();
     if pictures > 0 {
-        differs(&format!("imagen de {pictures} captura(s)"));
+        differs(&format!("{PICTURES}{pictures} captura(s)"));
     }
     if log(current, current_folder) != log(new, new_folder) {
         differs("avisos de Actividad");
@@ -166,5 +192,28 @@ mod tests {
             assert_eq!(found.different, [what], "{pointer}");
             assert_eq!(found.messages.is_some(), what == "mensaje de error");
         }
+    }
+
+    #[test]
+    fn pictures_that_the_current_engine_does_not_repeat_are_not_a_difference() {
+        let verdict = |different: &[&str]| Verdict {
+            different: different.iter().map(ToString::to_string).collect(),
+            ..Verdict::default()
+        };
+        let explained = |mut found: Verdict, again: &Verdict| {
+            found.explain(again);
+            (found.different.is_empty(), found.unrepeatable)
+        };
+        let pictures = || verdict(&["huella", "imagen de 7 captura(s)"]);
+        let again = verdict(&["imagen de 5 captura(s)"]);
+        assert_eq!(explained(pictures(), &again), (true, true));
+        assert_eq!(
+            explained(pictures(), &verdict(&[])),
+            (false, false),
+            "it does repeat them"
+        );
+        assert_eq!(explained(verdict(&["huella"]), &again), (false, false));
+        let more = verdict(&["estado", "imagen de 7 captura(s)"]);
+        assert_eq!(explained(more, &again), (false, false));
     }
 }

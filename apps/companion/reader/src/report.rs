@@ -33,6 +33,11 @@ fn seconds(time: Duration) -> String {
     format!("{:.1} s", time.as_secs_f64()).replace('.', ",")
 }
 
+fn unrepeatable(read: &[Read]) -> usize {
+    let verdicts = read.iter().filter_map(|read| read.current.as_ref());
+    verdicts.filter(|(_, verdict)| verdict.unrepeatable).count()
+}
+
 pub fn headline(reviewed: &Reviewed) -> String {
     if reviewed.cancelled {
         return "SE DETUVO ANTES DE TERMINAR: lo de abajo es parcial.".into();
@@ -41,7 +46,13 @@ pub fn headline(reviewed: &Reviewed) -> String {
         return "FALTA EL MOTOR ACTUAL (carpeta «motor-actual»): no hubo con qué comparar.".into();
     }
     if reviewed.all_equal() {
-        return "TODO COINCIDE entre el motor actual y el nuevo.".into();
+        let unrepeatable = unrepeatable(&reviewed.read);
+        return match unrepeatable {
+            0 => "TODO COINCIDE entre el motor actual y el nuevo.".into(),
+            _ => format!(
+                "TODO COINCIDE, salvo las imágenes de {unrepeatable} video(s) dañado(s) que tampoco el motor actual repite."
+            ),
+        };
     }
     "HAY DIFERENCIAS por explicar; están marcadas con «»».".into()
 }
@@ -127,11 +138,17 @@ fn read_lines(read: &[Read], line: &mut impl FnMut(String)) {
     if !compared.is_empty() {
         let equal = compared
             .iter()
-            .filter(|(_, (_, verdict))| verdict.different.is_empty())
+            .filter(|(_, (_, verdict))| verdict.different.is_empty() && !verdict.unrepeatable)
             .count();
         let current: Duration = compared.iter().map(|(_, (time, _))| *time).sum();
         let new: Duration = compared.iter().map(|(read, _)| read.new_time).sum();
         line(format!("  Idénticos: {equal} de {}", compared.len()));
+        let unrepeatable = unrepeatable(read);
+        if unrepeatable > 0 {
+            line(format!(
+                "  Dañados, con imágenes que FFmpeg no da iguales dos veces: {unrepeatable}"
+            ));
+        }
         line(format!(
             "  Tiempo: motor actual {}, motor nuevo {}",
             seconds(current),
@@ -144,6 +161,7 @@ fn read_lines(read: &[Read], line: &mut impl FnMut(String)) {
             (Some((_, verdict)), _) if !verdict.different.is_empty() => {
                 format!("» DISTINTO: {}", verdict.different.join(", "))
             }
+            (Some((_, verdict)), _) if verdict.unrepeatable => "igual, salvo imágenes que FFmpeg no repite".into(),
             (Some((_, verdict)), _) if verdict.detail_differs => "igual (cambia el texto de FFmpeg)".into(),
             (Some(_), _) => "igual".into(),
             (None, Some(error)) => format!("» el motor actual falló: {error}"),

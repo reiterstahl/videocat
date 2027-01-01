@@ -19,7 +19,7 @@ use crate::fingerprint;
 use crate::js;
 use crate::own_folder::OwnFolder;
 use crate::process::{self, Failure, Output};
-use crate::text::{bounded_error, bounded_text, compact_error, fill, format_duration};
+use crate::text::{bounded_error, bounded_text, compact_error, fill, format_duration, says_any};
 
 pub const FRAME_COUNT: usize = 15;
 pub const DEFAULT_WIDTH: u32 = 640;
@@ -196,17 +196,33 @@ fn regex(pattern: &str) -> Regex {
 }
 
 // These look at the whole message, the command and the file's name included, as the current engine does.
-static NO_DECODER: LazyLock<Regex> = LazyLock::new(|| {
-    regex(
-        r"(?i)unknown decoder|decoder \S+ not found|no decoder|codec not currently supported|not yet implemented|unsupported codec",
-    )
-});
-static IO_ERROR: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"(?i)input/output error|i/o error|i/o device error|error number -5 occurred"));
-static FULL_DISK: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"(?i)no space left|permission denied|cannot allocate memory"));
-static UNDECODABLE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)invalid data found|error while decoding"));
-static NO_PACKETS: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)received no packets"));
+const IO_ERROR: [&str; 4] = [
+    "input/output error",
+    "i/o error",
+    "i/o device error",
+    "error number -5 occurred",
+];
+const FULL_DISK: [&str; 3] = ["no space left", "permission denied", "cannot allocate memory"];
+const UNDECODABLE: [&str; 2] = ["invalid data found", "error while decoding"];
+const NO_PACKETS: [&str; 1] = ["received no packets"];
+const NO_DECODER: [&str; 5] = [
+    "unknown decoder",
+    "no decoder",
+    "codec not currently supported",
+    "not yet implemented",
+    "unsupported codec",
+];
+
+/// As `/decoder \S+ not found/i`.
+fn names_a_missing_decoder(message: &str) -> bool {
+    const DECODER: &str = "decoder ";
+    says_any(message, &[" not found"])
+        && message.to_ascii_lowercase().split(DECODER).skip(1).any(|rest| {
+            let name = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            name > 0 && rest[name..].starts_with(" not found")
+        })
+}
+
 static FIRST_FRAME: LazyLock<Regex> = LazyLock::new(|| regex(r"showinfo.*\bn: *0 "));
 static FRAME_TIME: LazyLock<Regex> = LazyLock::new(|| regex(r"pts_time: *(-?[\d.]+)"));
 static KEY_FRAME: LazyLock<Regex> = LazyLock::new(|| regex(r"iskey: *1"));
@@ -226,21 +242,24 @@ const ERROR_RATE_EXCEEDED: i32 = 69;
 
 impl Failure {
     pub fn is_unreadable(&self) -> bool {
-        self.timed_out || IO_ERROR.is_match(&self.message)
+        self.timed_out || says_any(&self.message, &IO_ERROR)
     }
 
     /// Whether another place of the video may give the frame.
     fn is_worth_another_place(&self) -> bool {
-        !self.missing_tool && !self.is_unreadable() && !NO_DECODER.is_match(&self.message)
+        !self.missing_tool
+            && !self.is_unreadable()
+            && !says_any(&self.message, &NO_DECODER)
+            && !names_a_missing_decoder(&self.message)
     }
 
     fn kind(&self) -> Kind {
         let answer = self.stderr.as_deref().unwrap_or_default();
-        if !self.is_worth_another_place() || FULL_DISK.is_match(answer) {
+        if !self.is_worth_another_place() || says_any(answer, &FULL_DISK) {
             Kind::Other
-        } else if self.code == Some(ERROR_RATE_EXCEEDED) || UNDECODABLE.is_match(answer) {
+        } else if self.code == Some(ERROR_RATE_EXCEEDED) || says_any(answer, &UNDECODABLE) {
             Kind::Damaged
-        } else if NO_PACKETS.is_match(answer) || self.message == "Expected 72 grayscale pixels, received 0" {
+        } else if says_any(answer, &NO_PACKETS) || self.message == "Expected 72 grayscale pixels, received 0" {
             Kind::Empty
         } else {
             Kind::Other
@@ -265,7 +284,9 @@ struct Picture {
 
 /// Read from showinfo's report, which counts from where the read started.
 fn picture_from_report(report: &str, start: f64) -> Option<Picture> {
-    let line = report.lines().find(|line| FIRST_FRAME.is_match(line))?;
+    let line = report
+        .lines()
+        .find(|line| line.contains("showinfo") && FIRST_FRAME.is_match(line))?;
     let seconds = js::number_from_str(&FRAME_TIME.captures(line)?[1]);
     seconds.is_finite().then(|| Picture {
         seconds: start + seconds,
@@ -849,6 +870,9 @@ mod tests {
         );
         assert!(failed(1, "D:\\x.mp4: Input/output error").is_unreadable());
         assert!(!failed(1, "Decoder av1_qsv not found").is_worth_another_place());
+        assert!(!failed(1, "decoder decoder x not found").is_worth_another_place());
+        assert!(failed(1, "decoder a b not found").is_worth_another_place());
+        assert!(!failed(1, "x: CODEC not currently supported").is_worth_another_place());
     }
 
     #[test]
