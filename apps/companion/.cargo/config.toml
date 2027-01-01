@@ -1,0 +1,3 @@
+# The program carries the C runtime: not every PC has VCRUNTIME140.dll, and without it nothing opens.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

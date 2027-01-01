@@ -81,7 +81,7 @@ Cada función nueva trae un interruptor en *Configuración*, **Motor: actual / n
 
 **Lista cuando:** el comparador detecta una diferencia puesta a propósito.
 
-**Estado (2026-12-31):** hecha en local; falta verla pasar en el Windows de GitHub. El comparador escanea 22 videos de prueba con el Companion actual y con el motor nuevo: fechas, tamaños, metadatos, mensajes, huellas y los bytes de las 206 capturas coinciden, y ve las 10 diferencias plantadas.
+**Estado (2027-01-01):** hecha; pasa en el Windows de GitHub, que encontró dos diferencias que Wine escondía (los saltos de línea de FFmpeg y las fechas anteriores a 1970), ya corregidas. El comparador escanea 22 videos de prueba con el Companion actual y con el motor nuevo: fechas, tamaños, metadatos, mensajes, huellas y los bytes de las 206 capturas coinciden, y ve las 10 diferencias plantadas.
 
 ### Etapa 1 · Lector suelto
 
@@ -96,7 +96,7 @@ Un `.zip` que se descomprime y se abre: **sin instalar, sin red y sin permisos d
 
 **Lista cuando:** en un disco completo coinciden todos los videos, tamaños y fechas, y en la muestra los metadatos y las huellas son idénticos.
 
-**Estado (2027-01-01):** programa escrito y probado con Wine; falta la prueba en una PC real.
+**Estado (2027-01-01):** programa escrito, probado con Wine y armado en GitHub; falta la prueba con discos reales.
 
 ### Etapa 2 · Lector conectado
 

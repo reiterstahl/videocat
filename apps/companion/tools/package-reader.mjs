@@ -14,6 +14,10 @@ const engine = path.join(output, "motor-actual");
 if (fs.existsSync(output) && fs.readdirSync(output).length) throw new Error(`${output} is not empty.`);
 fs.mkdirSync(engine, { recursive: true });
 
+// Names of other DLLs are plain text in the program. Not every PC has this one (see .cargo/config.toml).
+if (fs.readFileSync(reader).toString("latin1").toLowerCase().includes("vcruntime140.dll")) {
+  throw new Error("The program needs VCRUNTIME140.dll: it was built without .cargo/config.toml.");
+}
 fs.copyFileSync(reader, path.join(output, "VideoCAT Lector.exe"));
 fs.copyFileSync(node, path.join(engine, "node.exe"));
 // Node's own zip and installer leave it next to the program.
