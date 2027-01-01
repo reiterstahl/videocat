@@ -69,9 +69,13 @@ jobs:
       - name: Get the FFmpeg the Companion ships
         run: node ../agent-windows/scripts/fetch-ffmpeg.mjs "$env:RUNNER_TEMP\ffmpeg"
       - name: Compare both engines
-        run: node tools/compare.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe"
+        run: node tools/compare.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --keep "$env:RUNNER_TEMP\comparar"
       - name: Put VideoCAT Lector together
         run: node tools/package-reader.mjs target/release/videocat-reader.exe (Get-Command node).Source "$env:RUNNER_TEMP\VideoCAT-Lector"
+      - name: Time both engines, as the Lector does
+        run: |
+          $lector = "$env:RUNNER_TEMP\VideoCAT-Lector"
+          & "$lector\VideoCAT Lector.exe" review --root "$env:RUNNER_TEMP\comparar\disco" --state "$env:RUNNER_TEMP\sin-estado.json" --work "$env:RUNNER_TEMP\medir" --sample 40 --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --node "$lector\motor-actual\node.exe" --script "$lector\motor-actual\reference-engine.mjs" | Out-Host
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: apps/companion
