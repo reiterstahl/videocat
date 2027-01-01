@@ -43,10 +43,10 @@ En `apps/companion/`, un workspace de Rust:
 
 | Parte | Qué hace | Puede escribir en discos |
 | --- | --- | --- |
-| `nucleo` | Rutas seguras, marcadores, recorrido, estado del escaneo, comparación de movimientos, capturas y huellas, textos en dos idiomas | No |
-| `servidor` | Llamadas a `/api/agent/…` y el canal remoto | No |
+| `core` (núcleo) | Rutas seguras, marcadores, recorrido, estado del escaneo, comparación de movimientos, capturas y huellas, textos en dos idiomas | No |
+| `server` (servidor) | Llamadas a `/api/agent/…` y el canal remoto | No |
 | `mover` | Copiar con verificación, trasladar, borrar, escribir marcadores | **Sí, y es el único** |
-| `lector` | El programa de las etapas 1 y 2 | No: no incluye `mover` |
+| `reader` (Lector) | El programa de las etapas 1 y 2 | No: no incluye `mover` |
 | `companion` | El programa final: bandeja, ventanas y agente | A través de `mover` |
 
 **Decisiones técnicas** (versiones estables al 2026-12-31):
@@ -77,9 +77,11 @@ Cada función nueva trae un interruptor en *Configuración*, **Motor: actual / n
 - Workspace, CI en Linux y Windows, licencias y SBOM.
 - **Colección de prueba** que se genera sola: videos sanos, cortados, con huecos, sin imagen, con extensiones y códecs distintos; nombres con tildes, emoji y rutas de más de 260 caracteres; fechas con fracciones de milisegundo.
 - **Comparador:** corre el motor actual y el nuevo sobre la misma carpeta y dice cada diferencia.
-- Dejar por escrito el contrato con el servidor, con ejemplos reales de cada pedido.
+- El contrato con el servidor por escrito ([CONTRACT.md](apps/companion/CONTRACT.md)): todas las direcciones, cuáles cambian algo y en qué etapa entran. Los ejemplos reales de cada pedido se agregan al llegar a su etapa; ya están los de un escaneo.
 
 **Lista cuando:** el comparador detecta una diferencia puesta a propósito.
+
+**Estado (2026-12-31):** hecha en local; falta verla pasar en el Windows de GitHub. El comparador escanea 22 videos de prueba con el Companion actual y con el motor nuevo: fechas, tamaños, metadatos, mensajes, huellas y los bytes de las 206 capturas coinciden, y ve las 10 diferencias plantadas.
 
 ### Etapa 1 · Lector suelto
 
@@ -93,6 +95,8 @@ Un `.zip` que se descomprime y se abre: **sin instalar, sin red y sin permisos d
 **Prueba en la PC:** cerrar los traslados o hacerlo en un rato tranquilo, abrirlo, elegir un disco y copiar el informe. Incluir el video de 45:27 y el disco con sectores dañados.
 
 **Lista cuando:** en un disco completo coinciden todos los videos, tamaños y fechas, y en la muestra los metadatos y las huellas son idénticos.
+
+**Estado (2026-12-31):** programa escrito y probado con Wine; falta la prueba en una PC real.
 
 ### Etapa 2 · Lector conectado
 

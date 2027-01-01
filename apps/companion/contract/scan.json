@@ -1,0 +1,124 @@
+{
+  "POST /api/agent/register-disk": {
+    "request": {
+      "name": "Comparador",
+      "volumeId": "11111111-1111-4111-8111-111111111111",
+      "driveLetter": null,
+      "totalBytes": 6001175126016,
+      "freeBytes": 812000000000
+    },
+    "answer": {
+      "disk": {
+        "id": "11111111-1111-4111-8111-111111111111"
+      }
+    }
+  },
+  "GET /api/agent/disks/:id/scan-index": {
+    "request": null,
+    "answer": {
+      "files": []
+    }
+  },
+  "GET /api/agent/disks/:id/thumbnail-repair-queue": {
+    "request": null,
+    "answer": {
+      "thumbnailWidth": 640,
+      "files": []
+    }
+  },
+  "GET /api/agent/disks/:id/fingerprint-repair-queue": {
+    "request": null,
+    "answer": {
+      "files": []
+    }
+  },
+  "POST /api/agent/scan/start": {
+    "request": {
+      "diskId": "11111111-1111-4111-8111-111111111111",
+      "rootPath": "E:"
+    },
+    "answer": {
+      "scan": {
+        "id": "11111111-1111-4111-8111-111111111111"
+      }
+    }
+  },
+  "POST /api/agent/files/batch": {
+    "request": {
+      "scanId": "11111111-1111-4111-8111-111111111111",
+      "diskId": "11111111-1111-4111-8111-111111111111",
+      "movesReported": true,
+      "files": [
+        {
+          "filename": "dvd.avi",
+          "extension": ".avi",
+          "absolutePath": "E:/sanos/dvd.avi",
+          "relativePath": "sanos/dvd.avi",
+          "sizeBytes": 2702562,
+          "folderSizeBytes": 19991485,
+          "createdAt": "2026-12-31T20:11:38.266Z",
+          "modifiedAt": "2023-11-14T22:13:20.124Z",
+          "status": "scanned",
+          "errorMessage": null,
+          "visualFingerprint": "v1:01=1818181818181898;02=9818181818181818;03=1818181818189a18;04=0818191818585858;05=1818181818191a18;06=9c18181818181818;07=9818181898181818;08=9818381818181818;09=9818181858181818;10=18181c1818181818;11=1818181818181918;12=9818181c18181818;13=1898581818181818;14=9818181818189818;15=9818381818181818",
+          "fingerprintVersion": 1,
+          "metadata": {
+            "durationSeconds": 30.014694,
+            "width": 320,
+            "height": 180,
+            "fps": 10,
+            "videoCodec": "mpeg4",
+            "audioCodec": "mp2",
+            "audioChannels": 1,
+            "bitrate": 720330,
+            "containerFormat": "avi",
+            "streamCount": 2,
+            "raw": "… all that ffprobe said …"
+          }
+        }
+      ]
+    },
+    "answer": {
+      "ok": true
+    }
+  },
+  "POST /api/agent/thumbnails/upload": {
+    "request": {
+      "form": {
+        "diskId": "11111111-1111-4111-8111-111111111111",
+        "relativePath": "carpeta con un nombre bastante largo para Windows/carpeta con un nombre bastante largo para Windows/carpeta con un nombre bastante largo para Windows/carpeta con un nombre bastante largo para Windows/carpeta con un nombre bastante largo para Windows/carpeta con un nombre bastante largo para Windows/ruta larga.mp4",
+        "kind": "frame_01",
+        "timestampSeconds": "1.25",
+        "targetWidth": "640",
+        "file": "(image/jpeg)"
+      }
+    },
+    "answer": {
+      "ok": true
+    }
+  },
+  "POST /api/agent/scans/:id/seen": {
+    "request": {
+      "paths": [
+        "sanos/dvd.avi"
+      ]
+    },
+    "answer": {
+      "reactivated": 0
+    }
+  },
+  "POST /api/agent/scan/finish": {
+    "request": {
+      "scanId": "11111111-1111-4111-8111-111111111111",
+      "reconcile": true,
+      "scanRoots": [
+        "."
+      ]
+    },
+    "answer": {
+      "reconciliation": {
+        "markedAbsent": 0
+      }
+    }
+  }
+}

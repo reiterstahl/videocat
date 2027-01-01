@@ -1,0 +1,86 @@
+name: Companion in Rust
+
+# COMPANION_RUST_PLAN.es.md. Checks the Rust engine and compares it, on a real Windows, with the
+# current Companion and the FFmpeg it ships. Leaves VideoCAT Lector as a workflow artifact: it never
+# publishes anything.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - apps/companion/**
+      # The other side of the comparison.
+      - apps/agent-windows/src/**
+      - apps/agent-windows/scripts/fetch-ffmpeg.mjs
+      - packages/shared/src/**
+      - .github/workflows/companion-rust.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-rust-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/companion
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/companion
+      - name: Only two files may write or start programs
+        run: |
+          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core reader | sort | xargs)
+          test "$allowed" = "core/src/own_folder.rs core/src/process.rs" || { echo "Also in: $allowed" >&2; exit 1; }
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/companion
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Install the current Companion's dependencies
+        working-directory: .
+        run: npm ci
+      - name: Build the shared package
+        working-directory: .
+        run: npm run build -w @videocat/shared
+      - name: Get the FFmpeg the Companion ships
+        run: node ../agent-windows/scripts/fetch-ffmpeg.mjs "$env:RUNNER_TEMP\ffmpeg"
+      - name: Compare both engines
+        run: node tools/compare.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe"
+      - name: Put VideoCAT Lector together
+        run: node tools/package-reader.mjs target/release/videocat-reader.exe (Get-Command node).Source "$env:RUNNER_TEMP\VideoCAT-Lector"
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: apps/companion
+          format: spdx-json
+          output-file: ${{ runner.temp }}/VideoCAT-Lector/sbom.spdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VideoCAT-Lector
+          path: ${{ runner.temp }}/VideoCAT-Lector
+          if-no-files-found: error
+          retention-days: 30

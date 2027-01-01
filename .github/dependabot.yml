@@ -67,6 +67,18 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 2
+  - package-ecosystem: cargo
+    directory: /apps/companion
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      companion-maintenance:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
   # The Android app: AndroidX, Media3, the Gradle plugin and the wrapper. Grouped so one PR brings
   # a month of updates; majors (a new AGP, Media3 2.x) come as their own PRs to try on a device.
   - package-ecosystem: gradle
