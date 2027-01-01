@@ -25,6 +25,20 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    product: "companion",
+    version: "0.2.31",
+    date: "2027-01-01",
+    items: [
+      { es: "**Configuración** es una ventana nueva: cuatro pestañas, sin botón Guardar. Cada cambio se guarda solo, casi todos se aplican sin reiniciar y cada uno se puede deshacer o volver a su valor de fábrica.", en: "**Settings** is a new window: four tabs and no Save button. Each change is saved by itself, most apply without a restart, and each can be undone or taken back to its factory value." },
+      { es: "**Actividad** también es nueva: una línea por cada cosa que pasó, con filtros por tema, avisos y búsqueda. Las revisiones sin novedades quedan en **Detalle**, y **Copiar** se lleva las líneas que ves.", en: "**Activity** is new too: one line for each thing that happened, with filters by topic, warnings and search. Checks that found nothing stay under **Details**, and **Copy** takes the lines you see." },
+      { es: "**Iniciar con Windows**, si lo activas en General: queda listo junto al reloj, sin abrir ventanas.", en: "**Start with Windows**, if you turn it on in General: it is ready by the clock, without opening any window." },
+      { es: "Puedes poner un disco en pausa mientras se escanea, y el escaneo se detiene enseguida.", en: "You can pause a drive while it is being scanned, and the scan stops at once." },
+      { es: "Un video con un tramo dañado en el medio ya no se marca como «cortado»: se sacan también las capturas de la parte sana, y se lee una sola vez hasta que el archivo cambie.", en: "A video with a damaged part in the middle is no longer marked as «cut»: the frames of the good part are taken too, and it is read only once until the file changes." },
+      { es: "Copiar y verificar archivos en traslados y descargas es más rápido, y los videos recién copiados a un disco se catalogan sin una pausa por cada uno.", en: "Copying and checking files in transfers and downloads is faster, and videos just copied to a drive are catalogued without a pause for each one." },
+      { es: "Los avisos ya no aparecen como errores, y si Windows tiene reservado el puerto del Companion, se usa otro y se explica en una línea.", en: "Warnings no longer show as errors, and if Windows has the Companion's port reserved, another one is used and a line says so." }
+    ]
+  },
+  {
     product: "stack",
     version: "0.2.76",
     date: "2026-12-27",

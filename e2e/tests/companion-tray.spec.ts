@@ -132,12 +132,29 @@ test("the activity window goes on when the agent restarts, and tells why while i
   test.skip(!ready, "Needs a display and the Companion built");
   test.setTimeout(120_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "videocat-tray-"));
+  // The port is somebody else's: the Companion takes another one and says so, as a warning.
+  const other = http.createServer((_request, response) => response.writeHead(404).end());
+  await new Promise<void>((resolve) => other.once("error", () => resolve()).listen(29429, "127.0.0.1", resolve));
   const app = await launchTray(home, "activity");
   try {
     const win = await app.firstWindow();
     const rows = (text: string | RegExp) => win.locator("#log .row", { hasText: text });
     await expect(rows(/Iniciando companion v/)).toHaveCount(1, { timeout: 30_000 });
     await expect(rows(/VideoCAT Companion escuchando en/)).toHaveCount(1, { timeout: 30_000 });
+
+    await expect(win.locator("#log .row.is-warn", { hasText: "El puerto 29429 esta ocupado por otra aplicacion" })).toHaveCount(1);
+    // Only FFmpeg, which the machine of the tests may not have, is an error.
+    await expect(win.locator("#log .row.is-error", { hasNotText: /^.*(ffmpeg|ffprobe) no disponible/ })).toHaveCount(0);
+    // The cat is drawn by its outline: its eyes have to let the background through.
+    expect(await win.evaluate(async () => {
+      const image = new Image();
+      image.src = "/ui/icon.png";
+      await image.decode();
+      const canvas = new OffscreenCanvas(128, 128).getContext("2d")!;
+      canvas.drawImage(image, 0, 0, 128, 128);
+      const clear = (x: number, y: number) => canvas.getImageData(x, y, 1, 1).data[3] < 20;
+      return [image.naturalWidth, clear(32, 67), clear(64, 50)];
+    })).toEqual([128, true, false]);
 
     // It stops by itself: the tray starts another one in 2 seconds and the same page shows it all.
     await win.evaluate(() => { (window as { samePage?: boolean }).samePage = true; });
@@ -169,6 +186,7 @@ test("the activity window goes on when the agent restarts, and tells why while i
     await expect(win.locator("#log")).toHaveText("Todavía no hay actividad.", { timeout: 10_000 });
   } finally {
     await app.close().catch(() => undefined);
+    other.close();
     fs.rmSync(home, { recursive: true, force: true });
   }
 });

@@ -3,8 +3,13 @@
 
 export type LogLevel = "info" | "warn" | "error";
 
-// A line the agent prints for the log as a warning (a damaged video): what it writes to stderr is an error.
+// Starts a line the agent prints for the log as a warning.
 export const warnLinePrefix = "@@videocat-warn ";
+
+// A warning as the agent prints it under the tray, which takes what comes through stderr as an error.
+export function warnLines(text: string): string {
+  return text.split("\n").map((line) => warnLinePrefix + line).join("\n");
+}
 
 // The agent's output as log entries, in order: consecutive lines of one level stay together.
 export function logEntriesFrom(lines: string[]): Array<{ level: LogLevel; text: string }> {

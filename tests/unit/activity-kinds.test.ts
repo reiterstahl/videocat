@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { logEntriesFrom, warnLines } from "../../apps/agent-windows/src/activity-log.ts";
 import { activityKind, activityTopics, type ActivityTopic } from "../../apps/agent-windows/src/activity-kinds.ts";
 import { translateTray } from "../../apps/agent-windows/src/tray-i18n.ts";
 
@@ -12,6 +13,7 @@ test("every line the agent writes is told apart the same in both languages", () 
   const texts = new Set<string>();
   for (const [file, pattern] of [
     ["apps/agent-windows/src/index.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
+    ["apps/agent-windows/src/control-tunnel.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
     ["apps/agent-windows/src/transfer-engine.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
     ["packages/shared/src/media.ts", /fill\(log, "((?:[^"\\]|\\.)*)"/g]
   ] as const) for (const match of source(file).matchAll(pattern)) texts.add(JSON.parse(`"${match[1]}"`) as string);
@@ -40,7 +42,8 @@ test("checks that found nothing and technical details are routine; what happened
     "Revision periodica de ruta VideoCAT: B:\\ -> DISCO-A", "diskId marcador: 5d2c7c1e", "Concurrencia: 2", "Omitiendo carpeta de sistema: B:\\$RECYCLE.BIN",
     "Videos encontrados: 465. Pendientes: 0. Ya omitidos por estado local: 465.", "Videos found: 465. Pending: 0. Already skipped by local state: 465.",
     "Conciliacion terminada: 0 ausente(s), 0 reactivado(s).", "Revision B:\\ (DISCO-A): sin archivos marcados para borrar.",
-    "Check B:\\ (DISCO-A): no pending downloads.", "Salud de discos enviada: 1 disco(s).", "Tiempos de traslado. Del disco a la carpeta temporal (1 archivo(s), 2 GB): copiar 1 s."
+    "Check B:\\ (DISCO-A): no pending downloads.", "Salud de discos enviada: 1 disco(s).", "Tiempos de traslado. Del disco a la carpeta temporal (1 archivo(s), 2 GB): copiar 1 s.",
+    "Discos VideoCAT montados:", "- B:\\ -> DISCO-A (5d2c7c1e)", "Traslados activos cada 60000ms con carpeta temporal E:\\VideoCAT-TMP.", "Token local requerido por este companion; configúralo en Perfil del navegador, no en el servidor."
   ]) assert.equal(info(message).routine, true, message);
   for (const message of [
     "DISCO-A: 10 de 465 video(s) por leer.", "Conciliacion terminada: 12 ausente(s), 0 reactivado(s).",
@@ -57,4 +60,10 @@ test("a full log is told apart quickly", () => {
   const started = performance.now();
   for (let index = 0; index < 1000; index += 1) info(`Procesando ${index}/1000 (faltan ${1000 - index}): .mp4 ...${"x".repeat(1800)}`);
   assert.ok(performance.now() - started < 1000);
+});
+
+test("the agent's warnings reach the log as warnings, line by line", () => {
+  assert.deepEqual(logEntriesFrom(["a", ...warnLines("no space\non E:").split("\n"), "b"]), [
+    { level: "info", text: "a" }, { level: "warn", text: "no space" }, { level: "warn", text: "on E:" }, { level: "info", text: "b" }
+  ]);
 });

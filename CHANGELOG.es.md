@@ -2,6 +2,16 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Companion de Windows 0.2.31 · 2027-01-01
+
+- **Configuración** es una ventana nueva: cuatro pestañas, sin botón Guardar. Cada cambio se guarda solo, casi todos se aplican sin reiniciar y cada uno se puede deshacer o volver a su valor de fábrica.
+- **Actividad** también es nueva: una línea por cada cosa que pasó, con filtros por tema, avisos y búsqueda. Las revisiones sin novedades quedan en **Detalle**, y **Copiar** se lleva las líneas que ves.
+- **Iniciar con Windows**, si lo activas en General: queda listo junto al reloj, sin abrir ventanas.
+- Puedes poner un disco en pausa mientras se escanea, y el escaneo se detiene enseguida.
+- Un video con un tramo dañado en el medio ya no se marca como «cortado»: se sacan también las capturas de la parte sana, y se lee una sola vez hasta que el archivo cambie.
+- Copiar y verificar archivos en traslados y descargas es más rápido, y los videos recién copiados a un disco se catalogan sin una pausa por cada uno.
+- Los avisos ya no aparecen como errores, y si Windows tiene reservado el puerto del Companion, se usa otro y se explica en una línea.
+
 ## Servidor y web 0.2.76 · 2026-12-27
 
 - Los videos dañados con pocas capturas ya no se vuelven a leer en cada revisión del disco, solo cuando el archivo cambia.

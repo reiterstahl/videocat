@@ -84,6 +84,10 @@
         "to": "icon.ico"
       },
       {
+        "from": "build/logo.png",
+        "to": "logo.png"
+      },
+      {
         "from": "release/agent-sea/videocat-agent.exe",
         "to": "videocat-agent.exe"
       },

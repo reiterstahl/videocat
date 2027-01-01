@@ -1,3 +1,4 @@
+import { tl } from "./agent-language.js";
 import {
   companionStreamCancelSchema,
   companionStreamOpenSchema,
@@ -177,7 +178,7 @@ export function startCompanionControlTunnel(options: ControlTunnelOptions): Comp
     if (stopped || credentialRejected || reconnectTimer) return;
     reconnectAttempt += 1;
     const delayMs = companionTunnelReconnectDelayMs(reconnectAttempt);
-    options.logWarn(`Canal remoto desconectado. Reintentando en ${Math.ceil(delayMs / 1000)}s.`);
+    options.logWarn(tl("Canal remoto desconectado. Reintentando en {seconds}s.", { seconds: Math.ceil(delayMs / 1000) }));
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       connect();
@@ -218,7 +219,7 @@ export function startCompanionControlTunnel(options: ControlTunnelOptions): Comp
           reconnectAttempt = 0;
           if (!loggedReady || wasReconnecting) {
             loggedReady = true;
-            options.logInfo(wasReconnecting ? "Canal remoto seguro reconectado al servidor." : "Canal remoto seguro conectado al servidor.");
+            options.logInfo(wasReconnecting ? tl("Canal remoto seguro reconectado al servidor.") : tl("Canal remoto seguro conectado al servidor."));
           }
           return;
         }
@@ -227,14 +228,14 @@ export function startCompanionControlTunnel(options: ControlTunnelOptions): Comp
         if (error.success) {
           if (error.data.code === "authentication_failed" || error.data.code === "credential_revoked") {
             credentialRejected = true;
-            options.logWarn("Canal remoto rechazado. Genera un codigo nuevo y vuelve a emparejar este Companion.");
+            options.logWarn(tl("Canal remoto rechazado. Genera un codigo nuevo y vuelve a emparejar este Companion."));
           } else {
-            options.logWarn(`Canal remoto rechazado: ${error.data.code}.`);
+            options.logWarn(tl("Canal remoto rechazado: {code}.", { code: error.data.code }));
           }
           next.close();
         }
       } catch {
-        options.logWarn("Canal remoto recibio una respuesta invalida.");
+        options.logWarn(tl("Canal remoto recibio una respuesta invalida."));
         next.close();
       }
     });

@@ -176,7 +176,7 @@ flowchart LR
 
 | Administración | Companion de Windows |
 | --- | --- |
-| <img src="docs/screenshots/es/admin.webp" alt="Capacidad por disco, renombrar y eliminar unidades, y Companions" width="440" /> | <img src="docs/screenshots/companion.webp" alt="Configuración del Companion" width="440" /> |
+| <img src="docs/screenshots/es/admin.webp" alt="Capacidad por disco, renombrar y eliminar unidades, y Companions" width="440" /> | <img src="docs/screenshots/es/companion.webp" alt="Configuración del Companion" width="440" /> |
 
 | Inicio de sesión · claro | Inicio de sesión · oscuro |
 | --- | --- |
@@ -243,21 +243,21 @@ Imágenes oficiales (amd64 y arm64): `reiterstahl/videocat-server` y `reiterstah
 1. Descarga e instala [**VideoCAT-Companion-win-Setup.exe**](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe) y ábrelo desde el menú Inicio. Queda en la bandeja del sistema. Trae su propio FFmpeg (para leer metadatos y generar miniaturas): no hay que instalar nada más.
 2. En la web, entra a **Administración › Companions** y genera un código de emparejamiento.
 3. En el Companion, abre **Configuración… › Conexión**, escribe la URL del servidor, pega el código y pulsa **Emparejar**.
-4. En **Configuración… › Navegador**, copia el token local y pégalo en la web en **Perfil › Companion local**. Así ese navegador puede abrir, copiar y borrar archivos en esta PC.
+4. En **Configuración… › Conexión › Token del navegador**, copia el token local y pégalo en la web en **Perfil › Companion local**. Así ese navegador puede abrir, copiar y borrar archivos en esta PC.
 
 > [!TIP]
 > Si usabas el `.exe` portable (0.2.2 o anterior), ciérralo, instala con Setup.exe y borra el portable: la configuración y el emparejamiento se conservan en `%APPDATA%\@videocat\agent-windows`.
 
 ### 3. Tus discos
 
-Desde **Configuración… › Rutas** del Companion puedes:
+Desde **Configuración… › Discos** del Companion puedes:
 
-- **Añadir unidad…** y **Convertir…** en una unidad sin marcador: el Companion le escribe su `.videocat-disk.json` con el nombre que elijas y desde ahí la reconoce en cualquier letra.
+- **Añadir…** en una unidad sin marcador: el Companion le escribe su `.videocat-disk.json` con el nombre que elijas y desde ahí la reconoce en cualquier letra.
 - **Añadir carpeta…** para una carpeta local o de red.
-- Ver los **discos VideoCAT detectados**: los que tienen un archivo `.videocat-disk.json` en la raíz. Ese marcador les da una identidad estable aunque cambie la letra de la unidad, y te deja elegir qué carpetas internas escanear.
+- Ver los discos conectados que ya son de VideoCAT (tienen un archivo `.videocat-disk.json` en la raíz) y dejar en pausa el que no quieras que se revise. Ese marcador les da una identidad estable aunque cambie la letra de la unidad, y te deja elegir qué carpetas internas escanear.
 
 > [!IMPORTANT]
-> Las unidades añadidas por letra con Companions anteriores a la 0.2.21 muestran **sigue la letra**: Windows puede darle esa letra a otro disco y sus archivos acabarían en el catálogo equivocado. Usa **Fijar identidad…**: el Companion compara una muestra al azar de ese catálogo con los archivos de la unidad que elijas y, si es el mismo disco, escribe el marcador conservando su catálogo. Si la muestra indica otro disco, o un catálogo mezclado con otra unidad, te lo dice y ofrece crear un disco nuevo.
+> Las unidades añadidas por letra con Companions anteriores a la 0.2.21 muestran **Sigue la letra, no el disco**: Windows puede darle esa letra a otro disco y sus archivos acabarían en el catálogo equivocado. Usa **Fijar identidad…**: el Companion compara una muestra al azar de ese catálogo con los archivos de la unidad que elijas y, si es el mismo disco, escribe el marcador conservando su catálogo. Si la muestra indica otro disco, o un catálogo mezclado con otra unidad, te lo dice y ofrece crear un disco nuevo.
 
 También puedes crear el marcador con el [agente CLI](#agente-cli) (`init-disk` o `wizard`) o a mano en la raíz del disco:
 
@@ -317,7 +317,7 @@ Probado con MinIO, Garage y RustFS. Con Garage, la región es el `s3_region` de 
 
 ### 6. Salud de discos (opcional)
 
-En el Companion, **Configuración… › Rutas › Salud de discos › Activar…**, y acepta el permiso de administrador de Windows, una sola vez. Un minuto después, **Administración › Discos** muestra la salud de cada disco conectado. Tu cuenta de Windows tiene que poder ser administradora; más en [Discos que fallan](#discos-que-fallan).
+En el Companion, activa **Configuración… › Discos › Salud de los discos** y acepta el permiso de administrador de Windows, una sola vez. Un minuto después, **Administración › Discos** muestra la salud de cada disco conectado. Tu cuenta de Windows tiene que poder ser administradora; más en [Discos que fallan](#discos-que-fallan).
 
 ## Uso diario
 
@@ -329,7 +329,7 @@ En el Companion, **Configuración… › Rutas › Salud de discos › Activar�
 4. Cuando el disco correcto está conectado y el Companion activo, este borra los archivos pendientes. Antes revalida tamaño, fecha de modificación y huella visual, y resuelve la ruta canónica para no seguir enlaces ni junctions.
 5. El historial guarda fecha, disco, ruta y tamaño de cada borrado o fallo, y el contador de espacio liberado se actualiza.
 
-Si prefieres que el Companion no borre solo, cambia **Borrar los marcados** a *Solo a pedido* en **Configuración… › Avanzado**.
+Si prefieres que el Companion no borre solo, cambia **Borrar los marcados** a *Solo a pedido* en **Configuración… › General**.
 
 | Tecla | Acción en Review |
 | --- | --- |
@@ -349,7 +349,7 @@ En **Duplicados › Iniciar modo asistido**: `1` o `←` mantiene la copia A y m
 
 ### Traslados seguros
 
-1. Configura en el Companion **Configuración… › Archivos › Carpeta temporal de traslados** (por ejemplo `D:\VideoCAT\Traslados`). Sin ella, los traslados esperan.
+1. Configura en el Companion **Configuración… › General › Carpeta temporal de traslados** (por ejemplo `D:\VideoCAT\Traslados`). Sin ella, los traslados esperan.
 2. **Consolidar**: en **Uso por carpeta › Carpetas repetidas**, marca con ⭐ la ubicación que debe recibir los archivos (si hay otra más grande, la interfaz avisa) y pulsa **Consolidar en…**. **Agrupar**: en **Traslados › Agrupar archivos** (o con el ícono de búsqueda del árbol de carpetas del catálogo), elige la carpeta y decide archivo por archivo.
 3. Conecta el disco de origen: el Companion copia cada archivo a la carpeta temporal y lo borra del origen **solo después** de verificar la copia.
 4. Conecta el disco de destino: el Companion copia desde la carpeta temporal, verifica, actualiza el catálogo y **recién entonces** borra la copia temporal.
@@ -396,7 +396,7 @@ Una falla probable también muestra un aviso en todas las secciones. **Descartar
 El reproductor comprueba primero si el navegador soporta el contenedor y los codecs. Para videos H.264 con audio AAC o MP3 dentro de un contenedor incompatible, puedes habilitar un **remux temporal a MP4**, que copia los streams sin recodificar:
 
 1. En el servidor, define `REMOTE_REMUX_ENABLED=true` y reinicia `server`.
-2. En el Companion, activa **Remux MP4 temporal** en **Configuración… › Avanzado**.
+2. En el Companion, activa **Remux MP4 temporal** en **Configuración… › General**.
 
 VideoCAT no transcodifica H.265, AV1 ni otros codecs, porque consumiría mucha CPU. Cada sesión pertenece al usuario que la creó, tiene límites de duración, inactividad y concurrencia, y se cierra al detener el reproductor o perder el túnel.
 
@@ -504,7 +504,7 @@ Para reportar una vulnerabilidad de forma privada, consulta [SECURITY.md](SECURI
 
 ## Configuración del Companion
 
-Todo se edita desde **Configuración…**, organizada en páginas: Conexión, Navegador, Rutas, Archivos, Avanzado y Actualizaciones. Se guarda en `%APPDATA%\@videocat\agent-windows\.env`. **Salud de discos**, en la página Rutas, se activa y desactiva con su propio botón porque necesita el permiso de administrador de Windows.
+Todo se edita desde **Configuración…**, en cuatro pestañas: Discos, Conexión, General y Avanzado. Cada cambio se guarda solo en `%APPDATA%\@videocat\agent-windows\.env` y casi todos se aplican sin reiniciar; **Avanzado › Restablecer** vuelve a los valores de fábrica sin tocar la conexión, las carpetas ni los discos. **Salud de los discos** pide el permiso de administrador de Windows al activarla y al desactivarla.
 
 <details>
 <summary>Variables del Companion</summary>
@@ -534,6 +534,7 @@ Todo se edita desde **Configuración…**, organizada en páginas: Conexión, Na
 | `COMPANION_TRANSFER_POLL_MS` | `60000` | Revisión de traslados pendientes (mínimo 15000). |
 | `TRAY_DISK_POLL_MS` | `10000` | Refresco de discos en el menú de la bandeja. |
 | `COMPANION_LANGUAGE` | `auto` | Idioma de la interfaz y del registro de actividad: `auto` (el de Windows), `es` o `en`. |
+| `COMPANION_OPEN_AT_LOGIN` | `false` | **Iniciar con Windows**: abre el Companion al iniciar sesión, solo con su ícono junto al reloj (0.2.31+). |
 | `TRAY_CLICK_ACTION` | `open` | Qué hace el clic o doble clic en el ícono: `open` (abrir VideoCAT), `activity` (mostrar actividad) o `settings` (abrir configuración). |
 </details>
 

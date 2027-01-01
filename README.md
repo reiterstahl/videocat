@@ -176,7 +176,7 @@ flowchart LR
 
 | Administration | Windows Companion |
 | --- | --- |
-| <img src="docs/screenshots/en/admin.webp" alt="Capacity per drive, rename and remove drives, and Companions" width="440" /> | <img src="docs/screenshots/companion.webp" alt="Companion settings (Spanish UI)" width="440" /> |
+| <img src="docs/screenshots/en/admin.webp" alt="Capacity per drive, rename and remove drives, and Companions" width="440" /> | <img src="docs/screenshots/en/companion.webp" alt="Companion settings (Spanish UI)" width="440" /> |
 
 | Sign in · light | Sign in · dark |
 | --- | --- |
@@ -243,23 +243,23 @@ Official images (amd64 and arm64): `reiterstahl/videocat-server` and `reiterstah
 1. Download and run [**VideoCAT-Companion-win-Setup.exe**](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe), then open it from the Start menu. It lives in the system tray. It brings its own FFmpeg (to read metadata and make thumbnails): there is nothing else to install.
 2. In the web app, open **Administration › Companions** and generate a pairing code.
 3. In the Companion, open **Settings… › Connection**, enter the server URL, paste the code and select **Pair**.
-4. In **Settings… › Browser**, copy the local token and paste it in the web app under **Profile › Local Companion**. That browser can then open, copy and delete files on this PC.
+4. In **Settings… › Connection › Browser token**, copy the local token and paste it in the web app under **Profile › Local Companion**. That browser can then open, copy and delete files on this PC.
 
 > [!TIP]
 > If you used the portable `.exe` (0.2.2 or earlier), close it, install with Setup.exe and delete the portable file: settings and pairing are kept in `%APPDATA%\@videocat\agent-windows`.
 
-The Companion follows Windows' display language (Spanish or English); **Settings… › Advanced › Language** can choose one.
+The Companion follows Windows' display language (Spanish or English); **Settings… › General › Language** can choose one.
 
 ### 3. Your drives
 
-From the Companion's **Settings… › Paths** you can:
+From the Companion's **Settings… › Drives** you can:
 
-- **Add drive…** and **Convert…** on a drive without a marker: the Companion writes its `.videocat-disk.json` with the name you choose and from then on recognizes it under any letter.
+- **Add…** on a drive without a marker: the Companion writes its `.videocat-disk.json` with the name you choose and from then on recognizes it under any letter.
 - **Add folder…** for a local or network folder.
-- See the **detected VideoCAT drives**: those with a `.videocat-disk.json` file at their root. The marker gives them a stable identity even if the drive letter changes, and lets you choose which inner folders to scan.
+- See the connected drives that are VideoCAT's already (they have a `.videocat-disk.json` file at their root) and pause any you do not want checked. The marker gives them a stable identity even if the drive letter changes, and lets you choose which inner folders to scan.
 
 > [!IMPORTANT]
-> Drives added by letter in Companions before 0.2.21 show **follows the letter**: Windows can give that letter to another drive, and its files would land in the wrong catalog. Use **Pin identity…**: the Companion compares a random sample of that catalog with the files on the drive you pick and, if it is the same drive, writes the marker keeping its catalog. If the sample shows another drive, or a catalog mixed with another drive, it tells you and offers to create a new disk instead.
+> Drives added by letter in Companions before 0.2.21 show **Follows the letter, not the drive**: Windows can give that letter to another drive, and its files would land in the wrong catalog. Use **Pin identity…**: the Companion compares a random sample of that catalog with the files on the drive you pick and, if it is the same drive, writes the marker keeping its catalog. If the sample shows another drive, or a catalog mixed with another drive, it tells you and offers to create a new disk instead.
 
 You can also create the marker with the [CLI agent](#cli-agent) (`init-disk` or `wizard`) or by hand at the drive root:
 
@@ -319,7 +319,7 @@ Tested against MinIO, Garage and RustFS. With Garage, the region is the `s3_regi
 
 ### 6. Drive health (optional)
 
-In the Companion, **Settings… › Paths › Drive health › Turn on…** and accept Windows' administrator prompt, once. A minute later **Administration › Drives** shows the health of every connected drive. Your Windows account must be one that can become an administrator; see [Failing drives](#failing-drives).
+In the Companion, turn on **Settings… › Drives › Drive health** and accept Windows' administrator prompt, once. A minute later **Administration › Drives** shows the health of every connected drive. Your Windows account must be one that can become an administrator; see [Failing drives](#failing-drives).
 
 ## Everyday use
 
@@ -331,7 +331,7 @@ In the Companion, **Settings… › Paths › Drive health › Turn on…** and 
 4. When the right drive is connected and the Companion is running, it deletes the pending files. It first revalidates size, modification time and visual fingerprint, and resolves the canonical path so it never follows links or junctions.
 5. The history records date, drive, path and size for every deletion or failure, and the freed-space counter updates.
 
-If you would rather the Companion not delete on its own, set **Delete marked files** to *Only on request* in **Settings… › Advanced**.
+If you would rather the Companion not delete on its own, set **Delete marked files** to *Only on request* in **Settings… › General**.
 
 | Key | Review action |
 | --- | --- |
@@ -351,7 +351,7 @@ In **Duplicates › Start assisted mode**: `1` or `←` keeps copy A and marks B
 
 ### Safe transfers
 
-1. In the Companion, set **Settings… › Files › Transfer staging folder**, for example `D:\VideoCAT\Transfers`. Without it, transfers wait.
+1. In the Companion, set **Settings… › General › Transfer staging folder**, for example `D:\VideoCAT\Transfers`. Without it, transfers wait.
 2. **Consolidate**: in **Folder usage › Repeated folders**, star ⭐ the location that should receive the files (the interface warns if another one is larger) and press **Consolidate on…**. **Group**: in **Transfers › Group files** (or with the search icon in the catalog folder tree), choose the folder and decide file by file.
 3. Connect the source drive: the Companion copies each file to the staging folder and removes it from the source **only after** verifying the copy.
 4. Connect the destination drive: the Companion copies from staging, verifies, updates the catalog and **only then** removes the staging copy.
@@ -398,7 +398,7 @@ A probable failure also shows a notice on every section. **Dismiss** hides it un
 The player first checks whether the browser supports the container and codecs. For H.264 videos with AAC or MP3 audio in an unsupported container, you can enable a **temporary MP4 remux**, which copies the streams without re-encoding:
 
 1. On the server, set `REMOTE_REMUX_ENABLED=true` and restart `server`.
-2. In the Companion, turn on **Temporary MP4 remux** in **Settings… › Advanced**.
+2. In the Companion, turn on **Temporary MP4 remux** in **Settings… › General**.
 
 VideoCAT does not transcode H.265, AV1 or other codecs, because that would use a lot of CPU. Each session belongs to the user who created it, has duration, idle and concurrency limits, and closes when the player stops or the tunnel drops.
 
@@ -506,7 +506,7 @@ To report a vulnerability privately, see [SECURITY.md](SECURITY.md).
 
 ## Companion configuration
 
-Everything is edited from **Settings…**, organized in pages: Connection, Browser, Paths, Files, Advanced and Updates. It is stored in `%APPDATA%\@videocat\agent-windows\.env`. **Drive health**, on the Paths page, is turned on and off with its own button because it needs Windows' administrator permission.
+Everything is edited from **Settings…**, in four tabs: Drives, Connection, General and Advanced. Each change is saved by itself in `%APPDATA%\@videocat\agent-windows\.env`, and most apply without a restart; **Advanced › Reset** goes back to the factory values and leaves the connection, the folders and the drives alone. **Drive health** asks for Windows' administrator permission when it is turned on and off.
 
 <details>
 <summary>Companion variables</summary>
@@ -536,6 +536,7 @@ Everything is edited from **Settings…**, organized in pages: Connection, Brows
 | `COMPANION_TRANSFER_POLL_MS` | `60000` | How often pending transfers are checked (minimum 15000). |
 | `TRAY_DISK_POLL_MS` | `10000` | Drive refresh in the tray menu. |
 | `COMPANION_LANGUAGE` | `auto` | Interface and activity log language: `auto` (Windows' display language), `es` or `en`. |
+| `COMPANION_OPEN_AT_LOGIN` | `false` | **Start with Windows**: opens the Companion when you sign in, only as its icon by the clock (0.2.31+). |
 | `TRAY_CLICK_ACTION` | `open` | What a click or double click on the icon does: `open` (open VideoCAT), `activity` (show activity) or `settings` (open settings). |
 </details>
 

@@ -9,7 +9,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createInterface } from "node:readline/promises";
 import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { format, promisify } from "node:util";
 import {
   AgentErrorInput,
   AgentFileInput,
@@ -24,7 +24,7 @@ import {
   type VisualFingerprintFrame
 } from "@videocat/shared";
 import { copyHasStalled, uniqueDestinationPath } from "./file-transfer.js";
-import { warnLinePrefix } from "./activity-log.js";
+import { warnLines } from "./activity-log.js";
 import { analyzeMedia, compactToolError, extractVisualHash, isUnreadableMediaError, mediaReadTimeoutMs, type MediaLog, type MediaTools } from "@videocat/shared/media";
 import { loadOrCreateCompanionIdentity } from "./identity.js";
 import { startCompanionControlTunnel, type CompanionControlTunnel } from "./control-tunnel.js";
@@ -591,7 +591,7 @@ async function logMountedCompanionDisks(): Promise<void> {
 
   console.log(tl("Discos VideoCAT montados:"));
   for (const { root, marker } of mounted) {
-    console.log(`- ${root} -> ${marker.diskName} (${marker.diskId})`);
+    console.log(tl("- {root} -> {diskName} ({diskId})", { root, diskName: marker.diskName, diskId: marker.diskId }));
   }
 }
 
@@ -737,7 +737,7 @@ async function startCompanionDiskWatcher(): Promise<void> {
       } else if (changed) {
         console.log(tl("Cambio detectado en discos VideoCAT montados:"));
         for (const { root, marker } of mounted) {
-          console.log(`- ${root} -> ${marker.diskName} (${marker.diskId})`);
+          console.log(tl("- {root} -> {diskName} ({diskId})", { root, diskName: marker.diskName, diskId: marker.diskId }));
         }
       }
 
@@ -1103,8 +1103,8 @@ async function startCompanionDiskWatcher(): Promise<void> {
   console.log(tl("Revision de borrados pendientes activa cada {deletePollMs}ms.", { deletePollMs }));
   console.log(tl("Revision de descargas pendientes activa cada {downloadPollMs}ms.", { downloadPollMs }));
   console.log(process.env.COMPANION_STAGING_DIR?.trim()
-    ? `Traslados activos cada ${transferPollMs}ms con carpeta temporal ${process.env.COMPANION_STAGING_DIR.trim()}.`
-    : "Traslados inactivos: falta la carpeta temporal (COMPANION_STAGING_DIR) en la configuracion.");
+    ? tl("Traslados activos cada {transferPollMs}ms con carpeta temporal {folder}.", { transferPollMs, folder: process.env.COMPANION_STAGING_DIR.trim() })
+    : tl("Traslados inactivos: falta la carpeta temporal (COMPANION_STAGING_DIR) en la configuracion."));
   console.log(tl("Heartbeat del companion activo cada {heartbeatMs}ms.", { heartbeatMs }));
 }
 
@@ -2082,18 +2082,19 @@ async function runCompanion(): Promise<void> {
     } else {
       console.warn(tl("El puerto {requestedPort} esta ocupado por otra aplicacion; se dejara intacta.", { requestedPort }));
     }
-  } else {
-    console.warn(tl("Windows no permitio abrir el puerto {requestedPort}.", { requestedPort }));
   }
 
   if (selectedPort == null) {
-    console.log(tl("Buscando un puerto local alternativo..."));
     for (const fallbackPort of companionPortCandidates(requestedPort)) {
       if (fallbackPort === requestedPort) continue;
       if (await tryPort(fallbackPort) === "listening") {
         selectedPort = fallbackPort;
         break;
       }
+    }
+    // Windows keeps blocks of ports for itself (Hyper-V, WSL), and they change when it starts.
+    if (selectedPort != null && firstListen === "unavailable") {
+      console.log(tl("Windows tiene reservado el puerto {requestedPort}: se usa el {selectedPort}, y la web lo encuentra sola.", { requestedPort, selectedPort }));
     }
   }
 
@@ -2102,12 +2103,12 @@ async function runCompanion(): Promise<void> {
     return;
   }
 
-  console.log(tl("VideoCAT Companion escuchando en http://{host}:{selectedPort}{value}.", { host, selectedPort, value: selectedPort === requestedPort ? "" : ` (puerto alternativo; el solicitado fue ${requestedPort})` }));
+  console.log(tl("VideoCAT Companion escuchando en http://{host}:{selectedPort}{value}.", { host, selectedPort, value: selectedPort === requestedPort ? "" : tl(" (puerto alternativo; el solicitado fue {requestedPort})", { requestedPort }) }));
   console.log(tl("Origenes permitidos: {value}", { value: [...companionAllowedOrigins()].join(", ") }));
   console.log(trayApiLine(selectedPort));
   console.log(process.env.COMPANION_TOKEN?.trim()
-    ? "Token local requerido por este companion; configúralo en Perfil del navegador, no en el servidor."
-    : "COMPANION_TOKEN no configurado: el listener local solo responde /health y rechaza todas las acciones.");
+    ? tl("Token local requerido por este companion; configúralo en Perfil del navegador, no en el servidor.")
+    : tl("COMPANION_TOKEN no configurado: el listener local solo responde /health y rechaza todas las acciones."));
   await reportMediaToolAvailability();
   // The remote channel opens first, on its own: playback must not wait for the drives' reviews.
   const credential = process.env.VIDEOCAT_AGENT_CREDENTIAL?.trim();
@@ -2622,7 +2623,7 @@ const mediaLog: MediaLog = {
   info: (message) => console.log(message),
   warn: (message) => console.warn(message),
   // Under the tray, amber in Actividad; from a console, a plain line.
-  notice: (message) => console.log(process.env.VIDEOCAT_TRAY_TOKEN ? `${warnLinePrefix}${message}` : message),
+  notice: (message) => console.log(process.env.VIDEOCAT_TRAY_TOKEN ? warnLines(message) : message),
   translate: tl
 };
 
@@ -3374,6 +3375,7 @@ async function main() {
     console.log(JSON.stringify({ node: process.versions.node, executable: path.basename(process.execPath) }));
     return;
   }
+  if (process.env.VIDEOCAT_TRAY_TOKEN) console.warn = (...data: unknown[]) => console.log(warnLines(format(...data)));
   await loadEnvFile();
   await ensureCompanionIdentity();
   const args = parseArgs(process.argv.slice(2));

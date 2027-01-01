@@ -95,13 +95,18 @@ Security release, no migration and no settings to change: pull and redeploy.
 - The images' system packages are updated on build: glibc (CVE-2026-136270) in the server and scanner, and dbus (CVE-2026-143951) in the scanner. The web image moves to nginx-unprivileged 1.31.7.
 - Fastify 5.12.9 and its cookie, CORS and multipart plugins.
 
-## Windows Companion 0.2.31 (beta)
+## Windows Companion 0.2.31
 
-- **The agent serves the Companion's windows** (phase 1b of the move to Tauri, `COMPANION_TAURI_PLAN.es.md`), on 127.0.0.1 under `/ui/`. They only open from the tray, through a link that works once and for 30 seconds; the browser's `COMPANION_TOKEN` does not open them. Nothing changes on screen, except that Activity shows a notice with the latest lines while the agent is down.
+- **New settings window.** Each change is written to the settings file by itself and applied without a restart, except the server, the port, FFmpeg's paths, the state folder and the remux: those restart the agent, and wait until it is free or **Apply now** is selected. The tabs are Drives, Connection, General and Advanced; the keys in the file are the same.
+- **New setting:** `COMPANION_OPEN_AT_LOGIN` (**Start with Windows**, off by default) adds an entry for the user in Windows' start-up list. The uninstaller removes it.
+- **New activity window**, with filters. What the agent warns about is now a warning in it, not an error.
+- **The local port.** Windows keeps blocks of ports for itself (Hyper-V, WSL), which change when it starts: `netsh interface ipv4 show excludedportrange protocol=tcp` lists them. When `COMPANION_PORT` is in one, the Companion takes another from its list and the web app tries the same list, so there is nothing to do.
+- `scan-state.json` also keeps `scannedAt`, when the last scan that left nothing for later began. Earlier versions ignore it.
+- **The agent serves the Companion's windows** (phase 1b of the move to Tauri, `COMPANION_TAURI_PLAN.es.md`), on 127.0.0.1 under `/ui/`. They only open from the tray, through a link that works once and for 30 seconds; the browser's `COMPANION_TOKEN` does not open them. While the agent is down, Activity shows a notice with the latest lines.
 - **Times**: a scan that read new videos and a round of transfers end with a line in the activity log saying how long each part took. **Activity › Copy times** copies the latest ones, without names or paths; they are kept in `times.log` in the state folder.
 - **Faster scans after a copy**: files copied in the last five minutes no longer cost a 1.5 s pause each. Transfers and downloads read 1 MB at a time instead of 64 KB.
-- **FFmpeg 8.1.4** from a newer build (`autobuild-2026-12-27-12-42`, SHA-256 pinned), 31 fixes ahead: the previous one is no longer published.
-- No new settings. Works with any stack from 0.2.63.
+- **FFmpeg 8.1.4** from December's month-end build (`autobuild-2026-12-31-12-43`, SHA-256 pinned).
+- Works with any stack from 0.2.63.
 
 ## Windows Companion 0.2.30
 

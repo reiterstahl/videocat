@@ -417,7 +417,7 @@ Tell the person:
    1. Download and install [VideoCAT-Companion-win-Setup.exe](https://github.com/reiterstahl/videocat/releases/latest/download/VideoCAT-Companion-win-Setup.exe). It brings its own FFmpeg.
    2. In the web app, open **Administración › Companions** and generate a pairing code.
    3. In the Companion, open **Settings… › Connection**, enter the server's HTTPS address and the code, and select **Pair**.
-   4. Add drives in **Settings… › Paths**. The first scan uploads metadata and thumbnails.
+   4. Add drives in **Settings… › Drives**. The first scan uploads metadata and thumbnails.
 4. **The Android app** (optional): [README › Android app](README.md#android-app). It needs the HTTPS address.
 5. **Backups:** `./scripts/backup.sh` from the folder. Copy the result somewhere encrypted and off this machine: it holds private paths and `.env`. Run the restore drill now and then.
 6. **Updates:**

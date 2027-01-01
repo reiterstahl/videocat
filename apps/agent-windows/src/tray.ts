@@ -223,7 +223,7 @@ function childEnv(): NodeJS.ProcessEnv {
     VIDEOCAT_SMART_TOOLS_DIR: smartToolsDir(),
     // What the windows it serves show (ui-server.ts).
     VIDEOCAT_APP_VERSION: app.getVersion(),
-    VIDEOCAT_ICON_PATH: iconPath(),
+    VIDEOCAT_ICON_PATH: logoPath(),
     ...(credential && storedCredential ? {
       VIDEOCAT_AGENT_CREDENTIAL: credential,
       VIDEOCAT_COMPANION_ID: storedCredential.companionId
@@ -801,6 +801,11 @@ function scheduleDiskRefresh(): void {
   diskRefreshTimer = setInterval(() => {
     void refreshMountedDisks().finally(updateMenu);
   }, Math.max(2_000, periodMs));
+}
+
+// The cat of the windows' header: only its outline counts, so the eyes are transparent, unlike the icon's.
+function logoPath(): string {
+  return app.isPackaged ? path.join(resourcesPath(), "logo.png") : path.join(app.getAppPath(), "build", "logo.png");
 }
 
 function iconPath(): string {

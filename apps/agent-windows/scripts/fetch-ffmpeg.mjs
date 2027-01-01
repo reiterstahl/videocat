@@ -4,11 +4,7 @@
 // the release publishes in checksums.sha256) and extracts the two programs, their libraries and
 // the license. The LGPL build is enough: VideoCAT only scales, writes JPEG frames, reads raw gray
 // frames and copies streams, all in FFmpeg's LGPL code. A month-end build is pinned because the
-// project keeps those for a long time (the daily ones go after a few weeks).
-// TODO(actualizar): the build below is a daily one (27 Dec 2026), taken for the 8.1.4 fixes to the
-// FLAC/JPEG 2000 parsers and the NSV/Bink/DASH demuxers before December's month-end build exists.
-// Pin autobuild-2026-12-31-* once it is published: daily builds disappear from
-// FFmpeg-Builds after two weeks (the one of 12 December did), and packaging fails from then on.
+// project keeps those for a long time (the daily ones go after two weeks, and packaging fails then).
 //   node scripts/fetch-ffmpeg.mjs [outputDir]
 // Needs 7-Zip (7z on PATH, as on GitHub's Windows runners, or 7-Zip in Program Files).
 import { createHash } from "node:crypto";
@@ -19,13 +15,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ffmpegBuild = {
-  version: "8.1.4 (n8.1.4-49-gaa9f7a5289)",
-  release: "autobuild-2026-12-27-12-42",
-  url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-27-12-42/ffmpeg-n8.1.4-49-gaa9f7a5289-win64-lgpl-shared-8.1.zip",
-  archiveSha256: "aa0866a71d5569ad691dd35e5cbd1bf593ac4426309e103c37f980ecb066818c",
-  ffmpegSha256: "d64aa550c35dab59530399b383992fdd9df6af7964748222b054e90f5d4cfca5",
-  ffprobeSha256: "37aaf4b5f3d46ba1d56de71116f49d1682fd885b1db3f49210e5e374a2e3fbe4",
-  source: "https://github.com/FFmpeg/FFmpeg/commit/aa9f7a5289 (build scripts: https://github.com/BtbN/FFmpeg-Builds)"
+  version: "8.1.4 (n8.1.4-54-gc9f829d653)",
+  release: "autobuild-2026-12-31-12-43",
+  url: "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-31-12-43/ffmpeg-n8.1.4-54-gc9f829d653-win64-lgpl-shared-8.1.zip",
+  archiveSha256: "a861de492ca5d21878357dace93e3d7392e4f08e89277cd5a7db07589914dce8",
+  ffmpegSha256: "9f02f5beac971354b1fd3d8460e5d747f5c1a4ae5939a2e5f15bd0d337e9903c",
+  ffprobeSha256: "2603d9ecaab79561185ff52ef9cd029feb8de94f29ffe430120bcef66b821908",
+  source: "https://github.com/FFmpeg/FFmpeg/commit/c9f829d653 (build scripts: https://github.com/BtbN/FFmpeg-Builds)"
 };
 
 export const ffmpegFiles = [

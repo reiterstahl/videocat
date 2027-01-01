@@ -57,7 +57,7 @@ function topicOf(spanish: string): ActivityTopic {
   return !systemWords.test(spanish) && scanWords.test(spanish) ? "scan" : "system";
 }
 
-const routineTexts = /activ[oa] cada|^Escaneo iniciado|^Raiz del disco|^Rutas:|^Disco:|diskId|^Concurrencia|^Omitiendo carpeta de sistema|^Contando|^Escaneando|^Videos encontrados:|^Detectados:|^Tiempos|sin archivos marcados|sin descargas pendientes|^Revisando la salud|^Salud de discos enviada|^Origenes permitidos|^Revision (automatica|periodica) de|disponible: \{selected\}|^Agente con Node/;
+const routineTexts = /activ[oa]s? cada|^Token local requerido|montados:$|^- \{root\}|^Escaneo iniciado|^Raiz del disco|^Rutas:|^Disco:|diskId|^Concurrencia|^Omitiendo carpeta de sistema|^Contando|^Escaneando|^Videos encontrados:|^Detectados:|^Tiempos|sin archivos marcados|sin descargas pendientes|^Revisando la salud|^Salud de discos enviada|^Origenes permitidos|^Revision (automatica|periodica) de|disponible: \{selected\}|^Agente con Node/;
 // Routine only while they count nothing.
 const countsOf: Array<[RegExp, string[]]> = [
   [/^Conciliacion terminada:/, ["markedAbsent", "reactivated"]]

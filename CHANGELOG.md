@@ -2,6 +2,16 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.31 · 2027-01-01
+
+- **Settings** is a new window: four tabs and no Save button. Each change is saved by itself, most apply without a restart, and each can be undone or taken back to its factory value.
+- **Activity** is new too: one line for each thing that happened, with filters by topic, warnings and search. Checks that found nothing stay under **Details**, and **Copy** takes the lines you see.
+- **Start with Windows**, if you turn it on in General: it is ready by the clock, without opening any window.
+- You can pause a drive while it is being scanned, and the scan stops at once.
+- A video with a damaged part in the middle is no longer marked as «cut»: the frames of the good part are taken too, and it is read only once until the file changes.
+- Copying and checking files in transfers and downloads is faster, and videos just copied to a drive are catalogued without a pause for each one.
+- Warnings no longer show as errors, and if Windows has the Companion's port reserved, another one is used and a line says so.
+
 ## Server and web 0.2.76 · 2026-12-27
 
 - Damaged videos with few frames are no longer read again on every check of the drive, only when the file changes.
