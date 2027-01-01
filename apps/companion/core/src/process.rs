@@ -32,16 +32,25 @@ pub struct Output {
 
 /// A command that never opens a console window over the user's work.
 #[allow(clippy::disallowed_methods)] // the only place that makes a command
-pub fn quiet_command(program: impl AsRef<OsStr>) -> Command {
+fn command(program: impl AsRef<OsStr>, _windows_flags: u32) -> Command {
     #[allow(unused_mut)]
     let mut command = Command::new(program);
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    std::os::windows::process::CommandExt::creation_flags(&mut command, _windows_flags);
     command
+}
+
+/// A program that starts others: they share its hidden console instead of opening one in sight.
+pub fn quiet_command(program: impl AsRef<OsStr>) -> Command {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command(program, CREATE_NO_WINDOW)
+}
+
+/// A tool that only talks through its pipes: no console at all. A hidden one is a process more
+/// (conhost.exe) for each of the 17 tools a video takes.
+fn tool_command(program: impl AsRef<OsStr>) -> Command {
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    command(program, DETACHED_PROCESS)
 }
 
 enum End {
@@ -69,7 +78,7 @@ pub fn run(
 ) -> Result<Result<Output, Failure>, Cancelled> {
     cancel.check()?;
     let command_line = format!("{} {}", tool.display(), args.join(" "));
-    let spawned = quiet_command(tool)
+    let spawned = tool_command(tool)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
