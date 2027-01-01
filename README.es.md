@@ -246,7 +246,7 @@ Imágenes oficiales (amd64 y arm64): `reiterstahl/videocat-server` y `reiterstah
 4. En **Configuración… › Navegador**, copia el token local y pégalo en la web en **Perfil › Companion local**. Así ese navegador puede abrir, copiar y borrar archivos en esta PC.
 
 > [!TIP]
-> Si usabas el `.exe` portable (0.2.2 o anterior), ciérralo, instala con Setup.exe y borra el portable: la configuración y el emparejamiento se conservan en `%APPDATA%\VideoCAT Companion`.
+> Si usabas el `.exe` portable (0.2.2 o anterior), ciérralo, instala con Setup.exe y borra el portable: la configuración y el emparejamiento se conservan en `%APPDATA%\@videocat\agent-windows`.
 
 ### 3. Tus discos
 
@@ -504,7 +504,7 @@ Para reportar una vulnerabilidad de forma privada, consulta [SECURITY.md](SECURI
 
 ## Configuración del Companion
 
-Todo se edita desde **Configuración…**, organizada en páginas: Conexión, Navegador, Rutas, Archivos, Avanzado y Actualizaciones. Se guarda en `%APPDATA%\VideoCAT Companion\.env`. **Salud de discos**, en la página Rutas, se activa y desactiva con su propio botón porque necesita el permiso de administrador de Windows.
+Todo se edita desde **Configuración…**, organizada en páginas: Conexión, Navegador, Rutas, Archivos, Avanzado y Actualizaciones. Se guarda en `%APPDATA%\@videocat\agent-windows\.env`. **Salud de discos**, en la página Rutas, se activa y desactiva con su propio botón porque necesita el permiso de administrador de Windows.
 
 <details>
 <summary>Variables del Companion</summary>

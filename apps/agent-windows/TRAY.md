@@ -53,7 +53,7 @@ El Companion busca versiones nuevas un minuto después de iniciar y luego cada 6
 - `Reiniciar para actualizar a vX.Y.Z` en el menú de la bandeja,
 - o el botón `Actualizar a vX.Y.Z` en la configuración.
 
-Si no la aplicas, se instala sola en el siguiente arranque. `Buscar actualizaciones` en la bandeja fuerza una consulta. La configuración y la credencial se guardan en `%APPDATA%\VideoCAT Companion` y se conservan entre versiones.
+Si no la aplicas, se instala sola en el siguiente arranque. `Buscar actualizaciones` en la bandeja fuerza una consulta. La configuración y la credencial se guardan en `%APPDATA%\@videocat\agent-windows` y se conservan entre versiones.
 
 ## Generar instalador
 

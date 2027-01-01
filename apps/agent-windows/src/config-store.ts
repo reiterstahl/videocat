@@ -3,7 +3,7 @@ import path from "node:path";
 import { tl } from "./agent-language.js";
 import { generateCompanionToken, minimumCompanionTokenLength } from "./local-auth.js";
 
-// The Companion's settings file (%APPDATA%\VideoCAT Companion\.env): its keys, defaults, how it is
+// The Companion's settings file (%APPDATA%\@videocat\agent-windows\.env): its keys, defaults, how it is
 // read, checked and written. The agent owns it (the tray asks for it through /tray/config); the
 // tray still reads it once at start, before the agent runs.
 

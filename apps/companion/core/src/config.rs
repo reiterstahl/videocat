@@ -40,9 +40,19 @@ pub fn parse_env(text: &str) -> HashMap<String, String> {
         .collect()
 }
 
+/// Where the settings may be. Electron names the folder after the package, not after the product.
+fn settings_files(app_data: &Path) -> [PathBuf; 2] {
+    [
+        app_data.join("@videocat").join("agent-windows").join(".env"),
+        app_data.join("VideoCAT Companion").join(".env"),
+    ]
+}
+
 impl Companion {
     pub fn find(app_data: &Path, local_app_data: &Path) -> Self {
-        let settings = fs::read_to_string(app_data.join("VideoCAT Companion").join(".env")).ok();
+        let settings = settings_files(app_data)
+            .iter()
+            .find_map(|file| fs::read_to_string(file).ok());
         let settings = settings.map(|text| parse_env(&text));
         let configured = settings.as_ref().and_then(|values| values.get("AGENT_STATE_DIR"));
         let state_root = match configured
@@ -112,6 +122,13 @@ impl Companion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_are_where_the_published_companion_keeps_them() {
+        // Asked to Electron 43 with the package.json of the published 0.2.31.
+        let first = &settings_files(Path::new("Roaming"))[0];
+        assert_eq!(first, Path::new("Roaming/@videocat/agent-windows/.env"));
+    }
 
     #[test]
     fn reads_the_companions_settings() {

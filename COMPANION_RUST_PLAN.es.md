@@ -103,7 +103,7 @@ Un `.zip` que se descomprime y se abre: **sin instalar, sin red y sin permisos d
 El mismo programa, con pedidos al servidor que **solo consultan**: el índice del catálogo y las colas de capturas y huellas.
 
 - Responde «si escaneara ahora, ¿qué haría?»: tantos nuevos, tantos movidos de carpeta, tantos por releer.
-- Lee la credencial actual sin modificarla (la cifró Electron con DPAPI). Así se prueba temprano la parte más delicada de la etapa 4.
+- Lee la credencial actual sin modificarla (la cifró Electron con DPAPI). Así se prueba temprano la parte más delicada de la etapa 4. Está junto al `.env`, en `%APPDATA%\@videocat\agent-windows` (Electron usa el nombre del paquete, no el del producto).
 - La lista de direcciones permitidas está escrita en el código; cualquier otra se rechaza.
 
 **Lista cuando:** su pronóstico coincide con lo que hace el Companion actual en el escaneo siguiente, en tres escaneos: sin cambios, con videos nuevos y con una carpeta renombrada.

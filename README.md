@@ -246,7 +246,7 @@ Official images (amd64 and arm64): `reiterstahl/videocat-server` and `reiterstah
 4. In **Settings… › Browser**, copy the local token and paste it in the web app under **Profile › Local Companion**. That browser can then open, copy and delete files on this PC.
 
 > [!TIP]
-> If you used the portable `.exe` (0.2.2 or earlier), close it, install with Setup.exe and delete the portable file: settings and pairing are kept in `%APPDATA%\VideoCAT Companion`.
+> If you used the portable `.exe` (0.2.2 or earlier), close it, install with Setup.exe and delete the portable file: settings and pairing are kept in `%APPDATA%\@videocat\agent-windows`.
 
 The Companion follows Windows' display language (Spanish or English); **Settings… › Advanced › Language** can choose one.
 
@@ -506,7 +506,7 @@ To report a vulnerability privately, see [SECURITY.md](SECURITY.md).
 
 ## Companion configuration
 
-Everything is edited from **Settings…**, organized in pages: Connection, Browser, Paths, Files, Advanced and Updates. It is stored in `%APPDATA%\VideoCAT Companion\.env`. **Drive health**, on the Paths page, is turned on and off with its own button because it needs Windows' administrator permission.
+Everything is edited from **Settings…**, organized in pages: Connection, Browser, Paths, Files, Advanced and Updates. It is stored in `%APPDATA%\@videocat\agent-windows\.env`. **Drive health**, on the Paths page, is turned on and off with its own button because it needs Windows' administrator permission.
 
 <details>
 <summary>Companion variables</summary>
