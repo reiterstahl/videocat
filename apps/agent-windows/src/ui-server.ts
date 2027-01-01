@@ -6,8 +6,11 @@ import { agentLanguage, tl } from "./agent-language.js";
 import { pairWithServer } from "./pairing.js";
 import type { CompanionPage, ShellLink, UpdateStatus } from "./shell-link.js";
 import { readTimes } from "./stage-times.js";
-import { companionOperation, readBody, RequestError, saveSettings, stringRecord, text, type TrayApiContext } from "./tray-api.js";
-import { configHtml, logHtml } from "./tray-pages.js";
+import { configFrom, readEnvFile, type CompanionConfig, type ConfigKey } from "./config-store.js";
+import type { SettingsEffect } from "./settings-apply.js";
+import { changeSettings, companionOperation, readBody, RequestError, saveSettings, stringRecord, text, type TrayApiContext } from "./tray-api.js";
+import { settingsHtml } from "./settings-page.js";
+import { logHtml } from "./tray-pages.js";
 import { uiBridgeScript } from "./ui-bridge.js";
 
 // The Companion's windows (Configuración and Actividad), served by the agent on 127.0.0.1 under
@@ -31,10 +34,16 @@ export type UiOptions = {
   sessionKey: string;
   appVersion: string;
   iconPath: string | null;
+  // The running agent takes the new settings (settings-apply.ts).
+  settings: {
+    apply: (config: CompanionConfig, changed: ConfigKey[]) => SettingsEffect;
+    pending: () => boolean;
+    restartNow: () => void;
+  };
 };
 
 type Listener = { response: http.ServerResponse; activity: boolean };
-type Answer = { value: unknown; restarting?: "saved" | "paired" | "drives"; drivesChanged?: boolean };
+type Answer = { value: unknown; restarting?: "saved" | "paired" | "drives"; told?: "settings-applied" | "drives-changed" };
 
 const pages: Record<string, CompanionPage> = { "/ui/settings": "settings", "/ui/activity": "activity" };
 
@@ -122,12 +131,12 @@ export class UiServer {
     if ((origin ? origin !== `http://${host}` : method !== "GET") || (site && site !== "same-origin")) return refuse(response);
     if (method === "GET" && url.pathname === "/ui/api/events") return this.events(url, response);
     try {
-      const { value, restarting, drivesChanged } = await this.answer(`${method} ${url.pathname.slice("/ui/api/".length)}`, request);
-      if (restarting || drivesChanged) {
-        // The tray restarts the agent: only once this answer has reached the page.
+      const { value, restarting, told } = await this.answer(`${method} ${url.pathname.slice("/ui/api/".length)}`, request);
+      if (restarting || told) {
+        // The tray may restart the agent or draw the page again: only once this answer has reached it.
         response.once("finish", () => setTimeout(() => {
-          const told = restarting ? this.options.shell.ask("settings-changed", { reason: restarting }) : this.options.shell.ask("drives-changed", null);
-          told.catch(() => undefined);
+          const asked = restarting ? this.options.shell.ask("settings-changed", { reason: restarting }) : this.options.shell.ask(told!, null);
+          asked.catch(() => undefined);
         }, 150));
       }
       send(response, 200, { value: value ?? null, ...(restarting ? { restarting: true } : {}) });
@@ -152,7 +161,7 @@ export class UiServer {
   private page(page: CompanionPage, response: http.ServerResponse): void {
     const language = agentLanguage();
     const html = page === "settings"
-      ? configHtml("/ui/icon.png", this.options.appVersion, language)
+      ? settingsHtml("/ui/icon.png", this.options.appVersion, language)
       : logHtml(this.options.appVersion, language);
     const nonce = crypto.randomBytes(16).toString("base64");
     response.writeHead(200, {
@@ -196,17 +205,24 @@ export class UiServer {
       const marker = value as { ok?: boolean; removedTargetId?: string | null; pausedTargetIds?: string[] };
       const wrote = (key === "POST drives/convert" || key === "POST drives/pin-identity") && marker.ok === true;
       const routes = wrote && Boolean(marker.removedTargetId || marker.pausedTargetIds?.length);
-      return { value, restarting: routes ? "drives" : undefined, drivesChanged: wrote && !routes };
+      if (!routes) return { value, told: wrote ? "drives-changed" : undefined };
+      const config = configFrom((await readEnvFile(api.configPath)) ?? {});
+      return this.options.settings.apply(config, ["COMPANION_MONITORED_TARGETS"]) === "restart" ? { value, restarting: "drives" } : { value, told: "settings-applied" };
     }
-    if (key === "PUT config") {
-      const body = await readBody(request);
-      const pairing = await shell.ask("pairing-status", null);
-      const saved = await saveSettings(api, stringRecord(body.values), pairing.paired ? pairing.serverUrl : null);
-      return { value: saved, restarting: saved.ok ? "saved" : undefined };
+    if (key === "PATCH config") {
+      const changes = stringRecord((await readBody(request)).values);
+      const pairing = "SERVER_URL" in changes ? await shell.ask("pairing-status", null) : null;
+      const saved = await changeSettings(api, changes, pairing?.paired ? pairing.serverUrl : null);
+      if (!saved.ok) return { value: saved };
+      if (saved.changed.length === 0) return { value: { ok: true, config: saved.config, effect: "now" } };
+      const effect = this.options.settings.apply(saved.config, saved.changed);
+      return { value: { ok: true, config: saved.config, effect }, ...(effect === "restart" ? { restarting: "saved" as const } : { told: "settings-applied" as const }) };
     }
+    if (key === "GET config/pending") return { value: this.options.settings.pending() };
+    if (key === "POST config/restart") return { value: this.options.settings.restartNow() };
     if (key === "GET pairing") return { value: await shell.ask("pairing-status", null) };
     if (key === "POST pair") return this.pair(await readBody(request));
-    if (key === "POST choose-folder") return { value: await shell.ask("choose-folder", null, chooseFolderTimeoutMs) };
+    if (key === "POST choose-folder") return { value: await shell.ask("choose-folder", { title: text((await readBody(request)).title).slice(0, 120) }, chooseFolderTimeoutMs) };
     if (key === "POST copy-token") return { value: await shell.ask("copy-token", null) };
     if (key === "GET update") return { value: await shell.ask("update-status", null) };
     if (key === "POST update/check") return { value: await shell.ask("check-updates", null, updateCheckTimeoutMs) };
@@ -225,7 +241,8 @@ export class UiServer {
   // The credential goes from the server to the tray, which encrypts it; the page never sees it.
   private async pair(body: Record<string, unknown>): Promise<Answer> {
     const { api, shell } = this.options;
-    const values = stringRecord(body.values);
+    // What the page just typed (the server's address) over what is saved.
+    const values = { ...configFrom((await readEnvFile(api.configPath)) ?? {}), ...stringRecord(body.values) };
     const paired = await pairWithServer({ code: text(body.code), values, defaultStateRoot: api.defaultStateRoot, version: api.version });
     if (!paired.ok) return { value: paired };
     const { companionId, serverUrl, issuedAt, credential } = paired;

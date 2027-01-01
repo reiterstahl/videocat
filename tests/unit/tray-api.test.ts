@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { configFrom, normalizeConfig, parseEnvText, readEnvFile, serializeTargets, writeConfig } from "../../apps/agent-windows/src/config-store.ts";
+import type { SettingsEffect } from "../../apps/agent-windows/src/settings-apply.ts";
 import { ShellLink, parseShellAskLine, type ShellAsk } from "../../apps/agent-windows/src/shell-link.ts";
 import { handleTrayRequest, parseTrayApiLine, trayApiLine, type TrayApiContext } from "../../apps/agent-windows/src/tray-api.ts";
 import { UiServer } from "../../apps/agent-windows/src/ui-server.ts";
@@ -15,8 +16,10 @@ const trayToken = "t".repeat(48);
 
 // The tray's side of the link: it answers the agent's asks the way tray.ts does.
 type FakeTray = { asked: ShellAsk[]; pairedServerUrl: string | null };
+// The agent's side: what it was told to follow, and when it says it takes effect.
+type FakeAgent = { applied: string[][]; effect: SettingsEffect; pending: boolean; restarts: number };
 
-type World = { ui: UiServer; tray: FakeTray; cookie: string;  base: string; configPath: string; drive: string; port: number; close: () => Promise<void>; server: http.Server };
+type World = { ui: UiServer; tray: FakeTray; agent: FakeAgent; cookie: string; base: string; configPath: string; drive: string; port: number; close: () => Promise<void>; server: http.Server };
 
 // The agent's listener with only the tray API, a settings file, and a folder that plays a drive.
 async function world(serverUrl = "http://127.0.0.1:9"): Promise<World> {
@@ -52,7 +55,13 @@ async function world(serverUrl = "http://127.0.0.1:9"): Promise<World> {
       shell.answer(id, { ok: true, value });
     });
   }, () => "sin respuesta");
-  const ui = new UiServer({ api: context, shell, sessionKey: trayToken, appVersion: "0.0.0-test", iconPath: null });
+  const agent: FakeAgent = { applied: [], effect: "now", pending: false, restarts: 0 };
+  const settings = {
+    apply: (_config: unknown, changed: string[]) => { agent.applied.push([...changed]); return agent.effect; },
+    pending: () => agent.pending,
+    restartNow: () => { agent.restarts += 1; }
+  };
+  const ui = new UiServer({ settings, api: context, shell, sessionKey: trayToken, appVersion: "0.0.0-test", iconPath: null });
   const server = http.createServer((request, response) => {
     void (request.url?.startsWith("/ui/") ? ui.handle(request, response) : handleTrayRequest(request, response, { context, ui, shell }));
   });
@@ -60,7 +69,7 @@ async function world(serverUrl = "http://127.0.0.1:9"): Promise<World> {
   const port = (server.address() as { port: number }).port;
   const opened = await fetch(`http://127.0.0.1:${port}${ui.openPath("settings")}`, { redirect: "manual" });
   const cookie = opened.headers.get("set-cookie")!.split(";")[0];
-  return { ui, tray, cookie, base, configPath, drive, port, server, close: async () => { ui.closeStreams(); server.close(); await fs.rm(base, { recursive: true, force: true }); } };
+  return { ui, tray, agent, cookie, base, configPath, drive, port, server, close: async () => { ui.closeStreams(); server.close(); await fs.rm(base, { recursive: true, force: true }); } };
 }
 
 async function call(w: World, method: string, route: string, body?: unknown, headers: Record<string, string> = { "X-VideoCat-Tray-Token": trayToken }) {
@@ -120,32 +129,90 @@ test("only the tray's token opens the tray API, and never from a web page", asyn
   }
 });
 
-test("settings are checked before they are saved, and a whole drive cannot be added by its letter", async () => {
+const change = (w: World, values: Record<string, string>) => ask(w, "PATCH", "config", { values });
+
+test("each setting is checked and saved by itself, and a whole drive cannot be added by its letter", async () => {
   const w = await world();
   try {
-    const current = (await ask(w, "GET", "config")).value as Record<string, string>;
-    assert.equal(current.AGENT_TOKEN, "shared-token");
-    const missing = await ask(w, "PUT", "config", { values: { ...current, SERVER_URL: "" } });
-    assert.equal(missing.value.ok, false);
+    const missing = await change(w, { SERVER_URL: "" });
+    assert.deepEqual([missing.value.ok, missing.value.key], [false, "SERVER_URL"]);
     assert.match(String(missing.value.message), /SERVER_URL es obligatorio/);
+    assert.match(String((await change(w, { COMPANION_PORT: "99999" })).value.message), /entre 1 y 65535/);
+    assert.equal((await change(w, { COMPANION_OPEN_AT_LOGIN: "maybe" })).value.ok, false);
 
     const byLetter = serializeTargets([{ id: "letter-route", name: "Old H", path: w.drive }, { id: "new", name: "New", path: w.drive }]);
-    const refused = await ask(w, "PUT", "config", { values: { ...current, COMPANION_MONITORED_TARGETS: byLetter } });
+    const refused = await change(w, { COMPANION_MONITORED_TARGETS: byLetter });
     assert.equal(refused.value.ok, false);
-    assert.match(String(refused.value.message), /Añadir unidad/);
-    // Without the shared token only a paired Companion can save, and the tray tells whether it is:
-    // what the page says does not count.
-    const unpaired = { values: { ...current, AGENT_TOKEN: "" }, pairedServerUrl: "http://127.0.0.1:9" };
-    assert.equal((await ask(w, "PUT", "config", unpaired)).value.ok, false);
-    assert.deepEqual(await settingsChanges(w), []);
+    assert.match(String(refused.value.message), /lista de discos/);
+    assert.deepEqual(w.agent.applied, []);
 
-    const saved = await ask(w, "PUT", "config", { values: { ...current, COMPANION_NAME: "Oficina" } });
-    assert.equal(saved.value.ok, true);
-    assert.equal(saved.restarting, true);
-    assert.equal((await readEnvFile(w.configPath))?.COMPANION_NAME, "Oficina");
-    w.tray.pairedServerUrl = "http://127.0.0.1:9";
-    assert.equal((await ask(w, "PUT", "config", unpaired)).value.ok, true);
-    assert.deepEqual(await settingsChanges(w), ["saved", "saved"]);
+    const saved = await change(w, { COMPANION_NAME: "Oficina", NOT_A_SETTING: "x" });
+    assert.equal(saved.value.effect, "now");
+    assert.equal(saved.restarting, undefined);
+    const written = await readEnvFile(w.configPath);
+    assert.equal(written?.COMPANION_NAME, "Oficina");
+    assert.equal(written?.AGENT_TOKEN, "shared-token", "what was not sent stays");
+    assert.ok(!("NOT_A_SETTING" in written!));
+    assert.deepEqual(w.agent.applied, [["COMPANION_NAME"]]);
+    // The same value again is not a change; an empty one goes back to its default.
+    await change(w, { COMPANION_NAME: "Oficina" });
+    assert.equal(w.agent.applied.length, 1);
+    await change(w, { COMPANION_SCAN_POLL_MS: "60000" });
+    assert.equal(((await change(w, { COMPANION_SCAN_POLL_MS: "" })).value.config as Record<string, string>).COMPANION_SCAN_POLL_MS, "900000");
+    assert.deepEqual(await settingsChanges(w), [], "nothing restarts");
+    assert.ok(w.tray.asked.some((asked) => asked.type === "settings-applied"), "the tray reads them again");
+  } finally {
+    await w.close();
+  }
+});
+
+test("the tray restarts the agent only when the agent asks for it, and a wait can be cut short", async () => {
+  const w = await world();
+  try {
+    w.agent.effect = "restart";
+    assert.equal((await change(w, { COMPANION_PORT: "29500" })).restarting, true);
+    assert.deepEqual(await settingsChanges(w), ["saved"]);
+    w.agent.effect = "later";
+    w.agent.pending = true;
+    const later = await change(w, { COMPANION_PORT: "29501" });
+    assert.deepEqual([later.value.effect, later.restarting], ["later", undefined]);
+    assert.equal((await ask(w, "GET", "config/pending")).value, true);
+    await ask(w, "POST", "config/restart");
+    assert.equal(w.agent.restarts, 1);
+  } finally {
+    await w.close();
+  }
+});
+
+test("a Companion not paired yet can change anything; a paired one needs a code to change servers", async () => {
+  const w = await world();
+  try {
+    // Neither paired nor with a shared token: the language, the folders and the server itself are saved.
+    for (const values of [{ AGENT_TOKEN: "" }, { COMPANION_LANGUAGE: "en" }, { SERVER_URL: "http://127.0.0.1:10" }]) {
+      assert.equal((await change(w, values)).value.ok, true, JSON.stringify(values));
+    }
+    // The tray tells whether it is paired: what the page says does not count.
+    w.tray.pairedServerUrl = "http://127.0.0.1:10";
+    const moved = await ask(w, "PATCH", "config", { values: { SERVER_URL: "http://127.0.0.1:11" }, pairedServerUrl: null });
+    assert.deepEqual([moved.value.ok, moved.value.key], [false, "SERVER_URL"]);
+    assert.match(String(moved.value.message), /código del nuevo/);
+    assert.equal((await change(w, { SERVER_URL: "http://127.0.0.1:10/" })).value.ok, true, "the same server, written another way");
+  } finally {
+    await w.close();
+  }
+});
+
+test("changes sent at once do not overwrite each other", async () => {
+  const w = await world();
+  try {
+    const answers = await Promise.all([
+      change(w, { COMPANION_NAME: "A" }), change(w, { WEB_URL: "http://127.0.0.1:8080" }), change(w, { COMPANION_DOWNLOAD_DIR: "D:\\Copias" }),
+      ask(w, "POST", "drives/convert", { root: w.drive, name: "Nuevo disco" }), change(w, { FFMPEG_PATH: "C:\\ffmpeg.exe" })
+    ]);
+    assert.ok(answers.every((answer) => answer.value.ok));
+    const written = await readEnvFile(w.configPath);
+    assert.deepEqual([written?.COMPANION_NAME, written?.WEB_URL, written?.COMPANION_DOWNLOAD_DIR, written?.FFMPEG_PATH], ["A", "http://127.0.0.1:8080", "D:\\Copias", "C:\\ffmpeg.exe"]);
+    assert.equal(JSON.parse(written?.COMPANION_MONITORED_TARGETS ?? "[]")[0].enabled, false);
   } finally {
     await w.close();
   }
@@ -208,7 +275,7 @@ test("pairing hands the credential to the tray, never to the page, and drops the
   const serverUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const w = await world(serverUrl);
   try {
-    const values = { ...((await ask(w, "GET", "config")).value as Record<string, string>), SERVER_URL: serverUrl };
+    const values = { SERVER_URL: serverUrl };
     const paired = await ask(w, "POST", "pair", { code: "ABCDE-23456", values });
     assert.deepEqual(Object.keys(paired.value).sort(), ["companionId", "issuedAt", "ok"]);
     const stored = w.tray.asked.find((asked) => asked.type === "store-credential")!.payload as Record<string, string>;
@@ -216,6 +283,7 @@ test("pairing hands the credential to the tray, never to the page, and drops the
     assert.equal(stored.serverUrl, serverUrl);
     const written = await fs.readFile(w.configPath, "utf8");
     assert.doesNotMatch(written, /secret-credential|shared-token/);
+    assert.match(written, /Old H/, "the other settings stay");
     assert.deepEqual(await settingsChanges(w), ["paired"]);
     const refused = await ask(w, "POST", "pair", { code: "WRONG", values });
     assert.deepEqual(refused.value, { ok: false, message: "Código vencido" });
@@ -262,7 +330,7 @@ test("a window opens once with its link, and nobody else gets in", async () => {
     assert.equal(await status(config, { Cookie: w.cookie }), 200);
     assert.equal(await status(config, { Cookie: w.cookie, Origin: "https://evil.example" }), 403);
     assert.equal(await status(config, { Cookie: w.cookie, "Sec-Fetch-Site": "cross-site" }), 403);
-    assert.equal(await status(config, { Cookie: w.cookie }, "PUT"), 403);
+    assert.equal(await status(config, { Cookie: w.cookie }, "PATCH"), 403);
     const rebound = await new Promise<number>((resolve, reject) => {
       http.get({ host: "127.0.0.1", port: w.port, path: "/ui/api/config", headers: { Host: `evil.example:${w.port}`, Cookie: w.cookie } }, (response) => {
         response.resume();
@@ -279,7 +347,7 @@ test("a link expires, and a session outlives the agent but not the tray", async 
   const w = await world();
   try {
     let now = 1_000_000;
-    const options = { api: { configPath: w.configPath, defaultStateRoot: w.base, version: 1 }, shell: new ShellLink(() => undefined, () => ""), appVersion: "1", iconPath: null };
+    const options = { api: { configPath: w.configPath, defaultStateRoot: w.base, version: 1 }, shell: new ShellLink(() => undefined, () => ""), appVersion: "1", iconPath: null, settings: { apply: () => "now" as const, pending: () => false, restartNow: () => undefined } };
     const servers = [new UiServer({ ...options, sessionKey: trayToken }, () => now), new UiServer({ ...options, sessionKey: "z".repeat(48) })];
     const ports = await Promise.all(servers.map((ui) => new Promise<number>((resolve) => {
       const server = http.createServer((request, response) => void ui.handle(request, response));

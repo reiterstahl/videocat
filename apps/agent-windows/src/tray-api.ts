@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type http from "node:http";
 import { parseLogEntries } from "./activity-log.js";
 import { tl } from "./agent-language.js";
-import { configFrom, normalizeConfig, parseTargets, readEnvFile, validateConfig, writeConfig } from "./config-store.js";
+import { configFrom, configKeys, normalizeConfig, normalizeServerUrl, parseTargets, readEnvFile, settingError, validateConfig, writeConfig, type CompanionConfig, type ConfigKey } from "./config-store.js";
 import { checkHealthNow, disableHealth, enableHealth, healthStatus } from "./disk-health-control.js";
 import { isDriveRoot } from "./disk-marker.js";
 import { checkDriveIdentity, convertDrive, discoverAccessibleDrives, discoverMountedMarkers, pinDriveIdentity, type DriveContext } from "./drive-identity.js";
@@ -92,17 +92,56 @@ export function stringRecord(value: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, text(item)]));
 }
 
+// Reading, changing and writing the settings file is one step: two changes at once (two fields, or a
+// field and a drive's marker) must not overwrite each other.
+let settingsTurn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = settingsTurn.then(work, work);
+  settingsTurn = turn.catch(() => undefined);
+  return turn;
+}
+
+// Whole drives get a marker from the window's drive list; a new route by letter would follow
+// whatever drive Windows puts there. Routes saved by older builds stay until their identity is pinned.
+function letterRouteError(context: TrayApiContext, before: string | undefined, after: string): string | null {
+  const saved = new Set(parseTargets(before).map((target) => target.id));
+  return parseTargets(after).some((target) => (context.isDriveRoot ?? isDriveRoot)(target.path) && !saved.has(target.id))
+    ? tl("Una unidad completa se añade desde la lista de discos, que le crea su marcador. Por letra, Windows podría dársela a otro disco.")
+    : null;
+}
+
+export type SettingsChange =
+  | { ok: true; config: CompanionConfig; changed: ConfigKey[] }
+  | { ok: false; message: string; key?: ConfigKey };
+
+// The window saves each setting as it changes: only what it sends is checked and written, so one
+// that was already wrong, or a Companion not paired yet, does not stop the others.
+export function changeSettings(context: TrayApiContext, changes: Record<string, string>, pairedServerUrl: string | null): Promise<SettingsChange> {
+  return inTurn(async () => {
+    const asked = configKeys.filter((key) => key in changes);
+    const current = configFrom((await readEnvFile(context.configPath)) ?? {});
+    const next = normalizeConfig({ ...current, ...Object.fromEntries(asked.map((key) => [key, changes[key]])) });
+    for (const key of asked) {
+      const message = settingError(key, next[key]);
+      if (message) return { ok: false, message, key };
+    }
+    if (asked.includes("SERVER_URL") && pairedServerUrl && !next.AGENT_TOKEN && normalizeServerUrl(next.SERVER_URL) !== pairedServerUrl) {
+      return { ok: false, key: "SERVER_URL", message: tl("Este equipo está emparejado con {server}. Para cambiar de servidor hace falta un código del nuevo.", { server: pairedServerUrl }) };
+    }
+    const letter = asked.includes("COMPANION_MONITORED_TARGETS") ? letterRouteError(context, current.COMPANION_MONITORED_TARGETS, next.COMPANION_MONITORED_TARGETS) : null;
+    if (letter) return { ok: false, message: letter, key: "COMPANION_MONITORED_TARGETS" };
+    const changed = asked.filter((key) => next[key] !== current[key]);
+    if (changed.length > 0) await writeConfig(context.configPath, next);
+    return { ok: true, config: next, changed };
+  });
+}
+
+// Every setting at once, after pairing.
 export async function saveSettings(context: TrayApiContext, values: Record<string, string>, pairedServerUrl: string | null) {
   const normalized = normalizeConfig(values);
   const validationError = validateConfig(normalized, { pairedServerUrl });
   if (validationError) return { ok: false as const, message: validationError };
-  // Whole drives get a marker from Añadir unidad; a new route by letter would follow whatever
-  // drive Windows puts there. Routes saved by older builds stay until their identity is pinned.
-  const saved = new Set(parseTargets((await readEnvFile(context.configPath))?.COMPANION_MONITORED_TARGETS).map((target) => target.id));
-  if (parseTargets(normalized.COMPANION_MONITORED_TARGETS).some((target) => (context.isDriveRoot ?? isDriveRoot)(target.path) && !saved.has(target.id))) {
-    return { ok: false as const, message: tl("Una unidad completa se añade con Añadir unidad, que le crea su marcador. Por letra, Windows podría dársela a otro disco.") };
-  }
-  await writeConfig(context.configPath, normalized);
+  await inTurn(() => writeConfig(context.configPath, normalized));
   return { ok: true as const, path: context.configPath };
 }
 
@@ -112,7 +151,7 @@ export async function companionOperation(key: string, request: http.IncomingMess
   if (key === "GET drives") return discoverAccessibleDrives(context);
   if (key === "POST drives/convert") {
     const body = await readBody(request);
-    return convertDrive(context, { root: text(body.root), name: text(body.name) });
+    return inTurn(() => convertDrive(context, { root: text(body.root), name: text(body.name) }));
   }
   if (key === "POST drives/check-identity") {
     const body = await readBody(request);
@@ -120,7 +159,7 @@ export async function companionOperation(key: string, request: http.IncomingMess
   }
   if (key === "POST drives/pin-identity") {
     const body = await readBody(request);
-    return pinDriveIdentity(context, { targetId: text(body.targetId), root: text(body.root), name: text(body.name), acceptMixed: body.acceptMixed === true });
+    return inTurn(() => pinDriveIdentity(context, { targetId: text(body.targetId), root: text(body.root), name: text(body.name), acceptMixed: body.acceptMixed === true }));
   }
   if (key === "GET health") return healthStatus();
   if (key === "POST health/enable") return enableHealth();

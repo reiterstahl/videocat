@@ -169,7 +169,7 @@ export function ConsolidateDialog({ destination, sources, onCancel, onCreated }:
                   <AlertTriangle size={18} />
                   <div>
                     <strong>Falta la carpeta temporal en el Companion.</strong>
-                    <span>Configúrala en Companion › Configuración › Archivos. Puedes crear el traslado ahora; empezará cuando esté configurada.</span>
+                    <span>Configúrala en Companion › Configuración › Carpeta temporal de traslados. Puedes crear el traslado ahora; empezará cuando esté configurada.</span>
                   </div>
                 </div>
               ) : null}

@@ -27,6 +27,8 @@ export function waitingPageHtml(page: CompanionPage, language: TrayLanguage, ent
   <style>
     :root { color-scheme: dark; }
     body { margin: 0; padding: 28px 24px; font-family: Segoe UI, Arial, sans-serif; background: #0f1519; color: #eef5f7; }
+    /* Settings has no title bar: this page too can be moved by its top. */
+    body::before { content: ""; position: fixed; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
     h1 { margin: 0 0 8px; font-size: 18px; }
     p { margin: 0; color: #b1c4ce; font-size: 14px; line-height: 1.5; }
     ol { margin: 22px 0 0; padding: 0; list-style: none; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; line-height: 1.5; }

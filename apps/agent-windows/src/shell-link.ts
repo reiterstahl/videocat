@@ -29,13 +29,15 @@ export type UpdateStatus = {
 export type CompanionPage = "settings" | "activity";
 
 export type ShellAsks = {
-  "choose-folder": { payload: null; result: string | null };
+  "choose-folder": { payload: { title: string }; result: string | null };
   "copy-token": { payload: null; result: boolean };
   "pairing-status": { payload: null; result: PairingStatus };
   // Encrypted and kept by the tray; the shared token leaves the settings only after this.
   "store-credential": { payload: { companionId: string; serverUrl: string; issuedAt: string; credential: string }; result: null };
   // The agent wrote the settings: the tray reads them and restarts it.
   "settings-changed": { payload: { reason: "saved" | "paired" | "drives" }; result: null };
+  // The agent wrote the settings and already follows them: the tray only reads them.
+  "settings-applied": { payload: null; result: null };
   "drives-changed": { payload: null; result: null };
   "update-status": { payload: null; result: UpdateStatus };
   "check-updates": { payload: null; result: UpdateStatus };

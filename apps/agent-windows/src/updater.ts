@@ -11,8 +11,8 @@ export type UpdateClient = Pick<
  * Handles Velopack install, update and uninstall hooks. It must run before the tray starts,
  * because Velopack may launch the app only to run a hook and exit.
  */
-export function runVelopackHooks(): void {
-  VelopackApp.build().run();
+export function runVelopackHooks(beforeUninstall: () => void): void {
+  VelopackApp.build().onBeforeUninstallFastCallback(() => beforeUninstall()).run();
 }
 
 /** Returns null for development runs and the old portable .exe, which cannot update themselves. */

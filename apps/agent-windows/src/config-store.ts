@@ -34,7 +34,8 @@ export const configKeys = [
   "COMPANION_DISABLED_DISK_IDS",
   "TRAY_DISK_POLL_MS",
   "TRAY_CLICK_ACTION",
-  "COMPANION_LANGUAGE"
+  "COMPANION_LANGUAGE",
+  "COMPANION_OPEN_AT_LOGIN"
 ] as const;
 export type ConfigKey = typeof configKeys[number];
 export type CompanionConfig = Record<ConfigKey, string>;
@@ -48,12 +49,14 @@ export const configDefaults: Partial<CompanionConfig> = {
   COMPANION_DELETE_POLL_MS: "60000",
   COMPANION_DOWNLOAD_POLL_MS: "60000",
   COMPANION_DOWNLOAD_STALL_MS: "30000",
+  COMPANION_TRANSFER_POLL_MS: "60000",
   COMPANION_FILE_TIMEOUT_SECONDS: "180",
   COMPANION_REMOTE_REMUX_ENABLED: "false",
   COMPANION_AUTO_DELETE_MARKED: "true",
   TRAY_DISK_POLL_MS: "10000",
   TRAY_CLICK_ACTION: "open",
-  COMPANION_LANGUAGE: "auto"
+  COMPANION_LANGUAGE: "auto",
+  COMPANION_OPEN_AT_LOGIN: "false"
 };
 
 export const trayClickActions = ["open", "activity", "settings"] as const;
@@ -217,28 +220,46 @@ export function validateConfig(
     return translate("Empareja este Companion o configura AGENT_TOKEN para continuar.");
   }
 
-  return validateUrl(values.SERVER_URL, "SERVER_URL", translate)
-    ?? (values.WEB_URL ? validateUrl(values.WEB_URL, "WEB_URL", translate) : null)
-    ?? validatePositiveInteger(values.COMPANION_PORT, "COMPANION_PORT", translate)
-    ?? validatePositiveInteger(values.COMPANION_DISK_POLL_MS, "COMPANION_DISK_POLL_MS", translate)
-    ?? validatePositiveInteger(values.COMPANION_SCAN_POLL_MS, "COMPANION_SCAN_POLL_MS", translate)
-    ?? validatePositiveInteger(values.COMPANION_HEARTBEAT_MS, "COMPANION_HEARTBEAT_MS", translate)
-    ?? validatePositiveInteger(values.COMPANION_DELETE_POLL_MS, "COMPANION_DELETE_POLL_MS", translate)
-    ?? validatePositiveInteger(values.COMPANION_DOWNLOAD_POLL_MS, "COMPANION_DOWNLOAD_POLL_MS", translate)
-    ?? validatePositiveInteger(values.COMPANION_DOWNLOAD_STALL_MS, "COMPANION_DOWNLOAD_STALL_MS", translate)
-    ?? validatePositiveInteger(values.TRAY_DISK_POLL_MS, "TRAY_DISK_POLL_MS", translate)
-    ?? (values.COMPANION_FILE_TIMEOUT_SECONDS && !(Number(values.COMPANION_FILE_TIMEOUT_SECONDS) >= 30 && Number(values.COMPANION_FILE_TIMEOUT_SECONDS) <= 3600)
-      ? translate("COMPANION_FILE_TIMEOUT_SECONDS debe estar entre 30 y 3600 segundos.")
-      : null)
-    ?? (!/^(true|false)$/i.test(values.COMPANION_REMOTE_REMUX_ENABLED)
-      ? translate("COMPANION_REMOTE_REMUX_ENABLED debe ser true o false.")
-      : null)
-    ?? (!/^(true|false)$/i.test(values.COMPANION_AUTO_DELETE_MARKED)
-      ? translate("COMPANION_AUTO_DELETE_MARKED debe ser true o false.")
-      : null)
-    ?? (!trayClickActions.includes(values.TRAY_CLICK_ACTION as TrayClickAction)
-      ? translate("TRAY_CLICK_ACTION debe ser open, activity o settings.")
-      : null);
+  for (const key of configKeys) {
+    const error = settingError(key, values[key], translate);
+    if (error) return error;
+  }
+  return null;
+}
+
+// What is wrong with one setting, or null.
+export function settingError(key: ConfigKey, value: string, translate: Translate = tl): string | null {
+  if (requiredConfigKeys.has(key) && !value) return translate("{key} es obligatorio.", { key });
+  switch (key) {
+    case "SERVER_URL":
+      return validateUrl(value, key, translate);
+    case "WEB_URL":
+      return value ? validateUrl(value, key, translate) : null;
+    case "COMPANION_PORT":
+      return validatePositiveInteger(value, key, translate)
+        ?? (Number(value) > 65535 ? translate("COMPANION_PORT debe estar entre 1 y 65535.") : null);
+    case "COMPANION_DISK_POLL_MS":
+    case "COMPANION_SCAN_POLL_MS":
+    case "COMPANION_HEARTBEAT_MS":
+    case "COMPANION_DELETE_POLL_MS":
+    case "COMPANION_DOWNLOAD_POLL_MS":
+    case "COMPANION_DOWNLOAD_STALL_MS":
+    case "COMPANION_TRANSFER_POLL_MS":
+    case "TRAY_DISK_POLL_MS":
+      return validatePositiveInteger(value, key, translate);
+    case "COMPANION_FILE_TIMEOUT_SECONDS":
+      return value && !(Number(value) >= 30 && Number(value) <= 3600)
+        ? translate("COMPANION_FILE_TIMEOUT_SECONDS debe estar entre 30 y 3600 segundos.")
+        : null;
+    case "COMPANION_REMOTE_REMUX_ENABLED":
+    case "COMPANION_AUTO_DELETE_MARKED":
+    case "COMPANION_OPEN_AT_LOGIN":
+      return /^(true|false)$/i.test(value) ? null : translate("{key} debe ser true o false.", { key });
+    case "TRAY_CLICK_ACTION":
+      return trayClickActions.includes(value as TrayClickAction) ? null : translate("TRAY_CLICK_ACTION debe ser open, activity o settings.");
+    default:
+      return null;
+  }
 }
 
 // Written whole and then renamed, so a crash never leaves half a settings file.

@@ -36,6 +36,7 @@ import { DownloadPriority } from "./work-priority.js";
 import { trayStatusLine } from "./tray-animation.js";
 import { tl } from "./agent-language.js";
 import { handleTrayRequest, trayApiLine, type TrayApiContext } from "./tray-api.js";
+import { SettingsApplier, SettingTimers } from "./settings-apply.js";
 import { ShellLink } from "./shell-link.js";
 import { UiServer } from "./ui-server.js";
 import { HealthMonitor, healthForDrives, healthTaskInstalled, readCollectedHealth, runHealthTask } from "./disk-health.js";
@@ -256,6 +257,10 @@ const downloadPriority = new DownloadPriority();
 let resumeTransfers: (() => void) | null = null;
 let deleteProcessingRunning = false;
 let companionScanRunning = false;
+// The drive or folder being scanned now.
+let scanningTarget: CompanionRoot | null = null;
+// Every repeated review, with its period from the settings.
+const settingTimers = new SettingTimers();
 let companionControlTunnel: CompanionControlTunnel | null = null;
 let companionInstallationId: string | null = null;
 let fingerprintRepairEndpointAvailable: boolean | null = null;
@@ -534,9 +539,19 @@ function monitoredCompanionTargets(): CompanionTarget[] {
   }
 }
 
-async function discoverCompanionTargets(): Promise<Array<{ root: string; marker: DiskMarker }>> {
-  const markerTargets = await discoverMountedMarkers();
-  const manualTargets: Array<{ root: string; marker: DiskMarker }> = [];
+// byHand: a folder (or an old route by letter) added in the settings, without a marker of its own.
+type CompanionRoot = { root: string; marker: DiskMarker; byHand: boolean };
+
+// Whether a drive or folder is still to be looked after: it may be paused or removed in the
+// settings while a pass over all of them is under way.
+function stillFollowed({ root, marker, byHand }: CompanionRoot): boolean {
+  if (byHand) return monitoredCompanionTargets().some((target) => target.id === marker.diskId && target.path === root);
+  return !disabledCompanionDiskIds().has(marker.diskId);
+}
+
+async function discoverCompanionTargets(): Promise<CompanionRoot[]> {
+  const markerTargets = (await discoverMountedMarkers()).map((target) => ({ ...target, byHand: false }));
+  const manualTargets: CompanionRoot[] = [];
   const markerKeys = new Set(markerTargets.map(({ root, marker }) => `${marker.diskId}@${root.toLowerCase()}`));
 
   for (const target of monitoredCompanionTargets()) {
@@ -547,6 +562,7 @@ async function discoverCompanionTargets(): Promise<Array<{ root: string; marker:
       if (markerKeys.has(key)) continue;
       manualTargets.push({
         root: target.path,
+        byHand: true,
         marker: {
           schemaVersion: 1,
           diskId: target.id,
@@ -621,6 +637,26 @@ function companionScanPollMs(): number {
   return Number.isFinite(value) ? Math.max(60000, value) : 900000;
 }
 
+async function scanFollowed(target: CompanionRoot, args: Args): Promise<void> {
+  scanningTarget = target;
+  try {
+    await runScan(args);
+  } finally {
+    scanningTarget = null;
+  }
+}
+
+function companionTransferPollMs(): number {
+  const value = Number(process.env.COMPANION_TRANSFER_POLL_MS ?? 60000);
+  return Number.isFinite(value) ? Math.max(15000, value) : 60000;
+}
+
+// Anything a restart would cut short.
+function companionBusy(): boolean {
+  return companionScanRunning || deleteProcessingRunning || downloadProcessingRunning
+    || (activityReporter?.snapshot().length ?? 0) > 0 || (companionControlTunnel?.streaming() ?? false);
+}
+
 async function startCompanionDiskWatcher(): Promise<void> {
   activityReporter = new ActivityReporter(async (activities, status) => {
     if (trayBusy) emitTrayStatus(activities);
@@ -667,8 +703,9 @@ async function startCompanionDiskWatcher(): Promise<void> {
     !transfersStopped ? "running" : downloadPriority.transferInProgress() ? "stopping" : "stopped"
   );
 
-  async function scanTarget(root: string, marker: DiskMarker, repairThumbnails: boolean): Promise<void> {
-    await runScan({
+  async function scanTarget(target: CompanionRoot, repairThumbnails: boolean): Promise<void> {
+    const { root, marker } = target;
+    await scanFollowed(target, {
       command: "scan",
       path: root,
       diskName: marker.diskName,
@@ -701,11 +738,12 @@ async function startCompanionDiskWatcher(): Promise<void> {
         }
       }
 
-      for (const { root, marker } of mounted) {
+      for (const target of mounted) {
+        const { root, marker } = target;
         const key = `${marker.diskId}@${root}`;
-        if (!initial && seen.has(key)) continue;
+        if ((!initial && seen.has(key)) || !stillFollowed(target)) continue;
         console.log(tl("Revision automatica de disco VideoCAT: {root} -> {diskName}", { root, diskName: marker.diskName }));
-        await scanTarget(root, marker, true);
+        await scanTarget(target, true);
         await processMarkedDeletesForDisk(root, marker);
         await processDownloadQueueForDisk(root, marker);
       }
@@ -723,9 +761,11 @@ async function startCompanionDiskWatcher(): Promise<void> {
     companionScanRunning = true;
     try {
       const mounted = await discoverCompanionTargets();
-      for (const { root, marker } of mounted) {
+      for (const target of mounted) {
+        if (!stillFollowed(target)) continue;
+        const { root, marker } = target;
         console.log(tl("Revision periodica de ruta VideoCAT: {root} -> {diskName}", { root, diskName: marker.diskName }));
-        await scanTarget(root, marker, true);
+        await scanTarget(target, true);
       }
     } finally {
       running = false;
@@ -1012,9 +1052,9 @@ async function startCompanionDiskWatcher(): Promise<void> {
   }
 
   await sendHeartbeat();
-  setInterval(() => {
+  settingTimers.every(companionHeartbeatMs, () => {
     void sendHeartbeat();
-  }, heartbeatMs);
+  });
   void reviewDiskHealth();
   setInterval(() => {
     void reviewDiskHealth();
@@ -1024,37 +1064,37 @@ async function startCompanionDiskWatcher(): Promise<void> {
   void checkMountedDisks(true).catch((error) => {
     console.warn(tl("Fallo revisando discos conectados: {error}", { error: error instanceof Error ? error.message : String(error) }));
   });
-  setInterval(() => {
+  settingTimers.every(companionDiskPollMs, () => {
     void checkMountedDisks(false).catch((error) => {
       console.warn(tl("Fallo revisando discos conectados: {error}", { error: error instanceof Error ? error.message : String(error) }));
     });
-  }, pollMs);
-  setInterval(() => {
+  });
+  settingTimers.every(companionScanPollMs, () => {
     void reviewKnownTargets().catch((error) => {
       console.warn(tl("Fallo reescaneando rutas monitoreadas: {error}", { error: error instanceof Error ? error.message : String(error) }));
     });
-  }, scanPollMs);
-  setInterval(() => {
+  });
+  settingTimers.every(companionDeletePollMs, () => {
     void reviewPendingDeletes().catch((error) => {
       console.warn(tl("Fallo revisando borrados pendientes: {error}", { error: error instanceof Error ? error.message : String(error) }));
     });
-  }, deletePollMs);
-  setInterval(() => {
+  });
+  settingTimers.every(companionDownloadPollMs, () => {
     void reviewPendingDownloads().catch((error) => {
       console.warn(tl("Fallo revisando descargas pendientes: {error}", { error: error instanceof Error ? error.message : String(error) }));
     });
-  }, downloadPollMs);
+  });
   resumeTransfers = () => {
     void reviewTransfers().catch((error) => {
       console.warn(tl("Fallo revisando traslados: {error}", { error: error instanceof Error ? error.message : String(error) }));
     });
   };
-  const transferPollMs = Math.max(15_000, Number(process.env.COMPANION_TRANSFER_POLL_MS ?? 60_000) || 60_000);
-  setInterval(() => {
+  const transferPollMs = companionTransferPollMs();
+  settingTimers.every(companionTransferPollMs, () => {
     void reviewTransfers().catch((error) => {
       console.warn(tl("Fallo revisando traslados: {error}", { error: error instanceof Error ? error.message : String(error) }));
     });
-  }, transferPollMs);
+  });
   console.log(tl("Detector de discos VideoCAT activo cada {pollMs}ms.", { pollMs }));
   console.log(tl("Reescaneo de rutas monitoreadas activo cada {scanPollMs}ms.", { scanPollMs }));
   console.log(tl("Revision de borrados pendientes activa cada {deletePollMs}ms.", { deletePollMs }));
@@ -1072,9 +1112,11 @@ async function repairMountedThumbnailsNow(diskIds: string[]): Promise<number> {
     const mounted = (await discoverCompanionTargets()).filter(({ marker }) =>
       requested.size === 0 || requested.has(marker.diskId)
     );
-    for (const { root, marker } of mounted) {
+    for (const target of mounted) {
+      if (!stillFollowed(target)) continue;
+      const { root, marker } = target;
       console.log(tl("Regeneracion manual de miniaturas: {root} -> {diskName}", { root, diskName: marker.diskName }));
-      await runScan({
+      await scanFollowed(target, {
         command: "scan",
         path: root,
         diskName: marker.diskName,
@@ -1869,7 +1911,6 @@ async function runCompanion(): Promise<void> {
   const requestedPort = Number.isInteger(configuredPort) && configuredPort > 0 && configuredPort <= 65535
     ? configuredPort
     : companionDefaultPort;
-  const allowedOrigins = companionAllowedOrigins();
   // The tray's API (tray-api.ts): settings, pairing, drives and drive health.
   const trayApiContext: TrayApiContext = {
     configPath: process.env.VIDEOCAT_CONFIG_PATH?.trim() ?? "",
@@ -1879,7 +1920,14 @@ async function runCompanion(): Promise<void> {
   };
   // The windows (ui-server.ts) and what they need from the tray (shell-link.ts).
   const shell = new ShellLink((line) => console.log(line), () => tl("La bandeja del Companion no respondió. Ciérralo desde su menú y vuelve a abrirlo."));
+  const settings = new SettingsApplier({
+    busy: companionBusy,
+    scanDropped: () => scanningTarget !== null && !stillFollowed(scanningTarget),
+    applied: () => settingTimers.reschedule(),
+    restart: () => void shell.ask("settings-changed", { reason: "saved" }).catch(() => undefined)
+  });
   const ui = new UiServer({
+    settings: { apply: (config, changed) => settings.apply(config, changed), pending: () => settings.pending, restartNow: () => settings.restartNow() },
     api: trayApiContext,
     shell,
     sessionKey: process.env.VIDEOCAT_TRAY_TOKEN?.trim() ?? "",
@@ -1890,6 +1938,7 @@ async function runCompanion(): Promise<void> {
   let activeServer: http.Server | null = null;
   const requestHandler: http.RequestListener = (request, response) => {
     void (async () => {
+      const allowedOrigins = companionAllowedOrigins();
       const origin = companionOrigin(request);
       const responseOrigin = origin && allowedOrigins.has(origin) ? origin : undefined;
 
@@ -2051,7 +2100,7 @@ async function runCompanion(): Promise<void> {
   }
 
   console.log(tl("VideoCAT Companion escuchando en http://{host}:{selectedPort}{value}.", { host, selectedPort, value: selectedPort === requestedPort ? "" : ` (puerto alternativo; el solicitado fue ${requestedPort})` }));
-  console.log(tl("Origenes permitidos: {value}", { value: [...allowedOrigins].join(", ") }));
+  console.log(tl("Origenes permitidos: {value}", { value: [...companionAllowedOrigins()].join(", ") }));
   console.log(trayApiLine(selectedPort));
   console.log(process.env.COMPANION_TOKEN?.trim()
     ? "Token local requerido por este companion; configúralo en Perfil del navegador, no en el servidor."
@@ -2065,7 +2114,7 @@ async function runCompanion(): Promise<void> {
       serverUrl: process.env.SERVER_URL,
       credential,
       companionId: await ensureCompanionIdentity(),
-      companionName: companionName(),
+      companionName,
       version: companionVersion,
       logInfo: (message) => console.log(message),
       logWarn: (message) => console.warn(message),

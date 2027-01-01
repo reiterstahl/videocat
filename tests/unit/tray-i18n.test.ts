@@ -29,7 +29,7 @@ test("every text the Companion's code translates, log lines included, has its En
     ["tray.ts", /\bt\("((?:[^"\\]|\\.)*)"/g],
     ...(["ui-bridge.ts", "shell-pages.ts"].map((file) => [file, /translateTray\("((?:[^"\\]|\\.)*)"/g] as const)),
     ["tray-animation.ts", /translateTray\("((?:[^"\\]|\\.)*)"/g],
-    ["tray-pages.ts", /\btr\("((?:[^"\\]|\\.)*)"/g],
+    ...(["tray-pages.ts", "settings-page.ts"].map((file) => [file, /\btr\("((?:[^"\\]|\\.)*)"/g] as const)),
     // The agent's log lines and those of the transfers and the video pipeline.
     ["index.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
     ["transfer-engine.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],

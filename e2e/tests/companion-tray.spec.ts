@@ -36,8 +36,10 @@ test("the tray's settings window is read, checked and saved by the agent", async
   try {
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath("userData"));
     const win = await app.firstWindow();
-    // The agent answers: the browser token it generated shows up in the window.
-    await expect.poll(() => win.locator("#companionToken").inputValue(), { timeout: 30_000 }).toMatch(/^.{16,}$/);
+    // The agent answers: with no server yet, the window opens where it goes.
+    await expect(win.locator("#SERVER_URL")).toBeVisible({ timeout: 30_000 });
+    await win.locator("#showToken").click();
+    await expect(win.locator("#token")).toHaveText(/^.{16,}$/);
 
     // Served by the agent, with nothing from Electron in the page and no script it did not write.
     expect(win.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/ui\/settings$/);
@@ -48,33 +50,43 @@ test("the tray's settings window is read, checked and saved by the agent", async
       document.head.append(script);
       return (window as { injected?: boolean }).injected ?? false;
     })).toBe(false);
-    await win.locator('[aria-controls="page-browser"]').click();
     await win.locator("#copyToken").click();
-    await expect(win.locator("#status")).toContainText("Token copiado");
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(await win.locator("#companionToken").inputValue());
-    await win.locator('[aria-controls="page-connection"]').click();
+    await expect(win.locator("#noticeText")).toContainText("Token copiado");
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(await win.locator("#token").textContent());
 
-    await win.fill("input[name=SERVER_URL]", "http://127.0.0.1:9");
-    await win.locator("details.legacy summary").click();
-    await win.fill("input[name=AGENT_TOKEN]", "shared-token-for-test");
-    await win.fill("input[name=COMPANION_NAME]", "Prueba Electron");
-    await win.locator('[aria-controls="page-advanced"]').click();
-    await win.fill("input[name=COMPANION_PORT]", "abc");
-    await win.locator("button[type=submit]").click();
-    await expect(win.locator("#status")).toContainText("COMPANION_PORT debe ser un numero entero", { timeout: 30_000 });
+    // Each field is saved when it is left. Most are in use at once: the agent is still the same.
+    const settings = () => fs.readFileSync(path.join(userData, ".env"), "utf8");
+    const write = async (key: string, value: string) => {
+      await win.fill(`#${key}`, value);
+      await win.locator(`#${key}`).press("Enter");
+    };
+    const first = agentPid(app);
+    await write("COMPANION_NAME", "Prueba Electron");
+    await expect.poll(settings).toContain('COMPANION_NAME="Prueba Electron"');
+    await win.locator("#tab-advanced").click();
+    await write("AGENT_TOKEN", "shared-token-for-test");
+    await expect.poll(settings).toContain("AGENT_TOKEN=shared-token-for-test");
+    await win.locator("#tab-general").click();
+    await win.locator("#TRAY_CLICK_ACTION-activity").click();
+    await expect.poll(settings).toContain("TRAY_CLICK_ACTION=activity");
+    await expect.poll(() => app.evaluate(() => process.env.TRAY_CLICK_ACTION)).toBe("activity");
+    expect(agentPid(app)).toBe(first);
 
-    await win.fill("input[name=COMPANION_PORT]", "");
-    await win.locator("button[type=submit]").click();
-    await expect(win.locator("#status")).toContainText("Configuración guardada", { timeout: 30_000 });
-    const saved = fs.readFileSync(path.join(userData, ".env"), "utf8");
-    expect(saved).toContain('COMPANION_NAME="Prueba Electron"');
-    expect(saved).toContain("SERVER_URL=http://127.0.0.1:9");
+    // What is wrong is not saved and says why; what is only read at start restarts the agent.
+    await win.locator("#tab-advanced").click();
+    await write("COMPANION_PORT", "abc");
+    await expect(win.locator(".is-bad")).toContainText("Puerto local debe ser un numero entero");
+    expect(settings()).toContain("COMPANION_PORT=29429");
+    await write("COMPANION_PORT", "");
+    await expect(win.locator(".is-bad")).toHaveCount(0);
+    await win.locator("#tab-connection").click();
+    await write("SERVER_URL", "http://127.0.0.1:9");
+    await expect.poll(settings).toContain("SERVER_URL=http://127.0.0.1:9");
+    await expect.poll(() => agentPid(app), { timeout: 30_000 }).not.toBe(first);
 
-    // The tray restarted the agent after saving; the window keeps working against the new one.
-    await win.locator('[aria-controls="page-routes"]').click();
-    await expect(win.locator("#healthText")).toHaveText("Solo disponible en Windows.", { timeout: 30_000 });
-    await win.locator("#addDrive").click();
-    await expect(win.locator("#status")).toContainText("No se detectaron unidades accesibles", { timeout: 30_000 });
+    // The window keeps working against the new agent.
+    await win.locator("#tab-disks").click();
+    await expect(win.locator("main")).toContainText("Solo disponible en Windows.", { timeout: 30_000 });
 
     // Pairing without Windows' encryption (none here): the credential is not kept, the page says why
     // and the shared token stays in the settings.
@@ -83,24 +95,33 @@ test("the tray's settings window is read, checked and saved by the agent", async
       response.end(JSON.stringify({ credential: "secret-credential", issuedAt: "2026-12-27T00:00:00.000Z" }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    await win.locator('[aria-controls="page-connection"]').click();
-    await win.fill("input[name=SERVER_URL]", `http://127.0.0.1:${(server.address() as { port: number }).port}`);
+    await win.locator("#tab-connection").click();
+    const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    await write("SERVER_URL", address);
+    await expect.poll(settings).toContain(`SERVER_URL=${address}`);
     await win.fill("#pairCode", "ABCDE-23456");
     await win.locator("#pair").click();
-    await expect(win.locator("#status")).toContainText("Windows no permite cifrar la credencial", { timeout: 30_000 });
+    await expect(win.locator("#noticeText")).toContainText("Windows no permite cifrar la credencial", { timeout: 30_000 });
     server.close();
-    await win.fill("input[name=SERVER_URL]", "http://127.0.0.1:9");
-    expect(fs.readFileSync(path.join(userData, ".env"), "utf8")).toContain("shared-token-for-test");
+    expect(settings()).toContain("shared-token-for-test");
 
-    // Another language: the window is drawn again in it, by the agent that speaks it.
-    await win.locator('[aria-controls="page-advanced"]').click();
-    await win.selectOption("select[name=COMPANION_LANGUAGE]", "en");
-    await win.locator("button[type=submit]").click();
+    // Another language: the window is drawn again in it, with the same agent.
+    await win.waitForTimeout(1_000);
+    const second = agentPid(app);
+    await win.locator("#tab-general").click();
+    await win.locator("#COMPANION_LANGUAGE-en").click();
     await expect(win.locator("html")).toHaveAttribute("lang", "en", { timeout: 30_000 });
-    await expect(win.locator("button[type=submit]")).toHaveText("Save changes");
+    await expect(win.locator("#tab-general")).toHaveAttribute("aria-selected", "true");
+    await expect(win.locator("#tab-disks")).toContainText("Drives");
+    expect(agentPid(app)).toBe(second);
+
+    // Closed in the middle of a word: it is saved too.
+    await win.locator("#tab-connection").click();
+    await win.locator("#WEB_URL").pressSequentially("http://127.0.0.1:8080");
     const closed = win.waitForEvent("close");
-    await win.locator("#close").click();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     await closed;
+    await expect.poll(settings).toContain("WEB_URL=http://127.0.0.1:8080");
   } finally {
     await app.close().catch(() => undefined);
     fs.rmSync(home, { recursive: true, force: true });

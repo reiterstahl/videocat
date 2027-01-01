@@ -462,7 +462,7 @@ export function TransfersView({ refreshKey, onOpenFolders, onOpenDownloads, onCh
               <AlertTriangle size={18} />
               <div>
                 <strong>Configura la carpeta temporal en el Companion</strong>
-                <span>{staging ? "Elige una carpeta en Companion › Configuración › Archivos › Carpeta temporal de traslados. Hasta entonces los traslados no avanzan." : "El Companion todavía no informó su carpeta temporal: actualízalo a la última versión, conéctalo y elige la carpeta en Configuración › Archivos."}</span>
+                <span>{staging ? "Elige una carpeta en Companion › Configuración › Carpeta temporal de traslados. Hasta entonces los traslados no avanzan." : "El Companion todavía no informó su carpeta temporal: actualízalo a la última versión, conéctalo y elige la carpeta en Configuración › Carpeta temporal de traslados."}</span>
               </div>
             </div>
           ) : null}

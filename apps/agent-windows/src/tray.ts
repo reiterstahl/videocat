@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, Notification, safeStorage, screen, shell, Tray, type NativeImage } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, Notification, safeStorage, screen, shell, Tray, type NativeImage } from "electron";
 import type { OpenDialogOptions } from "electron";
 import { companionRestartDelayMs, companionRunWasStable } from "./companion-supervisor.js";
 import { formatTrayTooltip, LineSplitter, parseAccent, parseTrayStatus, prepareTrayIcon, trayFrames, trayFramesPerTurn, trayTurnMs, type TrayStatus } from "./tray-animation.js";
@@ -19,8 +19,10 @@ import type { DiskMarker } from "./disk-marker.js";
 import { CompanionUpdater, createUpdateClient, runVelopackHooks } from "./updater.js";
 import { resolveTrayLanguage, translateTray, type TrayLanguage } from "./tray-i18n.js";
 
+const companionAppId = "app.videocat.companion";
+
 // Velopack may start the app only to run an install/update hook and exit, so this runs first.
-if (app.isPackaged && process.platform === "win32") runVelopackHooks();
+if (app.isPackaged && process.platform === "win32") runVelopackHooks(() => setOpenAtLogin(false));
 
 type MountedDisk = {
   root: string;
@@ -36,6 +38,12 @@ type StoredCompanionCredential = {
   issuedAt: string;
 };
 let tray: Tray | null = null;
+
+// Opens the Companion (only its tray icon) when the user signs in to Windows: COMPANION_OPEN_AT_LOGIN,
+// off unless chosen. Named, so the uninstaller finds the same entry.
+function setOpenAtLogin(open: boolean): void {
+  if (app.isPackaged && process.platform === "win32") app.setLoginItemSettings({ openAtLogin: open, name: companionAppId });
+}
 
 // The interface language: COMPANION_LANGUAGE, or Windows' display language (tray-i18n.ts).
 function trayLanguage(): TrayLanguage {
@@ -225,6 +233,7 @@ function childEnv(): NodeJS.ProcessEnv {
     UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE ?? "16",
     // The agent writes its log lines in the language the tray shows.
     VIDEOCAT_LANGUAGE: trayLanguage(),
+    VIDEOCAT_SYSTEM_LANGUAGE: resolveTrayLanguage("auto", app.getPreferredSystemLanguages()),
     // The agent leaves on its own when this tray process is gone (no orphan agents).
     VIDEOCAT_PARENT_WATCH: "1",
     ELECTRON_RUN_AS_NODE: "1"
@@ -592,7 +601,7 @@ function onTrayActivated(): void {
 }
 
 async function openVideoCat(): Promise<void> {
-  const target = process.env.WEB_URL ?? process.env.SERVER_URL ?? "http://localhost:8081";
+  const target = process.env.WEB_URL?.trim() || process.env.SERVER_URL?.trim() || "http://localhost:8081";
   const parsed = new URL(target);
   if (!["http:", "https:"].includes(parsed.protocol)) {
     throw new Error(t("WEB_URL debe usar http:// o https://."));
@@ -611,6 +620,11 @@ const pageNames: CompanionPage[] = ["settings", "activity"];
 const shortRestartMs = 5_000;
 const agentGoneNoticeMs = 10_000;
 
+// The same colours as the page's header (settings-page.ts), which follows Windows' theme too.
+function titleBarColors(): { color: string; symbolColor: string; height: number } {
+  return { ...(nativeTheme.shouldUseDarkColors ? { color: "#1b1c20", symbolColor: "#f1f2f4" } : { color: "#ffffff", symbolColor: "#17181b" }), height: 50 };
+}
+
 function openPage(name: CompanionPage): void {
   const open = pages[name];
   if (open) {
@@ -618,7 +632,10 @@ function openPage(name: CompanionPage): void {
     return;
   }
   const window = new BrowserWindow({
-    ...(name === "settings" ? { width: 920, height: 620, minWidth: 640, minHeight: 500 } : { width: 980, height: 620 }),
+    // Settings has no title bar: its header moves the window and Windows draws its buttons over it.
+    ...(name === "settings"
+      ? { width: 740, height: 600, minWidth: 560, minHeight: 460, titleBarStyle: "hidden" as const, titleBarOverlay: titleBarColors(), backgroundColor: titleBarColors().color }
+      : { width: 980, height: 620 }),
     title: name === "settings" ? `VideoCAT Companion v${app.getVersion()}` : `VideoCAT Actividad v${app.getVersion()}`,
     icon: iconPath() || undefined,
     resizable: true,
@@ -629,7 +646,10 @@ function openPage(name: CompanionPage): void {
   window.removeMenu();
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
+  const followTheme = () => window.setTitleBarOverlay(titleBarColors());
+  if (name === "settings") nativeTheme.on("updated", followTheme);
   window.on("closed", () => {
+    nativeTheme.off("updated", followTheme);
     delete pages[name];
   });
   void showPage(name, page);
@@ -701,7 +721,7 @@ async function answerAsk(ask: ShellAsk): Promise<unknown> {
   switch (ask.type) {
     case "choose-folder": {
       const options: OpenDialogOptions = {
-        title: t("Seleccionar carpeta para monitorear"),
+        title: ask.payload.title,
         properties: ["openDirectory", "createDirectory"]
       };
       const owner = pages.settings?.window;
@@ -723,6 +743,9 @@ async function answerAsk(ask: ShellAsk): Promise<unknown> {
     }
     case "settings-changed":
       await onSettingsChanged(ask.payload.reason);
+      return null;
+    case "settings-applied":
+      await onSettingsApplied();
       return null;
     case "drives-changed":
       void refreshMountedDisks().finally(updateMenu);
@@ -747,12 +770,36 @@ async function answerAsk(ask: ShellAsk): Promise<unknown> {
 async function onSettingsChanged(reason: "saved" | "paired" | "drives"): Promise<void> {
   await reloadSettings();
   if (reason === "paired") addLog("info", "seguridad", `Companion emparejado con ${storedCredential?.serverUrl}. Configuración: ${userEnvPath()}`);
+  setOpenAtLogin(process.env.COMPANION_OPEN_AT_LOGIN === "true");
   restartCompanion();
   updateMenu();
-  if (reason === "saved") notify("VideoCAT Companion", t("Configuración guardada. Companion reiniciado."));
   if (reason === "paired") notify("VideoCAT Companion", t("Emparejamiento completado. La credencial individual se guardo cifrada."));
   await refreshMountedDisks();
   updateMenu();
+}
+
+// The agent already follows the new settings: the tray takes its own. Nothing restarts.
+async function onSettingsApplied(): Promise<void> {
+  await reloadSettings();
+  setOpenAtLogin(process.env.COMPANION_OPEN_AT_LOGIN === "true");
+  scheduleDiskRefresh();
+  applyTrayStatus(trayStatus);
+  for (const name of pageNames) {
+    const page = pages[name];
+    if (page?.shown && page.shown.language !== trayLanguage()) void showPage(name, page);
+  }
+  await refreshMountedDisks();
+  updateMenu();
+}
+
+// The drives in the menu, every TRAY_DISK_POLL_MS.
+let diskRefreshTimer: NodeJS.Timeout | null = null;
+function scheduleDiskRefresh(): void {
+  if (diskRefreshTimer) clearInterval(diskRefreshTimer);
+  const periodMs = Number(process.env.TRAY_DISK_POLL_MS) || 10_000;
+  diskRefreshTimer = setInterval(() => {
+    void refreshMountedDisks().finally(updateMenu);
+  }, Math.max(2_000, periodMs));
 }
 
 function iconPath(): string {
@@ -868,10 +915,10 @@ async function ensureCompanionToken(): Promise<void> {
 
 async function main(): Promise<void> {
   await app.whenReady();
-  app.setAppUserModelId("app.videocat.companion");
+  app.setAppUserModelId(companionAppId);
   if (duplicateLaunchPending) notifyAlreadyRunning();
-  app.setLoginItemSettings({ openAtLogin: false });
   await loadEnvFile();
+  setOpenAtLogin(process.env.COMPANION_OPEN_AT_LOGIN === "true");
   await ensureCompanionToken();
   await loadStoredCredential();
 
@@ -891,9 +938,7 @@ async function main(): Promise<void> {
   if (!app.isPackaged && process.env.VIDEOCAT_TRAY_OPEN === "settings") openPage("settings");
   if (!app.isPackaged && process.env.VIDEOCAT_TRAY_OPEN === "activity") openPage("activity");
 
-  setInterval(() => {
-    void refreshMountedDisks().finally(updateMenu);
-  }, Number(process.env.TRAY_DISK_POLL_MS ?? 10000));
+  scheduleDiskRefresh();
 
   if (updater.installed) {
     setTimeout(() => void checkForUpdates(), firstUpdateCheckDelayMs);

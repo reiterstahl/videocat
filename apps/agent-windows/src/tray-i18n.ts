@@ -40,13 +40,14 @@ export function trayLocalizerScript(language: TrayLanguage): string {
     const value = node.nodeValue;
     const trimmed = value ? value.trim() : "";
     const english = trimmed && dictionary[trimmed];
-    if (english) node.nodeValue = value.replace(trimmed, english);
+    // The same word in both languages is left alone: writing it again would call this again, forever.
+    if (english && english !== trimmed) node.nodeValue = value.replace(trimmed, english);
   };
   const translateElement = (element) => {
     if (element.closest && element.closest("[data-no-i18n]")) return;
     for (const name of attributes) {
       const value = element.getAttribute && element.getAttribute(name);
-      if (value && dictionary[value]) element.setAttribute(name, dictionary[value]);
+      if (value && dictionary[value] && dictionary[value] !== value) element.setAttribute(name, dictionary[value]);
     }
   };
   const translateTree = (root) => {

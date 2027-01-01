@@ -22,7 +22,8 @@ type ControlTunnelOptions = {
   serverUrl: string;
   credential: string;
   companionId: string;
-  companionName?: string;
+  // Asked at each connection: it can change meanwhile.
+  companionName?: () => string | undefined;
   version: number;
   logInfo: TunnelLog;
   logWarn: TunnelLog;
@@ -30,6 +31,8 @@ type ControlTunnelOptions = {
 };
 
 export type CompanionControlTunnel = {
+  // Something is being played through it.
+  streaming: () => boolean;
   stop: () => void;
 };
 
@@ -199,7 +202,7 @@ export function startCompanionControlTunnel(options: ControlTunnelOptions): Comp
         protocolVersion: 1,
         companionId: options.companionId,
         credential: options.credential,
-        companionName: options.companionName,
+        companionName: options.companionName?.(),
         version: options.version,
         capabilities
       });
@@ -259,6 +262,7 @@ export function startCompanionControlTunnel(options: ControlTunnelOptions): Comp
 
   connect();
   return {
+    streaming: () => [...streams.values()].some((stream) => stream.handle),
     stop: () => {
       stopped = true;
       clearInterval(idleSweep);

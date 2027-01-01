@@ -2,7 +2,7 @@ import { translateTray, type TrayLanguage } from "./tray-i18n.js";
 import type { CompanionPage } from "./shell-link.js";
 
 // What the windows' pages use as window.videocatConfig and window.videocatLog: calls to the agent
-// that serves them (ui-server.ts). Saving the settings restarts the agent, so every call first
+// that serves them (ui-server.ts). Some settings restart the agent, so every call first
 // waits for one that answers, and after a save for a new one; the page stays open meanwhile.
 export function uiBridgeScript(page: CompanionPage, language: TrayLanguage): string {
   const unreachable = translateTray("El Companion no responde: reinícialo desde el menú de la bandeja.", language);
@@ -71,10 +71,15 @@ export function uiBridgeScript(page: CompanionPage, language: TrayLanguage): str
   if (page === "settings") {
     window.videocatConfig = {
       load: () => call("GET", "config"),
-      save: (values) => action("PUT", "config", { values }),
+      // Only what changed; the answer carries every setting and when it takes effect.
+      save: (values) => action("PATCH", "config", { values }),
+      // While the window closes: the request outlives the page.
+      saveLast: (values) => void fetch("/ui/api/config", { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values }) }).catch(() => undefined),
+      restartPending: () => call("GET", "config/pending"),
+      restartNow: () => call("POST", "config/restart"),
       pair: (code, values) => action("POST", "pair", { code, values }),
       pairingStatus: () => call("GET", "pairing"),
-      chooseFolder: () => call("POST", "choose-folder"),
+      chooseFolder: (title) => call("POST", "choose-folder", { title }),
       copyToken: () => call("POST", "copy-token"),
       listDrives: () => call("GET", "drives"),
       convertDrive: (input) => action("POST", "drives/convert", input),

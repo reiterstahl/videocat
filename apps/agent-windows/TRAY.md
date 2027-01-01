@@ -6,16 +6,18 @@ Esta app ejecuta VideoCAT desde la bandeja de Windows. Mantiene el companion loc
 
 - Arranca el companion local en segundo plano.
 - La configuración, las unidades y su identidad, el emparejamiento y la salud de discos los resuelve el agente: la bandeja se los pide por su API local (`/tray/…`, ver `src/tray-api.ts`) con un token que genera al arrancar y no guarda, distinto del token del navegador. La bandeja guarda la credencial cifrada, muestra las ventanas y el registro, y lanza las tareas a pedido.
-- Su interfaz (menú, ventanas, avisos, tooltip y el registro de actividad) está en español o inglés según el idioma de Windows, o el elegido en **Avanzado › Idioma** (`COMPANION_LANGUAGE`). Los textos se escriben en español y el inglés sale de `src/tray-i18n-en.ts`; la bandeja le pasa el idioma al agente (`VIDEOCAT_LANGUAGE`) para sus líneas de log. Los mensajes de error que vienen del sistema o del servidor quedan como llegan.
+- Su interfaz (menú, ventanas, avisos, tooltip y el registro de actividad) está en español o inglés según el idioma de Windows, o el elegido en **General › Idioma** (`COMPANION_LANGUAGE`). Los textos se escriben en español y el inglés sale de `src/tray-i18n-en.ts`; la bandeja le pasa el idioma al agente (`VIDEOCAT_LANGUAGE`) para sus líneas de log. Los mensajes de error que vienen del sistema o del servidor quedan como llegan.
 - Mientras trabaja, el color de acento elegido en la web (Tema) recorre el borde blanco del ícono de la bandeja; sin tareas, el ícono queda blanco y quieto. Al pasar el cursor, el tooltip muestra la tarea, el archivo, el avance y cuánto falta.
 - Si una lectura de un archivo (sus metadatos o un fotograma) no responde en 30 s o da un error de lectura del disco, el archivo se deja enseguida, sin reintentos, y queda en riesgo; lo mismo si no termina en **Tiempo máximo por archivo** (`COMPANION_FILE_TIMEOUT_SECONDS`, 180 s por defecto). El escaneo sigue con el siguiente y los próximos escaneos no lo tocan durante 30 días, salvo que en la web se pida **Volver a leerlo**: el índice del disco que el Companion pide al empezar cada escaneo trae esos archivos, que salen de la lista de riesgo y se leen completos.
 - Los traslados abandonan un archivo cuyo disco deja de entregar datos durante 30 s, y un borrado que no puede leer el archivo para confirmar que es el catalogado no lo borra: lo informa para borrarlo a mano.
-- **Salud de discos** (Configuración › Rutas monitoreadas): lee el SMART de los discos conectados con smartctl (smartmontools 7.5, que viene incluido) al conectar cada disco y cada 6 horas, y lo manda a la web (Administración › Discos y un aviso descartable si un disco está por fallar). Windows solo deja leer SMART con permiso de administrador, así que **Activar…** pide ese permiso una vez: copia smartctl y su script a `C:\Program Files\VideoCAT SMART` y crea la tarea `\VideoCAT\Salud de discos`, que los ejecuta con privilegios y deja el resultado en `C:\ProgramData\VideoCAT\smart` (los usuarios solo pueden leerlo). El Companion nunca corre como administrador: solo inicia la tarea. **Desactivar…** las quita, también con permiso. Hace falta una cuenta de Windows que pueda ser administradora; algunos adaptadores USB no dejan pasar SMART y el disco sale como «Sin datos SMART». Antes de desinstalar el Companion conviene desactivarla.
+- **Salud de los discos** (Configuración › Discos): lee el SMART de los discos conectados con smartctl (smartmontools 7.5, que viene incluido) al conectar cada disco y cada 6 horas, y lo manda a la web (Administración › Discos y un aviso descartable si un disco está por fallar). Windows solo deja leer SMART con permiso de administrador, así que al activarla pide ese permiso una vez: copia smartctl y su script a `C:\Program Files\VideoCAT SMART` y crea la tarea `\VideoCAT\Salud de discos`, que los ejecuta con privilegios y deja el resultado en `C:\ProgramData\VideoCAT\smart` (los usuarios solo pueden leerlo). El Companion nunca corre como administrador: solo inicia la tarea. Al desactivarla se quitan, también con permiso. Hace falta una cuenta de Windows que pueda ser administradora; algunos adaptadores USB no dejan pasar SMART y el disco sale como «Sin datos SMART». Antes de desinstalar el Companion conviene desactivarla.
 - Detecta discos montados con `.videocat-disk.json`.
-- Permite añadir carpetas locales o de red como rutas monitoreadas. Una unidad completa se añade con **Añadir unidad… › Convertir…**, que le escribe su `.videocat-disk.json`: así se reconoce aunque cambie la letra.
-- Las unidades que versiones anteriores seguían por letra muestran **sigue la letra** y **Fijar identidad…**, que compara una muestra del catálogo con la unidad elegida antes de escribir el marcador con el mismo id.
+- Permite añadir carpetas locales o de red como rutas monitoreadas. Una unidad completa aparece sola en la lista al conectarla y se añade con **Añadir…**, que le escribe su `.videocat-disk.json`: así se reconoce aunque cambie la letra.
+- Las unidades que versiones anteriores seguían por letra muestran **Sigue la letra, no el disco** y **Fijar identidad…**, que compara una muestra del catálogo con la unidad elegida antes de escribir el marcador con el mismo id.
 - Cuando un disco se renombra en Administración, el nombre nuevo se guarda en su marcador en el siguiente latido.
-- Permite quitar rutas manuales y marcar discos VideoCAT detectados como ignorados temporalmente.
+- Permite quitar carpetas y pausar cualquier disco o carpeta con su interruptor. Si se está escaneando en ese momento, el escaneo se corta.
+- La configuración se guarda sola con cada cambio (`src/settings-page.ts`) y casi todo se aplica sin reiniciar el agente (`src/settings-apply.ts`). El servidor, el puerto, FFmpeg, la carpeta de estado y el remux sí lo reinician; si está ocupado, espera a que termine o a que se pulse **Aplicar ahora**. **Avanzado › Restablecer** vuelve a los valores de fábrica sin tocar la conexión, las carpetas ni los discos.
+- **Iniciar con Windows** (`COMPANION_OPEN_AT_LOGIN`, desactivado por defecto): al iniciar sesión, el Companion arranca en la bandeja, sin abrir ventanas.
 - Permite escanear un disco detectado desde el menú de bandeja.
 - Permite procesar borrados pendientes manualmente.
 - Permite emparejar cada instalación mediante un código de un solo uso y guardar su credencial cifrada por Windows.
@@ -102,12 +104,14 @@ COMPANION_TRANSFER_POLL_MS=60000
 TRAY_DISK_POLL_MS=10000
 # Clic o doble clic en el ícono: open (abrir VideoCAT), activity (ver actividad) o settings (configuración).
 TRAY_CLICK_ACTION=open
+# true: el Companion arranca en la bandeja al iniciar sesión en Windows.
+COMPANION_OPEN_AT_LOGIN=false
 COMPANION_AUTO_DELETE_MARKED=true
 COMPANION_MONITORED_TARGETS=[]
 COMPANION_DISABLED_DISK_IDS=
 ```
 
-`WEB_URL` controla qué sitio abre la opción `Abrir VideoCAT`. `SERVER_URL` es el endpoint real usado por el agente para subir datos.
+`WEB_URL` controla qué sitio abre la opción `Abrir VideoCAT`; vacía, abre `SERVER_URL`. `SERVER_URL` es el endpoint real usado por el agente para subir datos.
 
 ## Notas
 
@@ -118,4 +122,3 @@ COMPANION_DISABLED_DISK_IDS=
 - La credencial individual se cifra mediante Electron `safeStorage` para el usuario actual de Windows. El servidor conserva solo su hash y puede revocarla desde `Administración`.
 - El túnel saliente emparejado permite control remoto y reproducción remota exclusivamente de lectura. No expone un puerto entrante de Windows ni permite rutas arbitrarias: cada sesión está asociada a un archivo catalogado, una identidad de Companion y una caducidad corta.
 - El escaneo sigue respetando `.videocat-disk.json` y sus `scanRoots`.
-- La app no se configura para iniciar con Windows automáticamente todavía.
