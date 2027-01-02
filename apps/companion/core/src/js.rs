@@ -102,6 +102,27 @@ pub fn date_ms(text: &str) -> Option<f64> {
     Some((seconds * 1000 + thousandths.parse::<i64>().ok()?) as f64)
 }
 
+/// `new Date(ms).toISOString()`, for the years a file can have.
+pub fn iso_date(ms: f64) -> String {
+    let ms = ms as i64;
+    let (days, in_day) = (ms.div_euclid(86_400_000), ms.rem_euclid(86_400_000));
+    // The same count of `date_ms`, backwards.
+    let days = days + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month + 2) / 5 + 1;
+    let (year, month) = (
+        era * 400 + year_of_era + i64::from(month >= 10),
+        if month < 10 { month + 3 } else { month - 9 },
+    );
+    let (hour, minute, second) = (in_day / 3_600_000, in_day / 60_000 % 60, in_day / 1_000 % 60);
+    let thousandths = in_day % 1_000;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{thousandths:03}Z")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +168,24 @@ mod tests {
         }
         for text in ["", "2024-02-29", "2024-02-29T23:59:59Z", "x-01-01T00:00:00.000Z"] {
             assert_eq!(date_ms(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn dates_go_and_come_back() {
+        for text in [
+            "1970-01-01T00:00:00.000Z",
+            "1969-12-31T23:59:59.999Z",
+            "2000-02-29T12:00:00.001Z",
+            "2024-12-31T23:59:59.123Z",
+            "2100-03-01T00:00:00.000Z",
+            "2106-02-07T06:28:15.000Z",
+        ] {
+            assert_eq!(iso_date(date_ms(text).unwrap()), text);
+        }
+        for day in 0..200_000 {
+            let ms = f64::from(day) * 86_400_000.0;
+            assert_eq!(date_ms(&iso_date(ms)), Some(ms));
         }
     }
 }

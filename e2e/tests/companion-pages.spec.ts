@@ -51,7 +51,7 @@ async function openSettings(page: Page, language: "es" | "en", change: Partial<F
         TRAY_CLICK_ACTION: "open", COMPANION_OPEN_AT_LOGIN: "false", COMPANION_DOWNLOAD_DIR: "D:\\Copies", COMPANION_STAGING_DIR: "", COMPANION_AUTO_DELETE_MARKED: "true",
         COMPANION_REMOTE_REMUX_ENABLED: "false", COMPANION_PORT: "29429", COMPANION_ALLOWED_ORIGINS: "", FFMPEG_PATH: "", FFPROBE_PATH: "", AGENT_STATE_DIR: "",
         COMPANION_FILE_TIMEOUT_SECONDS: "180", COMPANION_DISK_POLL_MS: "5000", COMPANION_SCAN_POLL_MS: "900000", COMPANION_HEARTBEAT_MS: "15000", COMPANION_DELETE_POLL_MS: "60000",
-        COMPANION_DOWNLOAD_POLL_MS: "60000", COMPANION_TRANSFER_POLL_MS: "60000", COMPANION_DOWNLOAD_STALL_MS: "30000", TRAY_DISK_POLL_MS: "10000", COMPANION_DISABLED_DISK_IDS: "",
+        COMPANION_DOWNLOAD_POLL_MS: "60000", COMPANION_TRANSFER_POLL_MS: "60000", COMPANION_DOWNLOAD_STALL_MS: "30000", TRAY_DISK_POLL_MS: "10000", COMPANION_DISABLED_DISK_IDS: "", COMPANION_NEW_ENGINE_DISK_IDS: "",
         COMPANION_MONITORED_TARGETS: JSON.stringify([
           { id: "letter", name: "Old drive", path: "H:\\", enabled: true },
           { id: "folder", name: "Videos", path: "D:\\Videos", enabled: true }
@@ -225,6 +225,21 @@ test("drives and folders are one list: pause, remove and take back, add, and dri
   await page.keyboard.press("Enter");
   await expect(page.locator('[data-drive="new"]')).toContainText("Respaldo");
   await expect(page.locator("#noticeText")).toContainText("K:\\ ahora es el disco VideoCAT «Respaldo»");
+});
+
+test("the new engine is chosen drive by drive, and the way back is always there", async ({ page }) => {
+  await openSettings(page, "es");
+  await page.locator("#tab-advanced").click();
+  await page.locator("#engine-e").click();
+  await expect(page.locator("#noticeText")).toHaveText("«WD Elements» se escanea con el motor nuevo.");
+  await expect(page.locator("#engine-e")).toHaveAttribute("aria-checked", "true");
+  await page.locator("#engine-folder").click();
+  await expect(page.locator("#engine-folder")).toHaveAttribute("aria-checked", "true");
+  // Unplugged, it can still go back to the current one.
+  await setFake(page, { drives: [] });
+  await expect(page.locator(".row", { hasText: "Disco sin conectar" })).toBeVisible({ timeout: 8_000 });
+  await page.locator("#engine-e").click();
+  await expect.poll(() => saves(page)).toEqual(["e", "e,folder", "folder"].map((ids) => ({ COMPANION_NEW_ENGINE_DISK_IDS: ids })));
 });
 
 test("first use: it opens where the server and the code go, and another server asks for a code", async ({ page }) => {

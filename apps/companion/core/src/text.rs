@@ -1,5 +1,9 @@
 //! Texts the catalog keeps, written exactly like the current engine writes them.
 
+use std::fmt;
+
+use serde_json::{Value, json};
+
 /// Tool output can be huge (FFmpeg dumps whole logs): keeps its start and its end. Lengths are
 /// JavaScript's, in UTF-16 units: the server checks them that way.
 pub fn bounded_text(value: &str, maximum: usize) -> String {
@@ -79,6 +83,66 @@ pub fn fill(template: &str, values: &[(&str, String)]) -> String {
     filled + rest
 }
 
+/// A message in Spanish with what fills it, so that it can also be told in another language: whoever
+/// shows it looks for its text in `tray-i18n-en.ts`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Said {
+    pub text: &'static str,
+    pub values: Vec<(&'static str, Word)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Word {
+    Plain(String),
+    Said(Said),
+}
+
+impl Said {
+    pub fn to_json(&self) -> Value {
+        let values = self.values.iter().map(|(name, word)| {
+            let word = match word {
+                Word::Plain(text) => Value::from(text.as_str()),
+                Word::Said(said) => said.to_json(),
+            };
+            (name.to_string(), word)
+        });
+        json!({ "text": self.text, "values": Value::Object(values.collect()) })
+    }
+}
+
+impl fmt::Display for Said {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        let values = self.values.iter().map(|(name, word)| {
+            let word = match word {
+                Word::Plain(text) => text.clone(),
+                Word::Said(said) => said.to_string(),
+            };
+            (*name, word)
+        });
+        formatter.write_str(&fill(self.text, &values.collect::<Vec<_>>()))
+    }
+}
+
+impl<T: fmt::Display> From<T> for Word {
+    fn from(value: T) -> Self {
+        Self::Plain(value.to_string())
+    }
+}
+
+impl From<&Word> for Word {
+    fn from(word: &Self) -> Self {
+        word.clone()
+    }
+}
+
+/// `said!("{a} de {b}", a = 1, b = total)`.
+#[macro_export]
+macro_rules! said {
+    ($text:literal $(, $name:ident = $value:expr)* $(,)?) => {
+        $crate::text::Said { text: $text, values: vec![$((stringify!($name), $crate::text::Word::from(&$value))),*] }
+    };
+}
+
 pub fn format_duration(seconds: f64) -> String {
     let rounded = crate::js::round(seconds) as i64;
     let (hours, minutes, seconds) = (rounded / 3600, rounded % 3600 / 60, rounded % 60);
@@ -87,6 +151,18 @@ pub fn format_duration(seconds: f64) -> String {
     } else {
         format!("{minutes}:{seconds:02}")
     }
+}
+
+/// `formatBytes` of `packages/shared`.
+pub fn format_bytes(bytes: f64) -> String {
+    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
+    let (mut value, mut unit) = (bytes, 0);
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let decimals = usize::from(value < 10.0 && unit > 0);
+    format!("{} {}", crate::js::to_fixed(value, decimals), UNITS[unit])
 }
 
 /// How the log names a video without telling its name: extension and last three characters.
@@ -145,6 +221,9 @@ mod tests {
         assert_eq!(split_extension(".mp4"), (".mp4", ""));
         assert_eq!(split_extension("..mp4"), (".", ".mp4"));
         assert_eq!(split_extension("a."), ("a", "."));
+        let sizes = [0.0, 1023.0, 1536.0, 10.0 * 1024.0, 3.5 * 1024.0 * 1024.0 * 1024.0];
+        let sizes = sizes.map(format_bytes);
+        assert_eq!(sizes, ["0 B", "1023 B", "1.5 KB", "10 KB", "3.5 GB"]);
         assert_eq!(format_duration(2727.4), "45:27");
         assert_eq!(format_duration(3600.0), "1:00:00");
     }

@@ -41,4 +41,6 @@ The server does not change while the Companion is rebuilt, so this is fixed. The
 
 In stage 2, a drive is asked for by its marker's `diskId`, which the server also takes as an identifier; `register-disk` is what gives its own, and that one changes the catalog. `404` "Disk not found" means that the server does not know the drive yet.
 
+In stage 3 both engines make the same requests, and the differences are only in when: the new one sends a batch while it goes on reading. Two differences reach Audit: a folder that cannot be read is told once (the current engine tells it twice, because it walks the drive twice), and the system's own words after the code are Windows', not Node's.
+
 "Changes something" was read in the server's own code: asking is not always harmless.

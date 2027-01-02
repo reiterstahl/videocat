@@ -1,0 +1,19 @@
+[package]
+name = "videocat-engine"
+description = "The scan of a drive, started by the installed VideoCAT Companion."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+videocat-core = { path = "../core" }
+videocat-server = { path = "../server" }
+videocat-system = { path = "../system" }
+
+[lints]
+workspace = true
+
+[build-dependencies]
+winresource = "0.1"

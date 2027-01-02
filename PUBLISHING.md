@@ -45,6 +45,8 @@ For the Windows tray companion:
 npm run package:tray -w @videocat/agent-windows
 ```
 
+It also needs [Rust](https://rustup.rs) and the Visual C++ build tools, for the scan engine in `apps/companion`.
+
 Do not commit generated `dist`, `release`, `.env`, database, thumbnail, or log files.
 
 ## 4. Prepare clean history in a separate worktree

@@ -8,7 +8,7 @@ use videocat_core::cancel::Cancel;
 use videocat_core::config::Companion;
 use videocat_core::drives::{self, Target};
 use videocat_core::js;
-use videocat_core::media::{DEFAULT_WIDTH, Reader, Tools};
+use videocat_core::media::{DEFAULT_WIDTH, Reader, Take, Tools};
 use videocat_core::own_folder::OwnFolder;
 use videocat_core::patience::Patience;
 use videocat_core::text::compact_file_label;
@@ -81,6 +81,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     .folder(&format!("v{index:04}"))
                     .map_err(|error| error.to_string())?;
                 let reader = Reader {
+                    take: Take::FramesAndFingerprint,
                     tools: &tools,
                     folder: &folder,
                     width: DEFAULT_WIDTH,

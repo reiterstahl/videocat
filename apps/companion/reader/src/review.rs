@@ -249,6 +249,7 @@ impl Readers<'_> {
         let reader = media::Reader {
             tools: self.tools,
             folder,
+            take: media::Take::FramesAndFingerprint,
             width: media::DEFAULT_WIDTH,
             cancel: &limited,
         };

@@ -1,12 +1,13 @@
-//! How the Companion talks to its server (`CONTRACT.md`). For now it can only ask: [`Question`] is
-//! the whole list of addresses this crate knows, and none of them changes anything.
+//! How the Companion talks to its server (`CONTRACT.md`). [`Question`] is the whole list of addresses
+//! that only read; the ones that change the catalog are in [`changes`], and only the scanner uses them.
 #![forbid(unsafe_code)]
 
-mod answers;
+pub mod answers;
+pub mod changes;
 mod client;
 mod connection;
 mod vault;
 
 pub use answers::catalog;
-pub use client::{Client, Failure, Question};
+pub use client::{Client, Failure, Question, Retry};
 pub use connection::Connection;

@@ -36,3 +36,10 @@ pub fn damaged_message(reason: &str) -> String {
 pub fn no_picture_message(missing: usize, total: usize) -> String {
     format!("{NO_PICTURE_PREFIX}: {missing} de {total} capturas no existen. Se vuelve a leer cuando cambie.")
 }
+
+/// A file that stopped answering while its drive stayed connected.
+pub fn risky_message(seconds: u64, retry_days: f64) -> String {
+    format!(
+        "Archivo en riesgo: la lectura no respondió en {seconds} s aunque el disco seguía conectado; puede tener sectores dañados. Los próximos escaneos no lo leen durante {retry_days} días. Conviene copiarlo o revisar el disco."
+    )
+}

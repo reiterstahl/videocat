@@ -5,14 +5,31 @@ The Windows Companion, rebuilt one function at a time. The plan, with what each 
 | Folder | What it is |
 | --- | --- |
 | `core` | Markers, the walk of a drive, `scan-state.json`, metadata, frames and fingerprints. No network, no writes to a drive. |
-| `server` | Talks to the server. For now it can only ask: `Question`, in `client.rs`, is the whole list of addresses it knows. It also opens the installed Companion's credential, without changing it. |
+| `server` | Talks to the server. `Question`, in `client.rs`, is all that can be asked, and `Change`, in `changes.rs`, all that can be changed, which only the engine may use. It also opens the installed Companion's credential, without changing it. |
+| `system` | The few things asked of the operating system itself: the space of a drive, long paths. |
+| `engine` | **`videocat-engine`**, stage 3: the scan of a drive. The installed Companion starts it for the drives chosen in *Configuración*. |
 | `reader` | **VideoCAT Lector**, stages 1 and 2: a portable program that compares this engine with the installed Companion and forecasts its next scan. |
 | `tools` | The test videos, the comparison with the current Companion and the packaging of the reader. |
 | `CONTRACT.md` | What the Companion and the server say to each other. |
 
-## Reading stages cannot write to a drive
+## None of it can write to a drive
 
-`clippy.toml` forbids every function that writes, renames, deletes or starts a program. Two files are allowed to: `core/src/own_folder.rs`, which only writes inside the program's own folder, and `core/src/process.rs`, which starts FFmpeg. CI fails when the lint does or when another file asks for the exception. The same file forbids every request to the server that is not a question.
+`clippy.toml` forbids every function that writes, renames, deletes or starts a program. Two files are allowed to: `core/src/own_folder.rs`, which only writes inside the program's own folder, and `core/src/process.rs`, which starts FFmpeg. The same file forbids requests to the server outside `server/src/client.rs`, and changing the catalog outside `engine/src/clerk.rs`. CI fails when the lint does or when another file asks for an exception.
+
+## How the Companion uses the engine
+
+The agent in Node still decides when a drive is scanned. For the drives in `COMPANION_NEW_ENGINE_DISK_IDS` it starts `videocat-engine scan` and writes one line of JSON, the order (`engine/src/order.rs`), on its standard input: the credential goes there, never in the arguments or the environment. The input stays open; when it closes, because the agent ended, the scan stops. The engine answers a JSON object per line:
+
+| Line | What it is |
+| --- | --- |
+| `{"say":{"text","values"},"level"}` | A line of *Actividad*: the Spanish text and its values apart, so that the agent can translate it |
+| `{"reading":{"filename","filesDone","filesTotal"}}` | The video being read |
+| `{"times":{…}}` | How long each part took |
+| `{"ended":"done"}` | Always the last one. Also `stopped`, `server`, `drive` (it was unplugged) and `fault`, with a `problem` |
+
+After a `fault`, or if the program is missing or dies, the current engine goes on with that scan and does the next ones until the Companion restarts. Both keep the same `scan-state.json`, so a drive can change engine at any time without being read again.
+
+It does a few things differently on purpose: it walks the drive once instead of twice, sends the batches while it keeps reading, replaces `scan-state.json` in one step, splits what goes to Audit in groups of 200 (the server refuses more), and goes around a folder that cannot be read. What it sends is the same.
 
 ## Working on it
 
@@ -44,5 +61,13 @@ node tools/forecast.mjs --reader target/debug/videocat-reader
 ```
 
 It forecasts a scan, lets the real Companion do it against a small server with the catalog's rules, and compares what was read, moved, called absent and noted, scan after scan over the same drive: new videos, renamed folders, copies, ties, files at risk, a lost state file, a closed folder. It also fails if the forecast asks the server for anything but its three questions. On Windows, `--sealed` has the real Electron encrypt the credential first, as the installed Companion does.
+
+## Comparing both scans
+
+```sh
+node tools/scan.mjs --engine target/debug/videocat-engine     # --only compare, --only faults
+```
+
+The real agent scans the same drive with both engines at the same time, each against its own catalog, through the same life of a drive as the forecasts and with the odd videos of the comparison. Everything sent and noted must be the same: records, the bytes of each frame, moves, what is present and missing, Audit, `scan-state.json` and *Actividad*. Then each engine goes on with what the other left. At the same time it breaks the new one: killed in the middle, the Companion closed, the drive unplugged, the server down, a file that never answers, one still being copied, a busy drive, FFprobe missing, no engine at all.
 
 Any change to `packages/shared/src/media.ts` has to be made here too: the server uses it for videos in buckets, and CI runs the comparison when either side changes.

@@ -2,6 +2,12 @@
 
 Lo nuevo de cada versión del servidor y la web (el stack de Docker), la app para Android y el Companion de Windows, de la más reciente a la más antigua. Es la misma lista que muestra la web en **Novedades**. Cómo actualizar, las migraciones y los ajustes nuevos están en [OPERATIONS.md](OPERATIONS.md). English: [CHANGELOG.md](CHANGELOG.md).
 
+## Companion de Windows 0.2.32-beta.1 (versión de prueba) · 2027-01-02
+
+- **Motor de escaneo** nuevo, a prueba: en **Configuración → Avanzado** eliges qué discos lo usan. De fábrica, todos siguen con el actual.
+- Puedes volver al motor actual cuando quieras, sin que los videos se lean de nuevo.
+- Si el motor nuevo falla, el actual sigue con ese mismo escaneo y **Actividad** lo explica.
+
 ## Companion de Windows 0.2.31 · 2027-01-01
 
 - **Configuración** es una ventana nueva: cuatro pestañas, sin botón Guardar. Cada cambio se guarda solo, casi todos se aplican sin reiniciar y cada uno se puede deshacer o volver a su valor de fábrica.

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { listPackage } from "@electron/asar";
@@ -76,6 +77,11 @@ if (!fs.existsSync(packagedAgent)) {
 const agentNode = agentNodeVersion(packagedAgent);
 assertPatchedNode(`v${agentNode}`, "The packaged agent executable");
 
+// The scan engine in Rust, next to the agent, where it looks for it. It has to start.
+const packagedEngine = path.join(agentRoot, "release", "win-unpacked", "resources", "videocat-engine.exe");
+if (!fs.existsSync(packagedEngine)) throw new Error(`Scan engine missing from packaged resources: ${packagedEngine}`);
+const { engine } = JSON.parse(execFileSync(packagedEngine, ["version"], { encoding: "utf8" }));
+
 // Drive health: smartctl (pinned) and the scripts that install and run it.
 const packagedSmart = path.join(agentRoot, "release", "win-unpacked", "resources", "smartmontools");
 for (const file of packedFiles) {
@@ -92,4 +98,4 @@ for (const file of ffmpegFiles) {
 }
 if (!ffmpegReady(packagedFfmpeg)) throw new Error("Packaged ffmpeg.exe or ffprobe.exe does not match its pinned SHA-256.");
 
-console.log(`Verified ${checked.size} runtime modules inside app.asar, the Velopack updater, the agent executable (Node ${agentNode}), smartctl ${smartmontools.version} and FFmpeg ${ffmpegBuild.version}.`);
+console.log(`Verified ${checked.size} runtime modules inside app.asar, the Velopack updater, the agent executable (Node ${agentNode}), the scan engine ${engine}, smartctl ${smartmontools.version} and FFmpeg ${ffmpegBuild.version}.`);

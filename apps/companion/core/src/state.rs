@@ -1,12 +1,13 @@
 //! `scan-state.json`: what earlier scans of a drive catalogued, by relative path.
 
-use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 use indexmap::IndexMap;
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::js::json_number;
 
 /// A file whose reading stopped answering is left alone this long.
 pub const RISKY_RETRY_DAYS: f64 = 30.0;
@@ -22,9 +23,16 @@ pub struct Recorded {
 pub struct State {
     /// In the file's order, which settles ties between moved files.
     pub completed: IndexMap<String, Recorded>,
-    /// When each file at risk was noted, in milliseconds.
-    pub risky: HashMap<String, f64>,
+    pub risky: IndexMap<String, Risky>,
     pub scanned: Scanned,
+}
+
+/// A file whose reading stopped answering.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Risky {
+    /// When it was noted, in milliseconds.
+    pub at: f64,
+    pub reason: String,
 }
 
 /// Whether a scan went through the whole drive.
@@ -68,7 +76,11 @@ impl State {
             risky: risky
                 .into_iter()
                 .flatten()
-                .filter_map(|(path, entry)| Some((path.clone(), entry.get("at")?.as_f64()?)))
+                .filter_map(|(path, entry)| {
+                    let at = entry.get("at")?.as_f64()?;
+                    let reason = entry.get("reason").and_then(Value::as_str).unwrap_or_default().into();
+                    Some((path.clone(), Risky { at, reason }))
+                })
                 .collect(),
             scanned: match value.get("scannedAt") {
                 None => Scanned::Untold,
@@ -86,10 +98,36 @@ impl State {
         }
     }
 
+    /// The file as the current engine writes it, so that either of them goes on from the other's.
+    pub fn to_text(&self) -> String {
+        let completed = self.completed.iter().map(|(path, noted)| {
+            let modified = json_number(noted.modified_ms);
+            let entry = match noted.size {
+                Some(size) => json!({ "modifiedAtMs": modified, "sizeBytes": json_number(size) }),
+                None => modified,
+            };
+            (path.clone(), entry)
+        });
+        let risky = self.risky.iter().map(|(path, risky)| {
+            let entry = json!({ "at": json_number(risky.at), "reason": risky.reason });
+            (path.clone(), entry)
+        });
+        let scanned = match self.scanned {
+            Scanned::Since(at) => json_number(at),
+            _ => Value::Null,
+        };
+        let whole = json!({
+            "completed": Value::Object(completed.collect()),
+            "scannedAt": scanned,
+            "risky": Value::Object(risky.collect()),
+        });
+        serde_json::to_string_pretty(&whole).expect("plain values")
+    }
+
     pub fn is_risky(&self, relative: &str, now_ms: f64) -> bool {
         self.risky
             .get(relative)
-            .is_some_and(|at| now_ms - at < RISKY_RETRY_DAYS * 24.0 * 60.0 * 60.0 * 1000.0)
+            .is_some_and(|risky| now_ms - risky.at < RISKY_RETRY_DAYS * 24.0 * 60.0 * 60.0 * 1000.0)
     }
 }
 
@@ -125,6 +163,11 @@ mod tests {
             scanned(r#"{"completed":{},"scannedAt":1700000000000}"#),
             Scanned::Since(1_700_000_000_000.0)
         );
+        let text = state.to_text();
+        assert!(text.contains("\"b.mkv\": 1700000000000,\n") || text.contains("\"b.mkv\": 1700000000000\n"));
+        assert!(text.contains("\"scannedAt\": null"));
+        let again = State::parse(&text).unwrap();
+        assert_eq!((&again.completed, &again.risky), (&state.completed, &state.risky));
         assert!(State::parse("{}").is_err() && State::parse("{\"completed\":").is_err());
     }
 }

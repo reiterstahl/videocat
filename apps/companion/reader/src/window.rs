@@ -12,6 +12,7 @@ use videocat_core::config::Companion;
 use videocat_core::drives::{self, Target};
 use videocat_core::own_folder::OwnFolder;
 use videocat_core::state::State;
+use videocat_system::wide;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     COLOR_WINDOW, CreateFontIndirectW, GetSysColorBrush, HFONT, InvalidateRect, SetBkMode, TRANSPARENT,
@@ -34,7 +35,6 @@ use crate::reference::Reference;
 use crate::report::{shareable, with_names};
 use crate::review::{Progress, Readers, Reviewed, review_drive, review_file};
 use crate::setup;
-use crate::system::{self, wide};
 
 const DRIVES: i32 = 1;
 const REVIEW: i32 = 2;
@@ -140,7 +140,7 @@ fn describe(target: &Target, companion: &Companion) -> String {
         Ok(None) => "sin escanear".into(),
         Err(_) => "no se pudo leer lo anotado".into(),
     };
-    let space = system::volume(&target.root)
+    let space = videocat_system::volume(&target.root)
         .map(|volume| format!(" · {} libres de {}", gigabytes(volume.free), gigabytes(volume.total)))
         .unwrap_or_default();
     let ignored = if target.ignored {

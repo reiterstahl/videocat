@@ -117,6 +117,12 @@ jobs:
           dotnet tool install -g vpk --version $env:VELOPACK_VERSION
           "$env:USERPROFILE\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
+      # The scan engine (apps/companion): rustup installs the version its rust-toolchain.toml pins.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: env.PUBLISH != 'true'
+        with:
+          workspaces: apps/companion
+
       - name: Install, check and build
         shell: pwsh
         run: |

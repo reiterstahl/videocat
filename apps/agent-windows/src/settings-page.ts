@@ -116,7 +116,7 @@ ${trayLocalizerScript(language)}
 
     const defaults = {
       COMPANION_LANGUAGE: "auto", TRAY_CLICK_ACTION: "open", COMPANION_OPEN_AT_LOGIN: "false",
-      COMPANION_AUTO_DELETE_MARKED: "true", COMPANION_REMOTE_REMUX_ENABLED: "false", FFMPEG_PATH: "", FFPROBE_PATH: "",
+      COMPANION_AUTO_DELETE_MARKED: "true", COMPANION_REMOTE_REMUX_ENABLED: "false", FFMPEG_PATH: "", FFPROBE_PATH: "", COMPANION_NEW_ENGINE_DISK_IDS: "",
       COMPANION_FILE_TIMEOUT_SECONDS: "180", COMPANION_DISK_POLL_MS: "5000", COMPANION_SCAN_POLL_MS: "900000",
       COMPANION_HEARTBEAT_MS: "15000", COMPANION_DELETE_POLL_MS: "60000", COMPANION_DOWNLOAD_POLL_MS: "60000",
       COMPANION_TRANSFER_POLL_MS: "60000", COMPANION_DOWNLOAD_STALL_MS: "30000", TRAY_DISK_POLL_MS: "10000"
@@ -351,7 +351,8 @@ ${trayLocalizerScript(language)}
     const trimRoot = (value) => String(value).replace(/[\\\\/]+$/, "").toLowerCase();
     const sameRoot = (a, b) => trimRoot(a) === trimRoot(b);
     const isDriveRoot = (value) => /^[A-Za-z]:[\\\\/]?$/.test(String(value).trim());
-    const ignoredIds = () => String(config.COMPANION_DISABLED_DISK_IDS || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const idsIn = (key) => String(config[key] || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const ignoredIds = () => idsIn("COMPANION_DISABLED_DISK_IDS");
     function targets() {
       try {
         const parsed = JSON.parse(config.COMPANION_MONITORED_TARGETS || "[]");
@@ -692,9 +693,33 @@ ${trayLocalizerScript(language)}
         el("button", { type: "button", id: "times", class: "fold", "aria-expanded": String(showTimes), onclick: () => { showTimes = !showTimes; render(); } }, icon("next"), tr("Cada cuánto revisa"), el("span", {}, timesText())),
         showTimes ? el("div", { class: "times" }, periods.map(([key, label, least]) => timeField(key, label, least, 86400))) : null,
         gap(),
+        ...engineRows(),
+        gap(),
         resetRow()
       ]
     };
+
+    // «Motor: actual / nuevo», drive by drive. One that is chosen and not connected can still go back.
+    function engineRows() {
+      const chosen = idsIn("COMPANION_NEW_ENGINE_DISK_IDS");
+      const known = new Map([
+        ...drives.filter((drive) => drive.diskId).map((drive) => [drive.diskId, drive.diskName || drive.root]),
+        ...targets().map((target) => [target.id, target.name])
+      ]);
+      const rows = [...known].map(([id, name]) => [id, name, false]);
+      for (const id of chosen) if (!known.has(id)) rows.push([id, tr("Disco sin conectar"), true]);
+      const note = tr("De prueba. Los discos que elijas se escanean con el motor nuevo; los demás, con el actual. El catálogo es el mismo.");
+      return [
+        row(tr("Motor de escaneo"), [], { note: rows.length > 0 ? note : tr("Conecta un disco para elegir con qué motor se escanea.") }),
+        ...rows.map(([id, name, away]) => {
+          const on = chosen.includes(id);
+          const switchEngine = () => void save({ COMPANION_NEW_ENGINE_DISK_IDS: (on ? chosen.filter((item) => item !== id) : [...chosen, id]).join(",") }, {
+            done: on ? tr("«{name}» vuelve al motor actual.", { name }) : tr("«{name}» se escanea con el motor nuevo.", { name })
+          });
+          return row(el("span", { "data-no-i18n": away ? undefined : true }, name), toggle("engine-" + id, tr("Motor nuevo en {name}", { name }), on, switchEngine), { note: on ? tr("Motor nuevo") : tr("Motor actual") });
+        })
+      ];
+    }
 
     function timesText() {
       const count = periods.filter(([key]) => config[key] !== defaults[key]).length;
@@ -876,9 +901,9 @@ ${trayLocalizerScript(language)}
       void refreshDrives();
       api.updateStatus().then(setUpdate).catch(() => undefined);
       api.onUpdateReady(setUpdate);
-      // Drives show up and leave by themselves while the list is on screen.
+      // Drives show up and leave by themselves while a list of them is on screen.
       setInterval(() => {
-        if (tab === "disks" && !document.hidden && !working) void refreshDrives();
+        if ((tab === "disks" || tab === "advanced") && !document.hidden && !working) void refreshDrives();
       }, 5000);
     }
     byId("updateButton").addEventListener("click", () => api.installUpdate());

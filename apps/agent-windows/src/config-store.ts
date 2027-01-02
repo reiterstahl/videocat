@@ -32,6 +32,7 @@ export const configKeys = [
   "COMPANION_AUTO_DELETE_MARKED",
   "COMPANION_MONITORED_TARGETS",
   "COMPANION_DISABLED_DISK_IDS",
+  "COMPANION_NEW_ENGINE_DISK_IDS",
   "TRAY_DISK_POLL_MS",
   "TRAY_CLICK_ACTION",
   "COMPANION_LANGUAGE",
@@ -169,11 +170,13 @@ export function normalizeConfig(values: Record<string, string>): CompanionConfig
   // The local listener only accepts authenticated requests, so an empty or weak token is replaced.
   if (normalized.COMPANION_TOKEN.length < minimumCompanionTokenLength) normalized.COMPANION_TOKEN = generateCompanionToken();
   normalized.COMPANION_MONITORED_TARGETS = serializeTargets(parseTargets(normalized.COMPANION_MONITORED_TARGETS));
-  normalized.COMPANION_DISABLED_DISK_IDS = normalized.COMPANION_DISABLED_DISK_IDS
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .join(",");
+  for (const key of ["COMPANION_DISABLED_DISK_IDS", "COMPANION_NEW_ENGINE_DISK_IDS"] as const) {
+    normalized[key] = normalized[key]
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(",");
+  }
   return normalized;
 }
 

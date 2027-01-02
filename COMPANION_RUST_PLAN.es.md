@@ -118,11 +118,13 @@ Primera función real, dentro del Companion instalado (beta). **Escribe en el ca
 
 - Escaneo completo: capturas, huellas, movimientos de carpeta, archivos en riesgo, videos que todavía se están copiando y disco ocupado.
 - Mismo `scan-state.json`, guardado de forma que un corte de luz no lo deje a medias (hoy se escribe directo encima).
-- Si el motor nuevo falla, el escaneo siguiente lo hace el actual y *Actividad* lo dice.
+- Si el motor nuevo falla, el actual sigue con ese escaneo y hace los siguientes hasta que se reinicie el Companion, y *Actividad* lo dice.
 
 **Prueba en la PC:** dos semanas con el motor nuevo en uno o dos discos y el actual en los demás.
 
 **Lista cuando:** ningún disco se vuelve a escanear entero sin motivo, no aparecen videos «faltantes» falsos y el catálogo queda igual al volver al motor actual.
+
+**Estado (2027-01-02):** el motor está escrito y se elige disco por disco en *Configuración → Avanzado*. En las pruebas, los dos motores escanean el mismo disco y mandan y anotan lo mismo en 14 escaneos seguidos y con los 22 videos raros de la colección; también se prueba que el nuevo aguante un cierre forzado, un disco desconectado, el servidor caído y un archivo que no responde. Falta la beta y las dos semanas en la PC.
 
 ### Etapa 4 · Bandeja y ventanas: se va Electron
 

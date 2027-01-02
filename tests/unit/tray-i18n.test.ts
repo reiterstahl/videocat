@@ -33,12 +33,21 @@ test("every text the Companion's code translates, log lines included, has its En
     // The agent's log lines and those of the transfers and the video pipeline.
     ["index.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
     ["transfer-engine.ts", /\btl\("((?:[^"\\]|\\.)*)"/g],
-    ...(["config-store.ts", "drive-identity.ts", "pairing.ts", "disk-health-control.ts", "tray-api.ts", "stage-times.ts", "ui-server.ts", "control-tunnel.ts"].map((file) => [file, /\btl\("((?:[^"\\]|\\.)*)"/g] as const)),
+    ...(["config-store.ts", "drive-identity.ts", "pairing.ts", "disk-health-control.ts", "tray-api.ts", "stage-times.ts", "ui-server.ts", "control-tunnel.ts", "new-engine.ts"].map((file) => [file, /\btl\("((?:[^"\\]|\\.)*)"/g] as const)),
     ...(["config-store.ts"].map((file) => [file, /translate\("((?:[^"\\]|\\.)*)"/g] as const)),
     ["../media.ts", /fill\(log, "((?:[^"\\]|\\.)*)"/g]
   ] as const) {
     for (const match of source(file).matchAll(pattern)) used.add(unescape(match[1]));
   }
+  // What the new engine says, in Rust.
+  for (const crate of ["core", "engine"]) {
+    const folder = new URL(`../../apps/companion/${crate}/src/`, import.meta.url);
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith(".rs"))) {
+      const code = fs.readFileSync(new URL(file, folder), "utf8").split("#[cfg(test)]")[0].replaceAll(/^\s*\/\/.*$/gm, "");
+      for (const match of code.matchAll(/said!\(\s*"((?:[^"\\]|\\.)*)"/g)) used.add(unescape(match[1]));
+    }
+  }
+  assert.ok(used.has("Escaneo con el motor nuevo (versión {version})."));
   const missing = [...used].filter((text) => !(text in trayEnglish));
   assert.deepEqual(missing, [], "texts without English");
   for (const text of used) assert.deepEqual(placeholders(trayEnglish[text]), placeholders(text), `values of «${text}»`);

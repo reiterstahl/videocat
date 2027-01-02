@@ -20,5 +20,6 @@ pub mod own_folder;
 pub mod patience;
 pub mod process;
 pub mod state;
+pub mod survey;
 pub mod text;
 pub mod walk;

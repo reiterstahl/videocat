@@ -9,9 +9,10 @@ use serde_json::{Map, Value, json};
 use videocat_core::cancel::Cancel;
 use videocat_core::config::Companion;
 use videocat_core::drives::Target;
-use videocat_core::forecast::{Catalog, Forecast, Moved, forecast};
+use videocat_core::forecast::{Forecast, Moved, forecast};
 use videocat_core::own_folder::OwnFolder;
 use videocat_core::state::{Recorded, Scanned, State};
+use videocat_core::survey::Catalog;
 use videocat_core::walk;
 use videocat_server::{Client, Connection, Failure, catalog};
 
@@ -48,12 +49,12 @@ const STOPPED: &str = "Se detuvo antes de terminar.";
 
 /// `None`: the server does not know this drive yet.
 fn ask(companion: &Companion, disk_id: &str, cancel: &Cancel) -> Result<Option<Catalog>, String> {
-    let client = Client::new(Connection::of(companion, windows_opens)?);
+    let client = Client::new(Connection::of(companion, windows_opens)?, "VideoCAT-Lector", |_| {});
     match catalog(&client, disk_id, cancel) {
         Ok(catalog) => Ok(Some(catalog)),
         Err(Failure::UnknownDrive) => Ok(None),
         Err(Failure::Cancelled) => Err(STOPPED.into()),
-        Err(Failure::Said(said)) => Err(said),
+        Err(failure) => Err(failure.to_string()),
     }
 }
 

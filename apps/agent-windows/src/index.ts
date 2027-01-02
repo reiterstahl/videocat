@@ -35,6 +35,7 @@ import { processTransferItem, readStallMs, staleStagingFiles, statfsSpace, type 
 import { DownloadPriority } from "./work-priority.js";
 import { trayStatusLine } from "./tray-animation.js";
 import { tl } from "./agent-language.js";
+import { EngineFault, newEngineDisks, scanWithNewEngine, type EngineOrder } from "./new-engine.js";
 import { handleTrayRequest, trayApiLine, type TrayApiContext } from "./tray-api.js";
 import { SettingsApplier, SettingTimers } from "./settings-apply.js";
 import { ShellLink } from "./shell-link.js";
@@ -2906,6 +2907,67 @@ async function runScan(args: Args): Promise<void> {
   }
 }
 
+// Drives whose scan broke in the new engine: the current one scans them until the Companion starts again.
+const newEngineFaults = new Set<string>();
+
+// The scan in Rust (new-engine.ts), for the drives chosen in Configuración. False: the current engine
+// has to do it, because the drive is not one of them or because the new one broke (what it already
+// sent to the catalog is noted, and is not read again).
+async function scannedByNewEngine(
+  args: Args,
+  disk: Awaited<ReturnType<typeof resolveDisk>>,
+  scanTargets: ScanTarget[],
+  concurrency: number,
+  activityKey: string
+): Promise<boolean> {
+  const id = disk.volumeId;
+  if (!id || !newEngineDisks(process.env.COMPANION_NEW_ENGINE_DISK_IDS).has(id) || newEngineFaults.has(id)) return false;
+  const credential = agentCredential();
+  if (!credential) return false;
+  if (args.thumbnails) await refreshMediaToolsIfMissing();
+  const order: EngineOrder = {
+    server: requiredEnv("SERVER_URL"),
+    credential,
+    companionId: companionInstallationId,
+    root: disk.diskRoot,
+    diskName: disk.diskName,
+    volumeId: id,
+    volumeLabel: args.volumeLabel,
+    markerId: disk.marker?.diskId,
+    scanRoots: scanTargets.map(({ scanPath }) => relativePath(disk.diskRoot, scanPath) || "."),
+    stateRoot: agentStateRoot(),
+    ...mediaTools(),
+    concurrency,
+    batchSize: args.batchSize,
+    thumbnails: args.thumbnails,
+    repairThumbnails: args.repairThumbnails !== false,
+    fileTimeoutSeconds: fileTimeoutSeconds(process.env.COMPANION_FILE_TIMEOUT_SECONDS),
+    busyBytesPerSecond: busyWriteBytesPerSecond(process.env.COMPANION_BUSY_WRITE_MBPS)
+  };
+  try {
+    await scanWithNewEngine(order, {
+      say: (level, message) => {
+        if (level === "error") console.error(message);
+        else if (level === "warn") console.warn(message);
+        else if (level === "notice") mediaLog.notice!(message);
+        else console.log(message);
+      },
+      reading: (video) => activityReporter?.set(activityKey, { kind: "scan", phase: "scanning", from: disk.diskName, ...video }),
+      times: async ({ stages, ...totals }) => {
+        const lines = scanTimesLines(StageTimes.from(stages), totals);
+        for (const line of lines) console.log(line);
+        if (totals.read > 0) await recordTimes(agentStateRoot(), [tl("Motor nuevo:"), ...lines]).catch(() => undefined);
+      }
+    });
+  } catch (error) {
+    if (!(error instanceof EngineFault)) throw error;
+    newEngineFaults.add(id);
+    console.warn(tl("El motor nuevo falló en {diskName}: {error}. Sigue el motor actual hasta que se reinicie el Companion.", { diskName: disk.diskName, error: boundedText(error.message, 500) }));
+    return false;
+  }
+  return true;
+}
+
 async function runScanUnreported(args: Args, activityKey: string): Promise<void> {
   const concurrency = Number(process.env.AGENT_CONCURRENCY ?? 2);
   // Told at the end of the scan (stage-times.ts).
@@ -2914,6 +2976,7 @@ async function runScanUnreported(args: Args, activityKey: string): Promise<void>
   const scanBeganAt = Date.now();
   const resolved = await resolveDisk(args);
   const scanTargets = scanTargetsFor(args, resolved.diskRoot, resolved.marker);
+  if (await scannedByNewEngine(args, resolved, scanTargets, concurrency, activityKey)) return;
   const diskInfo = await inspectDisk(resolved.diskRoot);
 
   const { disk } = await api<{ disk: { id: string } }>("/api/agent/register-disk", {

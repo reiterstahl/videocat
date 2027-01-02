@@ -18,8 +18,7 @@ mod system;
 mod window;
 
 fn main() {
-    #[cfg(windows)]
-    system::prepare();
+    videocat_system::prepare();
     let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(windows)]
     if args.is_empty() {

@@ -18,7 +18,7 @@ const SKIPPED_FOLDERS: [&str; 2] = ["$recycle.bin", "system volume information"]
 /// One file's size and times.
 pub const STAT_LIMIT: Duration = Duration::from_secs(30);
 /// One folder's list: a huge one on a drive that has to spin up is slow without failing.
-const FOLDER_LIMIT: Duration = Duration::from_secs(120);
+pub const FOLDER_LIMIT: Duration = Duration::from_secs(120);
 
 pub fn is_video(name: &str) -> bool {
     let extension = split_extension(name).1.to_lowercase();
@@ -71,6 +71,8 @@ pub enum Problem {
 pub struct Issue {
     pub relative: String,
     pub problem: Problem,
+    /// As Node names it (`EPERM`), for Audit.
+    pub code: Option<String>,
     pub detail: String,
     /// A whole folder, not one video.
     pub folder: bool,
@@ -138,7 +140,19 @@ pub fn presence(path: &Path) -> Presence {
     }
 }
 
-fn problem_of(error: &io::Error) -> Problem {
+/// The name Node gives to an error.
+pub fn code_of(error: &io::Error) -> String {
+    match error.kind() {
+        ErrorKind::PermissionDenied if cfg!(windows) => "EPERM".into(),
+        ErrorKind::PermissionDenied => "EACCES".into(),
+        ErrorKind::NotFound => "ENOENT".into(),
+        _ => error
+            .raw_os_error()
+            .map_or("UNKNOWN".into(), |code| format!("OS{code}")),
+    }
+}
+
+pub fn problem_of(error: &io::Error) -> Problem {
     match error.kind() {
         ErrorKind::PermissionDenied | ErrorKind::NotFound => Problem::NotAccessible,
         _ => Problem::Failed,
@@ -188,6 +202,19 @@ fn list(folder: &Path) -> io::Result<Vec<Entry>> {
     Ok(entries)
 }
 
+/// The bytes of the files directly inside a folder, links left out.
+pub fn files_size(folder: &Path) -> io::Result<u64> {
+    let mut total = 0;
+    for entry in fs::read_dir(system_path(folder))? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            // As the list of the folder has it: none of its files is touched, not even one at risk.
+            total += entry.metadata()?.len();
+        }
+    }
+    Ok(total)
+}
+
 fn join(relative: &str, name: &str) -> String {
     if relative.is_empty() {
         name.to_string()
@@ -230,12 +257,14 @@ pub fn walk(
                 Some(Err(error)) => visitor.issue(Issue {
                     relative,
                     problem: problem_of(&error),
+                    code: Some(code_of(&error)),
                     detail: error.to_string(),
                     folder: true,
                 }),
                 None => visitor.issue(Issue {
                     relative,
                     problem: Problem::NoAnswer,
+                    code: None,
                     detail: String::new(),
                     folder: true,
                 }),
@@ -261,12 +290,14 @@ pub fn walk(
                     Some(Err(error)) => visitor.issue(Issue {
                         relative: found.relative,
                         problem: problem_of(&error),
+                        code: Some(code_of(&error)),
                         detail: error.to_string(),
                         folder: false,
                     }),
                     None => visitor.issue(Issue {
                         relative: found.relative,
                         problem: Problem::NoAnswer,
+                        code: None,
                         detail: String::new(),
                         folder: false,
                     }),

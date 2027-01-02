@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { sameWords } from "./catalog-server.mjs";
 import { buildCorpus } from "./corpus.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -150,15 +151,6 @@ async function readWithTheNewEngine() {
     return [video.relativePath, { ...video, ...rest, folder, pictures: new Map(pictures) }];
   }));
   return { files, issues: walked.filter((item) => item.issue) };
-}
-
-// FFmpeg's own words change from one run to the next: memory addresses, the temporary folder and the
-// order in which its threads complain. The rest of a message must be the same.
-function sameWords(message) {
-  if (message == null) return null;
-  const [first, detail] = message.split("\nDetalle: ");
-  const lineEnds = message.includes("\r") ? " (\\r\\n)" : "";
-  return `${first.startsWith("Command failed") ? "Command failed" : first}${detail === undefined ? "" : " +"}${lineEnds}`;
 }
 
 export function differences(current, next) {

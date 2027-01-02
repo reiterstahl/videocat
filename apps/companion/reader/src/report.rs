@@ -255,6 +255,7 @@ mod tests {
         };
         let issue = Issue {
             relative: "Secretos".into(),
+            code: None,
             problem: Problem::NotAccessible,
             detail: "E:\\Secretos".into(),
             folder: true,

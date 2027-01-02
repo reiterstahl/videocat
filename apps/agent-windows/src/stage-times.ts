@@ -26,6 +26,13 @@ export class StageTimes {
     }
   }
 
+  // Totals measured elsewhere (the new engine's).
+  static from(stages: Record<string, { ms: number; count: number }>): StageTimes {
+    const times = new StageTimes();
+    for (const [stage, { ms, count }] of Object.entries(stages)) times.totals.set(stage, { ms, count, bytes: 0 });
+    return times;
+  }
+
   get(stage: string): StageTotal {
     return this.totals.get(stage) ?? { ms: 0, count: 0, bytes: 0 };
   }

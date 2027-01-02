@@ -2,6 +2,12 @@
 
 What each release of the server and web (the Docker stack), the Android app and the Windows Companion brings, newest first. It is the same list the web shows under **What's new**. How to upgrade, migrations and new settings are in [OPERATIONS.md](OPERATIONS.md). Español: [CHANGELOG.es.md](CHANGELOG.es.md).
 
+## Windows Companion 0.2.32-beta.1 (test release) · 2027-01-02
+
+- A new **scan engine**, on trial: under **Settings → Advanced** you choose which drives use it. Out of the box, all of them stay with the current one.
+- You can go back to the current engine at any time, without the videos being read again.
+- If the new engine fails, the current one goes on with that same scan and **Activity** explains it.
+
 ## Windows Companion 0.2.31 · 2027-01-01
 
 - **Settings** is a new window: four tabs and no Save button. Each change is saved by itself, most apply without a restart, and each can be undone or taken back to its factory value.

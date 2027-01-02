@@ -44,6 +44,15 @@ fn identity(companion: &Companion) -> Option<String> {
 }
 
 impl Connection {
+    /// What the Companion gives to the engine it starts: the credential is already open.
+    pub fn given(server: String, credential: String, companion_id: Option<String>) -> Self {
+        Self {
+            server,
+            credential,
+            companion_id,
+        }
+    }
+
     /// The paired credential when it is for this server; otherwise the shared token of older setups.
     pub fn of(companion: &Companion, windows_opens: impl Fn(&[u8]) -> Option<Vec<u8>>) -> Result<Self, String> {
         let address = companion

@@ -109,6 +109,8 @@ COMPANION_OPEN_AT_LOGIN=false
 COMPANION_AUTO_DELETE_MARKED=true
 COMPANION_MONITORED_TARGETS=[]
 COMPANION_DISABLED_DISK_IDS=
+# Discos que escanea el motor nuevo (apps/companion), separados por comas; los demás usan el actual.
+COMPANION_NEW_ENGINE_DISK_IDS=
 ```
 
 `WEB_URL` controla qué sitio abre la opción `Abrir VideoCAT`; vacía, abre `SERVER_URL`. `SERVER_URL` es el endpoint real usado por el agente para subir datos.

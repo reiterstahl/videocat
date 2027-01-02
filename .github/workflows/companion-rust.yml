@@ -37,10 +37,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/companion
-      - name: Only two files may write or start programs
+      - name: Only these files may write, start programs or change the catalog
         run: |
-          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core server reader | sort | xargs)
-          test "$allowed" = "core/src/own_folder.rs core/src/process.rs" || { echo "Also in: $allowed" >&2; exit 1; }
+          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core server system engine reader | sort | xargs)
+          test "$allowed" = "core/src/own_folder.rs core/src/process.rs engine/src/clerk.rs server/src/changes.rs server/src/client.rs" || { echo "Also in: $allowed" >&2; exit 1; }
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
@@ -72,6 +72,8 @@ jobs:
         run: node tools/compare.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --keep "$env:RUNNER_TEMP\comparar"
       - name: Compare forecasts with the scans that follow
         run: node tools/forecast.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --sealed
+      - name: Scan with both engines, and break the new one
+        run: node tools/scan.mjs --engine target/release/videocat-engine.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe"
       - name: Put VideoCAT Lector together
         run: node tools/package-reader.mjs target/release/videocat-reader.exe (Get-Command node).Source "$env:RUNNER_TEMP\VideoCAT-Lector"
       - name: Time both engines, as the Lector does

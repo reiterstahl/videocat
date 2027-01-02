@@ -495,6 +495,25 @@ export const trayEnglish: Record<string, string> = {
   "Del disco a la carpeta temporal ({files} archivo(s), {size}): copiar {copy} ({copySpeed}), asegurar en el disco {flush}, verificar {verify} ({verifySpeed}).": "From the drive to the staging folder ({files} file(s), {size}): copy {copy} ({copySpeed}), flush to disk {flush}, verify {verify} ({verifySpeed}).",
   "De la carpeta temporal al destino ({files} archivo(s), {size}): copiar {copy} ({copySpeed}), asegurar en el disco {flush}, verificar {verify} ({verifySpeed}).": "From the staging folder to the destination ({files} file(s), {size}): copy {copy} ({copySpeed}), flush to disk {flush}, verify {verify} ({verifySpeed}).",
 
+  // The new engine (apps/companion/engine)
+  "Escaneo con el motor nuevo (versión {version}).": "Scan with the new engine (version {version}).",
+  "{label}: {what}": "{label}: {what}",
+  "Motor nuevo:": "New engine:",
+  "El motor nuevo falló en {diskName}: {error}. Sigue el motor actual hasta que se reinicie el Companion.": "The new engine failed on {diskName}: {error}. The current engine goes on until the Companion restarts.",
+  "no está {executable}": "{executable} is missing",
+  "terminó con el código {code}": "it ended with code {code}",
+  "El disco se desconectó en medio del escaneo; se retoma cuando vuelva.": "The drive was disconnected in the middle of the scan; it resumes when the drive is back.",
+  "El escaneo se detuvo antes de terminar.": "The scan stopped before the end.",
+  "Motor de escaneo": "Scan engine",
+  "De prueba. Los discos que elijas se escanean con el motor nuevo; los demás, con el actual. El catálogo es el mismo.": "On trial. The drives you choose are scanned with the new engine; the others, with the current one. The catalog is the same.",
+  "Conecta un disco para elegir con qué motor se escanea.": "Connect a drive to choose which engine scans it.",
+  "Disco sin conectar": "Drive not connected",
+  "Motor nuevo en {name}": "New engine on {name}",
+  "Motor nuevo": "New engine",
+  "Motor actual": "Current engine",
+  "«{name}» vuelve al motor actual.": "“{name}” goes back to the current engine.",
+  "«{name}» se escanea con el motor nuevo.": "“{name}” is scanned with the new engine.",
+
   // Settings and drives, from the agent (tray API)
   "{key} es obligatorio.": "{key} is required.",
   "La bandeja del Companion no respondió. Ciérralo desde su menú y vuelve a abrirlo.": "The Companion's tray did not answer. Close it from its menu and open it again.",

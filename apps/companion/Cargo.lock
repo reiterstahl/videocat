@@ -665,6 +665,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "videocat-engine"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "videocat-core",
+ "videocat-server",
+ "videocat-system",
+ "winresource",
+]
+
+[[package]]
 name = "videocat-reader"
 version = "0.2.0"
 dependencies = [
@@ -672,6 +683,7 @@ dependencies = [
  "serde_json",
  "videocat-core",
  "videocat-server",
+ "videocat-system",
  "windows-sys 0.101.0",
  "winresource",
 ]
@@ -686,6 +698,14 @@ dependencies = [
  "serde_json",
  "ureq",
  "videocat-core",
+]
+
+[[package]]
+name = "videocat-system"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

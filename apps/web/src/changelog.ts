@@ -26,6 +26,17 @@ export const changelogProducts: Record<ChangelogProduct, ChangelogItem> = {
 export const changelog: ChangelogEntry[] = [
   {
     product: "companion",
+    version: "0.2.32-beta.1",
+    date: "2027-01-02",
+    prerelease: true,
+    items: [
+      { es: "**Motor de escaneo** nuevo, a prueba: en **Configuración → Avanzado** eliges qué discos lo usan. De fábrica, todos siguen con el actual.", en: "A new **scan engine**, on trial: under **Settings → Advanced** you choose which drives use it. Out of the box, all of them stay with the current one." },
+      { es: "Puedes volver al motor actual cuando quieras, sin que los videos se lean de nuevo.", en: "You can go back to the current engine at any time, without the videos being read again." },
+      { es: "Si el motor nuevo falla, el actual sigue con ese mismo escaneo y **Actividad** lo explica.", en: "If the new engine fails, the current one goes on with that same scan and **Activity** explains it." }
+    ]
+  },
+  {
+    product: "companion",
     version: "0.2.31",
     date: "2027-01-01",
     items: [

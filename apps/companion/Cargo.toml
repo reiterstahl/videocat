@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "server", "reader"]
+members = ["core", "server", "system", "engine", "reader"]
 resolver = "3"
 
 [workspace.package]

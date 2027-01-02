@@ -75,7 +75,7 @@ pub fn context(companion: &Companion, ffmpeg: String, root: Option<&Path>) -> Co
         date: format!("{year}-{month:02}-{day:02} {hour:02}:{minute:02}"),
         companion: companion_version(companion),
         ffmpeg,
-        drive_format: root.and_then(system::volume).map(|volume| volume.format),
+        drive_format: root.and_then(videocat_system::volume).map(|volume| volume.format),
     }
 }
 

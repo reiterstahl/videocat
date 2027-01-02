@@ -19,7 +19,8 @@ use crate::fingerprint;
 use crate::js;
 use crate::own_folder::OwnFolder;
 use crate::process::{self, Failure, Output};
-use crate::text::{bounded_error, bounded_text, compact_error, fill, format_duration, says_any};
+use crate::said;
+use crate::text::{Said, Word, bounded_error, bounded_text, compact_error, format_duration, says_any};
 
 pub const FRAME_COUNT: usize = 15;
 pub const DEFAULT_WIDTH: u32 = 640;
@@ -106,9 +107,11 @@ pub struct Analyzed {
     pub metadata: Option<Metadata>,
     pub thumbnails: Vec<Thumbnail>,
     pub fingerprint: Option<String>,
-    pub log: Vec<(Level, String)>,
+    pub log: Vec<(Level, Said)>,
     pub metadata_time: Duration,
     pub frames_time: Duration,
+    /// Places of the video that were asked for, whatever came out.
+    pub frames_tried: usize,
 }
 
 impl Analyzed {
@@ -138,7 +141,7 @@ impl Analyzed {
         let log: Vec<Value> = self
             .log
             .iter()
-            .map(|(level, text)| json!({ "level": level.name(), "message": text }))
+            .map(|(level, said)| json!({ "level": level.name(), "message": said.to_string() }))
             .collect();
         json!({
             "status": self.status.name(),
@@ -367,8 +370,18 @@ fn metadata_from(raw: Value) -> Metadata {
     }
 }
 
+/// What is wanted from a video besides its metadata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Take {
+    FramesAndFingerprint,
+    /// Its frames are in the catalog already.
+    Fingerprint,
+    Nothing,
+}
+
 /// Reads one video. `folder` receives the frames, named after their kind.
 pub struct Reader<'a> {
+    pub take: Take,
     pub tools: &'a Tools,
     pub folder: &'a OwnFolder,
     pub width: u32,
@@ -379,7 +392,7 @@ struct Job<'a> {
     reader: &'a Reader<'a>,
     source: String,
     label: &'a str,
-    log: Vec<(Level, String)>,
+    log: Vec<(Level, Said)>,
 }
 
 impl Reader<'_> {
@@ -415,31 +428,30 @@ fn blank(status: Status) -> Analyzed {
         log: Vec::new(),
         metadata_time: Duration::ZERO,
         frames_time: Duration::ZERO,
+        frames_tried: 0,
     }
 }
 
 impl Job<'_> {
-    fn say(&mut self, level: Level, template: &str, values: &[(&str, String)]) {
-        self.log.push((level, fill(template, values)));
+    fn say(&mut self, level: Level, said: Said) {
+        self.log.push((level, said));
     }
 
     fn probe(&mut self) -> Result<Result<Metadata, Failure>, Cancelled> {
         const ATTEMPTS: u32 = 3;
         let mut last = Failure::default();
         for attempt in 1..=ATTEMPTS {
-            let numbers = [
-                ("attempt", attempt.to_string()),
-                ("maxAttempts", ATTEMPTS.to_string()),
-                ("label", self.label.to_string()),
-            ];
             if attempt > 1 {
                 let delay = if attempt == 2 { 750 } else { 2000 };
-                let mut values = numbers.to_vec();
-                values.push(("delayMs", delay.to_string()));
                 self.say(
                     Level::Info,
-                    "Reintentando metadatos {attempt}/{maxAttempts} para {label} en {delayMs}ms.",
-                    &values,
+                    said!(
+                        "Reintentando metadatos {attempt}/{maxAttempts} para {label} en {delayMs}ms.",
+                        attempt = attempt,
+                        maxAttempts = ATTEMPTS,
+                        label = self.label,
+                        delayMs = delay
+                    ),
                 );
                 thread::sleep(Duration::from_millis(delay));
             }
@@ -455,8 +467,12 @@ impl Job<'_> {
                     if attempt > 1 {
                         self.say(
                             Level::Info,
-                            "Metadatos recuperados en intento {attempt}/{maxAttempts} para {label}.",
-                            &numbers,
+                            said!(
+                                "Metadatos recuperados en intento {attempt}/{maxAttempts} para {label}.",
+                                attempt = attempt,
+                                maxAttempts = ATTEMPTS,
+                                label = self.label
+                            ),
                         );
                     }
                     return Ok(serde_json::from_str(&output.stdout)
@@ -485,19 +501,28 @@ impl Job<'_> {
             return analyzed;
         }
         analyzed.unreadable = failure.is_unreadable();
-        let label = ("label", self.label.to_string());
         analyzed.error_message = Some(match damaged_reason(&detail) {
             Some(reason) => {
                 self.say(
                     Level::Warn,
-                    "Archivo dañado {label}: {damaged}",
-                    &[label, ("damaged", reason.into())],
+                    said!(
+                        "Archivo dañado {label}: {damaged}",
+                        label = self.label,
+                        damaged = reason
+                    ),
                 );
                 format!("{}\nDetalle: {}", damaged_message(reason), first_units(&detail, 1500))
             }
             None => {
-                let error = ("error", compact_error(&failure.message));
-                self.say(Level::Warn, "Metadatos fallidos para {label}: {error}", &[label, error]);
+                let error = compact_error(&failure.message);
+                self.say(
+                    Level::Warn,
+                    said!(
+                        "Metadatos fallidos para {label}: {error}",
+                        label = self.label,
+                        error = error
+                    ),
+                );
                 detail
             }
         });
@@ -508,7 +533,10 @@ impl Job<'_> {
         let mut analyzed = blank(Status::Scanned);
         let mut hashes = Vec::new();
         let mut after_damage = 0;
-        if let Some(duration) = metadata.duration_seconds {
+        let frames = self.reader.take == Take::FramesAndFingerprint;
+        if let Some(duration) = metadata.duration_seconds
+            && self.reader.take != Take::Nothing
+        {
             let started = Instant::now();
             let places: Vec<(String, f64)> = frame_places().collect();
             let mut outcomes = Vec::new();
@@ -531,6 +559,7 @@ impl Job<'_> {
                     failures += 1;
                     continue;
                 }
+                analyzed.frames_tried += 1;
                 match self.frame(
                     kind,
                     wanted,
@@ -545,11 +574,13 @@ impl Job<'_> {
                         } else {
                             hashes.push((index + 1, frame.hash));
                         }
-                        analyzed.thumbnails.push(Thumbnail {
-                            kind: kind.clone(),
-                            seconds: frame.seconds,
-                            file: self.picture_file(kind),
-                        });
+                        if frames {
+                            analyzed.thumbnails.push(Thumbnail {
+                                kind: kind.clone(),
+                                seconds: frame.seconds,
+                                file: self.picture_file(kind),
+                            });
+                        }
                         missing_in_a_row = 0;
                         outcomes.push(if frame.seconds < wanted {
                             Outcome::Before(frame.seconds)
@@ -574,8 +605,10 @@ impl Job<'_> {
                             0
                         };
                         failures += 1;
-                        analyzed.status = Status::ThumbnailFailed;
-                        analyzed.error_message = Some(bounded_error(&failure.message, 4000, "thumbnail_failed"));
+                        if frames {
+                            analyzed.status = Status::ThumbnailFailed;
+                            analyzed.error_message = Some(bounded_error(&failure.message, 4000, "thumbnail_failed"));
+                        }
                         analyzed.unreadable = failure.is_unreadable();
                         last_failure = Some(failure);
                         if analyzed.unreadable {
@@ -592,30 +625,41 @@ impl Job<'_> {
             let detail = detail.unwrap_or_else(|| "thumbnail_failed".into());
             if let Some(cut) = cut {
                 self.tell_cut(&mut analyzed, cut, duration, &detail);
-            } else if for_good {
+            } else if for_good && frames {
                 self.tell_missing_for_good(&mut analyzed, failures, kinds.contains(&Kind::Damaged), &detail);
-            } else if failures > 0 {
+            } else if failures > 0 && frames {
                 let error = analyzed.error_message.as_deref().unwrap_or_default();
-                let values = [
-                    ("thumbnailFailures", failures.to_string()),
-                    ("length", FRAME_COUNT.to_string()),
-                    ("label", self.label.to_string()),
-                    ("error", compact_error(error)),
-                ];
                 self.say(
                     Level::Warn,
-                    "Miniaturas fallidas {thumbnailFailures}/{length} para {label}: {error}",
-                    &values,
+                    said!(
+                        "Miniaturas fallidas {thumbnailFailures}/{length} para {label}: {error}",
+                        thumbnailFailures = failures,
+                        length = FRAME_COUNT,
+                        label = self.label,
+                        error = compact_error(error)
+                    ),
+                );
+            }
+            if failures > 0 && !frames {
+                self.say(
+                    Level::Warn,
+                    said!(
+                        "Huella visual parcial {length}/{length2} para {label}.",
+                        length = hashes.len(),
+                        length2 = FRAME_COUNT,
+                        label = self.label
+                    ),
                 );
             }
         }
 
         if analyzed.unreadable {
-            let label = [("label", self.label.to_string())];
             self.say(
                 Level::Warn,
-                "Lectura sin respuesta en {label}: se deja el archivo sin intentar el resto de sus fotogramas.",
-                &label,
+                said!(
+                    "Lectura sin respuesta en {label}: se deja el archivo sin intentar el resto de sus fotogramas.",
+                    label = self.label
+                ),
             );
         }
         analyzed.fingerprint = fingerprint::encode(&hashes);
@@ -629,14 +673,20 @@ impl Job<'_> {
     }
 
     fn tell_cut(&mut self, analyzed: &mut Analyzed, cut: f64, duration: f64, detail: &str) {
-        let values = [("cut", format_duration(cut)), ("duration", format_duration(duration))];
-        let reason = fill(
+        let reason = said!(
             "el video se queda sin imagen en {cut}, aunque su cabecera dice que dura {duration}.",
-            &values,
+            cut = format_duration(cut),
+            duration = format_duration(duration)
         );
-        let message = format!("{}\nDetalle: {detail}", damaged_message(&reason));
-        let values = [("label", self.label.to_string()), ("reason", reason)];
-        self.say(Level::Notice, "Video cortado {label}: {reason}", &values);
+        let message = format!("{}\nDetalle: {detail}", damaged_message(&reason.to_string()));
+        self.say(
+            Level::Notice,
+            said!(
+                "Video cortado {label}: {reason}",
+                label = self.label,
+                reason = Word::Said(reason)
+            ),
+        );
         if analyzed.status == Status::ThumbnailFailed {
             analyzed.error_message = Some(message);
         }
@@ -649,16 +699,19 @@ impl Job<'_> {
             (false, 1) => "1 de {total} capturas no existe: el video no tiene imagen en ese punto.",
             (false, _) => "{missing} de {total} capturas no existen: el video no tiene imagen en esos puntos.",
         };
-        let text = fill(
-            template,
-            &[("missing", missing.to_string()), ("total", FRAME_COUNT.to_string())],
-        );
+        let what = Said {
+            text: template,
+            values: vec![("missing", missing.into()), ("total", FRAME_COUNT.into())],
+        };
         let reason = if damaged {
-            damaged_message(&text)
+            damaged_message(&what.to_string())
         } else {
             no_picture_message(missing, FRAME_COUNT)
         };
-        self.log.push((Level::Notice, format!("{}: {text}", self.label)));
+        self.say(
+            Level::Notice,
+            said!("{label}: {what}", label = self.label, what = Word::Said(what)),
+        );
         analyzed.error_message = Some(format!("{reason}\nDetalle: {detail}"));
     }
 
@@ -691,6 +744,12 @@ impl Job<'_> {
             "-i".into(),
             self.source.clone(),
         ]);
+        if self.reader.take != Take::FramesAndFingerprint {
+            args.extend(["-map", "0:v:0", "-frames:v", "1", "-vf", "scale=9:8,format=gray"].map(String::from));
+            args.extend(["-f", "rawvideo"].map(String::from));
+            args.push(self.gray_file(kind).to_string_lossy().into_owned());
+            return self.run_ffmpeg(&args);
+        }
         args.push("-filter_complex".into());
         args.push(format!(
             "[0:v:0]split=2[thumbsrc][hashsrc];[thumbsrc]scale='min({},iw)':-2[thumb];[hashsrc]{}scale=9:8,format=gray[hash]",
@@ -701,9 +760,13 @@ impl Job<'_> {
         args.push(self.picture_file(kind).to_string_lossy().into_owned());
         args.extend(["-map", "[hash]", "-frames:v", "1", "-f", "rawvideo"].map(String::from));
         args.push(self.gray_file(kind).to_string_lossy().into_owned());
+        self.run_ffmpeg(&args)
+    }
+
+    fn run_ffmpeg(&self, args: &[String]) -> Result<Result<Output, Failure>, Cancelled> {
         process::run(
             &self.reader.tools.ffmpeg,
-            &args,
+            args,
             10 * MEGABYTE,
             READ_LIMIT,
             self.reader.cancel,
@@ -725,11 +788,12 @@ impl Job<'_> {
     }
 
     fn tell_recovered(&mut self, seconds: f64) {
-        let values = [("timestampSeconds", js::to_fixed(seconds, 1))];
         self.say(
             Level::Info,
-            "Fotograma recuperado en posicion alternativa ({timestampSeconds}s).",
-            &values,
+            said!(
+                "Fotograma recuperado en posicion alternativa ({timestampSeconds}s).",
+                timestampSeconds = js::to_fixed(seconds, 1)
+            ),
         );
     }
 
@@ -773,7 +837,9 @@ impl Job<'_> {
             }
             // FFmpeg calls the read failed when most of it was damaged, even if it reached a picture.
             let reached = || fs::metadata(self.gray_file(kind)).is_ok_and(|file| file.len() == 72);
-            if attempt == 0 && slot.until.is_some() && went_on && reached() {
+            // Without frames to make, the fingerprint has no use for a picture from after the damage.
+            let frames = self.reader.take == Take::FramesAndFingerprint;
+            if frames && attempt == 0 && slot.until.is_some() && went_on && reached() {
                 match self.past_damage(kind, first)? {
                     Ok(picture) => picture_back = picture,
                     Err(failure) if failure.is_unreadable() || failure.missing_tool => {
