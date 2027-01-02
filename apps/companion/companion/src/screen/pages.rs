@@ -13,16 +13,19 @@ use webview2_com::{
     NavigationStartingEventHandler, NewWindowRequestedEventHandler, PermissionRequestedEventHandler,
     ProcessFailedEventHandler, take_pwstr,
 };
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
-use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject, FillRect, HDC, InvalidateRect, UpdateWindow};
+use windows::Win32::Graphics::Gdi::{
+    CreateSolidBrush, DeleteObject, FillRect, GetMonitorInfoW, HDC, InvalidateRect, MONITOR_DEFAULTTONEAREST,
+    MONITORINFO, MonitorFromPoint, UpdateWindow,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
     SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON,
 };
-use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow};
+use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Interface, PCWSTR, PWSTR, w};
 
@@ -119,7 +122,32 @@ fn create(page: Page) -> Option<HWND> {
         Page::Activity => w!("VideoCAT Actividad"),
     };
     unsafe {
-        let dpi = GetDpiForSystem();
+        let module = GetModuleHandleW(None).ok()?.into();
+        // On the screen where the user is, in the middle of what the taskbar leaves free.
+        let mut mouse = POINT::default();
+        let _ = GetCursorPos(&mut mouse);
+        let mut screen = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..MONITORINFO::default()
+        };
+        let _ = GetMonitorInfoW(MonitorFromPoint(mouse, MONITOR_DEFAULTTONEAREST), &mut screen);
+        let free = screen.rcWork;
+        let window = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            CLASS,
+            title,
+            WS_OVERLAPPEDWINDOW,
+            free.left,
+            free.top,
+            100,
+            100,
+            None,
+            None,
+            Some(module),
+            None,
+        )
+        .ok()?;
+        let dpi = GetDpiForWindow(window);
         let (width, height) = scaled(size(page), dpi);
         let mut whole = RECT {
             left: 0,
@@ -128,23 +156,11 @@ fn create(page: Page) -> Option<HWND> {
             bottom: height,
         };
         let _ = AdjustWindowRectExForDpi(&mut whole, WS_OVERLAPPEDWINDOW, false, WINDOW_EX_STYLE(0), dpi);
-        let (width, height) = (whole.right - whole.left, whole.bottom - whole.top);
-        let module = GetModuleHandleW(None).ok()?.into();
-        let window = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            CLASS,
-            title,
-            WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            width,
-            height,
-            None,
-            None,
-            Some(module),
-            None,
-        )
-        .ok()?;
+        let width = (whole.right - whole.left).min(free.right - free.left);
+        let height = (whole.bottom - whole.top).min(free.bottom - free.top);
+        let left = free.left + (free.right - free.left - width) / 2;
+        let top = free.top + (free.bottom - free.top - height) / 2;
+        let _ = SetWindowPos(window, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
         // The page has its own header: the bar above it only has the buttons.
         let quiet = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON;
         let options = WTA_OPTIONS {
@@ -451,8 +467,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wide: WPARAM, lo
             WM_GETMINMAXINFO => {
                 if let Some(page) = with_window(window, |open| Some(open.page)) {
                     let (width, height) = scaled(smallest(page), GetDpiForWindow(window));
-                    (*(long.0 as *mut MINMAXINFO)).ptMinTrackSize =
-                        windows::Win32::Foundation::POINT { x: width, y: height };
+                    (*(long.0 as *mut MINMAXINFO)).ptMinTrackSize = POINT { x: width, y: height };
                 }
             }
             WM_DPICHANGED => {

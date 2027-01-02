@@ -194,11 +194,20 @@ try {
   await until("el ícono vuelve con Explorer", () => hand("icon"), 40);
   expect("el ícono vuelve cuando Explorer se reinicia", true);
 
-  const last = under(one.child.pid).map(({ ProcessId }) => ProcessId);
+  // The browser it opened for the user is not its own: that one stays.
+  const list = processes();
+  const browser = new Set(list.filter(({ Name, ParentProcessId }) => Name === "msedge.exe" && ParentProcessId === one.child.pid).flatMap((one) => [one, ...under(one.ProcessId, list)]).map(({ ProcessId }) => ProcessId));
+  const last = under(one.child.pid, list).filter(({ ProcessId }) => !browser.has(ProcessId));
   expect("un clic en «Salir»", await hand("choose", "Salir"));
   expect("termina bien", await Promise.race([one.closed, pause(10_000)]) === 0);
-  await until("no queda nada suyo", () => !processes().some(({ ProcessId }) => last.includes(ProcessId)), 15);
-  expect("no deja el ícono ni procesos", !(await hand("running")));
+  const left = () => {
+    const list = processes();
+    return last.filter((was) => list.some(({ ProcessId, Name }) => ProcessId === was.ProcessId && Name === was.Name)).map(({ Name }) => Name);
+  };
+  await until("no queda nada suyo", () => left().length === 0, 10).catch(() => undefined);
+  expect("no deja el ícono ni procesos", !(await hand("running")) && left().length === 0, left());
+  expect("el navegador que abrió sigue abierto", browser.size === 0 || processes().some(({ ProcessId }) => browser.has(ProcessId)));
+  say(`     suyos al salir: ${[...new Set(last.map(({ Name }) => Name))].join(", ")}`);
 
   // Without WebView2 it says so and goes on.
   fs.mkdirSync(path.join(work, "sin-webview2"));

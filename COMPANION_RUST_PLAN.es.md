@@ -124,7 +124,7 @@ Primera función real, dentro del Companion instalado (beta). **Escribe en el ca
 
 **Lista cuando:** ningún disco se vuelve a escanear entero sin motivo, no aparecen videos «faltantes» falsos y el catálogo queda igual al volver al motor actual.
 
-**Estado (2027-01-02):** el motor está escrito y se elige disco por disco en *Configuración → Avanzado*. En las pruebas, los dos motores escanean el mismo disco y mandan y anotan lo mismo en 14 escaneos seguidos y con los 22 videos raros de la colección; también se prueba que el nuevo aguante un cierre forzado, un disco desconectado, el servidor caído y un archivo que no responde. Falta la beta y las dos semanas en la PC.
+**Estado (2027-01-02):** el motor está escrito y se elige disco por disco en *Configuración → Avanzado*. En las pruebas, los dos motores escanean el mismo disco y mandan y anotan lo mismo en 14 escaneos seguidos y con los 22 videos raros de la colección; también se prueba que el nuevo aguante un cierre forzado, un disco desconectado, el servidor caído y un archivo que no responde. En la PC, con la beta 0.2.32-beta.1, escaneó dos discos reales sin diferencias: sin cambios, con videos nuevos y con archivos renombrados. Con eso se sigue adelante sin esperar las dos semanas; el motor nuevo queda en uso mientras tanto.
 
 ### Etapa 4 · Bandeja y ventanas: se va Electron
 

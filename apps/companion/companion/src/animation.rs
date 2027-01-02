@@ -97,4 +97,22 @@ mod tests {
             );
         }
     }
+
+    /// The current Companion's icon.ico has no white outline: nothing would move, nor be seen in the dark.
+    #[test]
+    fn the_programs_icon_has_an_outline_to_colour() {
+        let icon = include_bytes!("../icon.ico");
+        let number = |at: usize| u32::from_le_bytes(icon[at..at + 4].try_into().unwrap()) as usize;
+        let sizes = (0..usize::from(icon[4])).map(|index| 6 + index * 16);
+        for entry in sizes.filter(|entry| (16..=40).contains(&icon[*entry])) {
+            let size = usize::from(icon[entry]);
+            let start = number(entry + 12) + 40;
+            let picture = &icon[start..start + size * size * 4];
+            for frame in frames(picture, size, [0xfc, 0x61, 0x21]) {
+                let pairs = frame.as_chunks::<4>().0.iter().zip(picture.as_chunks::<4>().0);
+                let changed = pairs.filter(|(is, was)| is != was).count();
+                assert!(changed >= size / 2, "{size}: {changed}");
+            }
+        }
+    }
 }

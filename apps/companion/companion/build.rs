@@ -3,12 +3,15 @@
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=icon.ico");
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }
     let mut resource = winresource::WindowsResource::new();
     resource
-        .set_icon("../../agent-windows/build/icon.ico")
+        // build/icon.png of the current Companion, in several sizes. Its icon.ico has no white
+        // outline: it cannot be seen on a dark taskbar, and the animation has nothing to colour.
+        .set_icon("icon.ico")
         .set("ProductName", "VideoCAT Companion")
         .set("FileDescription", "VideoCAT Companion")
         .set_manifest(
