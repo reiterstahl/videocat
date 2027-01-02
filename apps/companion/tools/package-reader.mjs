@@ -56,17 +56,20 @@ fs.writeFileSync(path.join(output, "LICENCIAS.txt"), windowsText([
 ].join(`\n\n${"=".repeat(80)}\n\n`)));
 fs.writeFileSync(path.join(output, "LEEME.txt"), windowsText(`VideoCAT Lector
 
-Compara el motor nuevo del Companion con el que tienes instalado. Solo lee: lo único que escribe son
-sus informes y sus capturas temporales, dentro de esta carpeta.
+Prueba el motor nuevo del Companion sin tocar nada: lo único que escribe son sus informes, sus
+pronósticos y sus capturas temporales, dentro de esta carpeta.
 
 1. Extrae todo el zip en una carpeta de tu PC, no en un disco de videos.
 2. Abre «VideoCAT Lector.exe». Como no está firmado, Windows puede avisar: «Más información» y
    «Ejecutar de todas formas».
-3. Elige un disco y pulsa «Revisar disco».
-4. «Copiar informe» copia el resultado sin nombres de discos, carpetas ni videos. El archivo
+3. Elige un disco y pulsa «Pronosticar escaneo»: dice qué haría el Companion si escaneara ahora.
+4. Cuando el Companion termine un escaneo de ese disco, pulsa «Comprobar pronóstico».
+5. «Revisar disco» compara lo anotado y lee una muestra de videos con los dos motores.
+6. «Copiar informe» copia el resultado sin nombres de discos, carpetas ni videos. El archivo
    «… con nombres.txt» de la carpeta «informes» es solo para ti.
 
-Usa el FFmpeg y lo anotado por el Companion instalado. No se conecta a internet ni a tu servidor.
+Usa el FFmpeg, la configuración, la credencial y lo anotado por el Companion instalado, sin cambiarlos.
+Solo se conecta a tu servidor de VideoCAT, y solo para hacerle tres consultas al pronosticar.
 Para quitarlo, borra esta carpeta.
 `));
 console.log(`${libraries.length} bibliotecas; ${output}`);

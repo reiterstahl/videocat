@@ -74,6 +74,34 @@ pub fn json_number(value: f64) -> Value {
     }
 }
 
+/// `new Date(text).getTime()` for what `toISOString` writes, which is how the server tells dates.
+pub fn date_ms(text: &str) -> Option<f64> {
+    let (date, time) = text.strip_suffix('Z')?.split_once('T')?;
+    let (time, thousandths) = time.split_once('.')?;
+    let numbers = |text: &str, mark: char| -> Option<[i64; 3]> {
+        let parts: Option<Vec<i64>> = text.split(mark).map(|part| part.parse().ok()).collect();
+        parts?.try_into().ok()
+    };
+    if thousandths.len() != 3 {
+        return None;
+    }
+    let ([year, month, day], [hour, minute, second]) = (numbers(date, '-')?, numbers(time, ':')?);
+    if !(1..=12).contains(&month) {
+        return None;
+    }
+    // Days since 1970, counting years from March so that a leap day is the last one.
+    let (year, month) = if month > 2 {
+        (year, month - 3)
+    } else {
+        (year - 1, month + 9)
+    };
+    let days =
+        year * 365 + year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400) + (month * 153 + 2) / 5 + day
+            - 719_469;
+    let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second;
+    Some((seconds * 1000 + thousandths.parse::<i64>().ok()?) as f64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +131,22 @@ mod tests {
         assert_eq!(number_from_str("1e3"), 1000.0);
         assert_eq!(number_or_none(Some(&Value::from("0"))), None);
         assert_eq!(number_or_none(None), None);
+    }
+    #[test]
+    fn reads_the_servers_dates() {
+        // Checked in Node: new Date(text).getTime()
+        for (text, ms) in [
+            ("1970-01-01T00:00:00.000Z", 0.0),
+            ("2024-02-29T23:59:59.999Z", 1_709_251_199_999.0),
+            ("2023-11-14T22:13:20.124Z", 1_700_000_000_124.0),
+            ("2000-03-01T00:00:00.000Z", 951_868_800_000.0),
+            ("1969-12-31T23:59:59.999Z", -1.0),
+            ("2106-02-07T06:28:15.500Z", 4_294_967_295_500.0),
+        ] {
+            assert_eq!(date_ms(text), Some(ms), "{text}");
+        }
+        for text in ["", "2024-02-29", "2024-02-29T23:59:59Z", "x-01-01T00:00:00.000Z"] {
+            assert_eq!(date_ms(text), None, "{text}");
+        }
     }
 }

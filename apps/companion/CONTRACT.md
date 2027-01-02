@@ -39,4 +39,6 @@ The server does not change while the Companion is rebuilt, so this is fixed. The
 | `GET /api/agent/disks/:id/delete-queue` | Videos marked to delete | No | 7 |
 | `POST /api/agent/files/:id/deletion-result` | Deleted, missing or refused | Catalog | 7 |
 
+In stage 2, a drive is asked for by its marker's `diskId`, which the server also takes as an identifier; `register-disk` is what gives its own, and that one changes the catalog. `404` "Disk not found" means that the server does not know the drive yet.
+
 "Changes something" was read in the server's own code: asking is not always harmless.

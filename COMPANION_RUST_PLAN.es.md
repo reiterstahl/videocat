@@ -2,7 +2,7 @@
 
 Plan para rehacer el Companion de Windows entero en Rust, **empezando por algo que solo lee** y sumando de a una función. Reemplaza las fases 2 a 5 de [COMPANION_TAURI_PLAN.es.md](COMPANION_TAURI_PLAN.es.md); las fases 0, 1a y 1b siguen sirviendo.
 
-Escrito el 2026-12-31 sobre la 0.2.31-beta.2. **Estado: aprobado el 2026-12-31; en marcha las etapas 0 y 1.**
+Escrito el 2026-12-31 sobre la 0.2.31-beta.2. **Estado: aprobado el 2026-12-31; hechas las etapas 0 y 1; en marcha la 2.**
 
 ## En corto
 
@@ -96,7 +96,7 @@ Un `.zip` que se descomprime y se abre: **sin instalar, sin red y sin permisos d
 
 **Lista cuando:** en un disco completo coinciden todos los videos, tamaños y fechas, y en la muestra los metadatos y las huellas son idénticos.
 
-**Estado (2027-01-01):** programa escrito, probado con Wine y armado en GitHub; falta la prueba con discos reales.
+**Estado (2027-01-01):** hecha. Dos discos reales completos coincidieron, y en otro con sectores dañados el Lector distinguió lo que el escaneo todavía no había terminado.
 
 ### Etapa 2 · Lector conectado
 
@@ -106,7 +106,11 @@ El mismo programa, con pedidos al servidor que **solo consultan**: el índice de
 - Lee la credencial actual sin modificarla (la cifró Electron con DPAPI). Así se prueba temprano la parte más delicada de la etapa 4. Está junto al `.env`, en `%APPDATA%\@videocat\agent-windows` (Electron usa el nombre del paquete, no el del producto).
 - La lista de direcciones permitidas está escrita en el código; cualquier otra se rechaza.
 
+**Prueba en la PC:** con el disco conectado, «Pronosticar escaneo»; dejar que el Companion lo escanee; «Comprobar pronóstico». Para los videos nuevos y la carpeta renombrada conviene pausar el disco antes del cambio y reanudarlo después de pronosticar, así el Companion no se adelanta.
+
 **Lista cuando:** su pronóstico coincide con lo que hace el Companion actual en el escaneo siguiente, en tres escaneos: sin cambios, con videos nuevos y con una carpeta renombrada.
+
+**Estado (2027-01-02):** programa escrito. `tools/forecast.mjs` compara 13 pronósticos con lo que después hace el Companion actual, y coinciden todos. Falta la prueba en Windows y con un disco real.
 
 ### Etapa 3 · Escaneo de verdad
 

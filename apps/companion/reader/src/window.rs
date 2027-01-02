@@ -10,6 +10,7 @@ use std::thread;
 use videocat_core::cancel::Cancel;
 use videocat_core::config::Companion;
 use videocat_core::drives::{self, Target};
+use videocat_core::own_folder::OwnFolder;
 use videocat_core::state::State;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
@@ -28,6 +29,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use crate::forecast::{self, Step, Told};
 use crate::reference::Reference;
 use crate::report::{shareable, with_names};
 use crate::review::{Progress, Readers, Reviewed, review_drive, review_file};
@@ -42,24 +44,32 @@ const COPY: i32 = 5;
 const FOLDER: i32 = 6;
 const SAMPLE: i32 = 7;
 const REFRESH: i32 = 8;
+const FORECAST: i32 = 9;
+const CHECK: i32 = 10;
 /// The other thread changed something in [`Shared`].
 const WM_NEWS: u32 = WM_APP + 1;
 
 /// A label that ends in "…" when it does not fit; missing from windows-sys.
 const SS_ENDELLIPSIS: u32 = 0x4000;
 
-const WELCOME: &str = "El Lector compara el motor nuevo del Companion con el que tienes instalado.
+const WELCOME: &str = "El Lector prueba el motor nuevo del Companion sin tocar nada. Elige un disco y:
 
-1. Elige un disco y pulsa «Revisar disco». Recorre todos los videos, sin abrirlos, y mira si coinciden
-   con lo que el Companion tiene anotado.
-2. Después lee una muestra con los dos motores y compara datos, capturas y huellas.
-3. «Copiar informe» copia el resultado sin nombres de discos, carpetas ni videos.
+PRONOSTICAR ESCANEO
+   Le pregunta a tu servidor qué tiene de ese disco, lo recorre sin abrir los videos y dice qué haría un
+   escaneo: cuántos nuevos, cuántos movidos de carpeta, cuántos por releer.
+   Cuando el Companion termine su próximo escaneo, «Comprobar pronóstico» dice si acertó.
 
-Solo lee. Lo único que escribe son sus informes y sus capturas temporales, en su propia carpeta.
+REVISAR DISCO
+   Compara el disco con lo que el Companion tiene anotado y lee una muestra con los dos motores.
+
+«Copiar informe» copia el resultado sin nombres de discos, carpetas ni videos.
+
+Solo lee. Lo único que escribe son sus informes, sus pronósticos y sus capturas temporales, en su propia
+carpeta. Al servidor solo le hace consultas, con la credencial del Companion instalado.
 Puedes seguir usando el Companion; si hay un traslado en curso, mejor espera a que termine.";
 
 const WIDTH: i32 = 760;
-const HEIGHT: i32 = 640;
+const HEIGHT: i32 = 680;
 const MARGIN: i32 = 16;
 const SAMPLES: [(&str, usize); 4] = [
     ("10 videos", 10),
@@ -82,7 +92,7 @@ struct Window {
     handle: HWND,
     drives: HWND,
     sample: HWND,
-    buttons: [(i32, HWND); 6],
+    buttons: [(i32, HWND); 8],
     status: HWND,
     bar: HWND,
     report: HWND,
@@ -175,7 +185,7 @@ impl Window {
                 shared.status = match (companion.settings.is_some(), found.is_empty()) {
                     (false, _) => "No encontré el Companion instalado en esta cuenta de Windows.".into(),
                     (true, true) => "No hay discos de VideoCAT conectados. Conecta uno y pulsa «Buscar discos».".into(),
-                    (true, false) => "Elige un disco y pulsa «Revisar disco». El Lector solo lee.".into(),
+                    (true, false) => "Elige un disco. El Lector solo lee.".into(),
                 };
                 shared.drives = Some(found);
             });
@@ -197,7 +207,7 @@ impl Window {
         });
         thread::spawn(move || {
             // Whatever happens, the window gets its buttons back.
-            let outcome = std::panic::catch_unwind(|| review(&work, &companion, &cancel, &news));
+            let outcome = std::panic::catch_unwind(|| work_on(&work, &companion, &cancel, &news));
             let outcome = outcome.unwrap_or_else(|_| Err("El Lector tuvo un error inesperado.".into()));
             news.tell(|shared| {
                 shared.working = false;
@@ -223,6 +233,16 @@ impl Window {
                 let sample = unsafe { SendMessageW(self.sample, CB_GETCURSEL, 0, 0) };
                 let sample = SAMPLES[usize::try_from(sample).unwrap_or(1)].1;
                 self.start(Work::Drive(target, sample));
+            }
+            FORECAST | CHECK => {
+                let Some(target) = self.chosen().cloned() else {
+                    return set_text(self.status, "Elige un disco de la lista.");
+                };
+                self.start(if id == FORECAST {
+                    Work::Forecast(target)
+                } else {
+                    Work::Check(target)
+                });
             }
             STOP => {
                 self.cancel.cancel();
@@ -266,6 +286,8 @@ impl Window {
         for (id, enabled) in [
             (REFRESH, !working),
             (REVIEW, !working && !self.targets.is_empty()),
+            (FORECAST, !working && !self.targets.is_empty()),
+            (CHECK, !working && !self.targets.is_empty()),
             (REVIEW_FILE, !working),
             (STOP, working),
             (COPY, !self.report_text.is_empty()),
@@ -283,18 +305,54 @@ impl Window {
 enum Work {
     Drive(Target, usize),
     File(PathBuf),
+    Forecast(Target),
+    Check(Target),
 }
 
-fn review(work: &Work, companion: &Companion, cancel: &Cancel, news: &News) -> Result<String, String> {
+/// Does what was asked and keeps both reports. Gives the one without names.
+fn work_on(work: &Work, companion: &Companion, cancel: &Cancel, news: &News) -> Result<String, String> {
     let root: &Path = match work {
-        Work::Drive(target, _) => &target.root,
+        Work::Drive(target, _) | Work::Forecast(target) | Work::Check(target) => &target.root,
         Work::File(file) => file.ancestors().last().unwrap_or(file),
     };
-    if setup::is_inside(&setup::program_folder(), root) && matches!(work, Work::Drive(..)) {
+    if !matches!(work, Work::File(_)) && setup::is_inside(&setup::program_folder(), root) {
         return Err("El Lector está dentro del disco que quieres revisar. Descomprímelo en otro disco.".into());
     }
-    let own = |name| setup::own_folder(name).map_err(|error| format!("No se pudo escribir junto al Lector: {error}"));
-    let (temporary, reports) = (own("temporal")?, own("informes")?);
+    let told = match work {
+        Work::Drive(..) | Work::File(_) => review(work, root, companion, cancel, news)?,
+        Work::Forecast(target) => {
+            let mut progress = |step: Step| {
+                news.tell(|shared| {
+                    shared.status = match step {
+                        Step::Asking => "Preguntando al servidor qué tiene de este disco…".into(),
+                        Step::Walking(videos) => format!("Recorriendo el disco: {videos} videos…"),
+                    }
+                });
+            };
+            let context = setup::context(companion, String::new(), None);
+            forecast::run(companion, target, &own("pronosticos")?, &context, cancel, &mut progress)?
+        }
+        Work::Check(target) => {
+            let context = setup::context(companion, String::new(), None);
+            forecast::check(companion, target, &own("pronosticos")?, &context, cancel)?
+        }
+    };
+    let reports = own("informes")?;
+    let [year, month, day, hour, minute, second] = setup::date();
+    let name = format!("{year}-{month:02}-{day:02} {hour:02}-{minute:02}-{second:02}");
+    let saved = reports
+        .write(&format!("{name} informe.txt"), &told.share)
+        .and_then(|_| reports.write(&format!("{name} con nombres.txt"), &told.names));
+    saved.map_err(|error| format!("No se pudo guardar el informe: {error}"))?;
+    Ok(told.share)
+}
+
+fn own(name: &str) -> Result<OwnFolder, String> {
+    setup::own_folder(name).map_err(|error| format!("No se pudo escribir junto al Lector: {error}"))
+}
+
+fn review(work: &Work, root: &Path, companion: &Companion, cancel: &Cancel, news: &News) -> Result<Told, String> {
+    let temporary = own("temporal")?;
     let Some((tools, version)) = setup::tools(companion) else {
         return Err("No encontré FFmpeg: instala el Companion o revisa su configuración.".into());
     };
@@ -323,15 +381,12 @@ fn review(work: &Work, companion: &Companion, cancel: &Cancel, news: &News) -> R
             &mut progress,
         ),
         Work::File(file) => review_file(file, readers, &mut progress),
+        Work::Forecast(_) | Work::Check(_) => unreachable!("they read no video"),
     };
-    let text = shareable(&setup::context(companion, version, Some(root)), &reviewed);
-    let [year, month, day, hour, minute, second] = setup::date();
-    let name = format!("{year}-{month:02}-{day:02} {hour:02}-{minute:02}-{second:02}");
-    let saved = reports
-        .write(&format!("{name} informe.txt"), &text)
-        .and_then(|_| reports.write(&format!("{name} con nombres.txt"), &with_names(&reviewed)));
-    saved.map_err(|error| format!("No se pudo guardar el informe: {error}"))?;
-    Ok(text)
+    Ok(Told {
+        share: shareable(&setup::context(companion, version, Some(root)), &reviewed),
+        names: with_names(&reviewed),
+    })
 }
 
 fn choose_video(owner: HWND) -> Option<PathBuf> {
@@ -525,36 +580,26 @@ pub fn run() {
         let refresh = push("Buscar discos", REFRESH, WIDTH - MARGIN - 120, 8, 120);
         let list_style = WS_TABSTOP | WS_BORDER | WS_VSCROLL | LBS_NOTIFY as u32 | LBS_NOINTEGRALHEIGHT as u32;
         let drives = control(list.as_ptr(), "", list_style, DRIVES, [MARGIN, 42, inner, 104]);
+        let forecast = push("Pronosticar escaneo", FORECAST, MARGIN, 156, 150);
+        let check = push("Comprobar pronóstico", CHECK, MARGIN + 158, 156, 160);
         control(
             label.as_ptr(),
             "Videos para leer con los dos motores:",
             0,
             0,
-            [MARGIN, 162, 230, 18],
+            [MARGIN, 202, 230, 18],
         );
         let combo_style = WS_TABSTOP | CBS_DROPDOWNLIST as u32;
-        let sample = control(combo.as_ptr(), "", combo_style, SAMPLE, [MARGIN + 232, 158, 120, 200]);
+        let sample = control(combo.as_ptr(), "", combo_style, SAMPLE, [MARGIN + 232, 198, 120, 200]);
         for (text, _) in SAMPLES {
             SendMessageW(sample, CB_ADDSTRING, 0, wide(text).as_ptr() as LPARAM);
         }
         SendMessageW(sample, CB_SETCURSEL, 1, 0);
         let stop = push("Detener", STOP, WIDTH - MARGIN - 80, 156, 80);
-        let review_file = push(
-            "Revisar un video…",
-            REVIEW_FILE,
-            WIDTH - MARGIN - 80 - 8 - 130,
-            156,
-            130,
-        );
-        let review = push(
-            "Revisar disco",
-            REVIEW,
-            WIDTH - MARGIN - 80 - 8 - 130 - 8 - 110,
-            156,
-            110,
-        );
-        let status = control(label.as_ptr(), "", SS_ENDELLIPSIS, 0, [MARGIN, 198, inner, 18]);
-        let bar = control(PROGRESS_CLASSW, "", 0, 0, [MARGIN, 222, inner, 8]);
+        let review_file = push("Revisar un video…", REVIEW_FILE, WIDTH - MARGIN - 130, 196, 130);
+        let review = push("Revisar disco", REVIEW, WIDTH - MARGIN - 130 - 8 - 110, 196, 110);
+        let status = control(label.as_ptr(), "", SS_ENDELLIPSIS, 0, [MARGIN, 238, inner, 18]);
+        let bar = control(PROGRESS_CLASSW, "", 0, 0, [MARGIN, 262, inner, 8]);
         SendMessageW(bar, PBM_SETRANGE32, 0, 1000);
         let edit_style =
             WS_TABSTOP | WS_BORDER | WS_VSCROLL | WS_HSCROLL | (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32;
@@ -563,7 +608,7 @@ pub fn run() {
             "",
             edit_style,
             0,
-            [MARGIN, 244, inner, HEIGHT - 244 - 58],
+            [MARGIN, 284, inner, HEIGHT - 284 - 58],
         );
         set_text(report, &WELCOME.replace('\n', "\r\n"));
         let copy = push("Copiar informe", COPY, MARGIN, HEIGHT - 44, 130);
@@ -573,7 +618,7 @@ pub fn run() {
             handle,
             drives,
             sample,
-            buttons: [refresh, review, review_file, stop, copy, folder],
+            buttons: [refresh, forecast, check, review, review_file, stop, copy, folder],
             status,
             bar,
             report,

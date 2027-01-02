@@ -1,16 +1,17 @@
 [workspace]
-members = ["core", "reader"]
+members = ["core", "server", "reader"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
+indexmap = "2.15"
 regex-lite = "0.1"
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 
 [workspace.lints.rust]
 unused_must_use = "deny"

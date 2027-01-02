@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use indexmap::IndexMap;
 use serde_json::Value;
 
 /// A file whose reading stopped answering is left alone this long.
@@ -19,7 +20,8 @@ pub struct Recorded {
 
 #[derive(Debug, Clone, Default)]
 pub struct State {
-    pub completed: HashMap<String, Recorded>,
+    /// In the file's order, which settles ties between moved files.
+    pub completed: IndexMap<String, Recorded>,
     /// When each file at risk was noted, in milliseconds.
     pub risky: HashMap<String, f64>,
     pub scanned: Scanned,

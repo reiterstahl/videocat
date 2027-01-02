@@ -16,7 +16,7 @@ const VIDEO_EXTENSIONS: [&str; 10] = [
 const SKIPPED_FOLDERS: [&str; 2] = ["$recycle.bin", "system volume information"];
 
 /// One file's size and times.
-const STAT_LIMIT: Duration = Duration::from_secs(30);
+pub const STAT_LIMIT: Duration = Duration::from_secs(30);
 /// One folder's list: a huge one on a drive that has to spin up is slow without failing.
 const FOLDER_LIMIT: Duration = Duration::from_secs(120);
 
@@ -72,6 +72,8 @@ pub struct Issue {
     pub relative: String,
     pub problem: Problem,
     pub detail: String,
+    /// A whole folder, not one video.
+    pub folder: bool,
 }
 
 fn to_ms(seconds: i64, nanoseconds: i64) -> f64 {
@@ -118,6 +120,22 @@ pub fn stamp(path: &Path) -> io::Result<Stamp> {
         modified_ms,
         created_ms,
     })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    There,
+    Gone,
+    /// Any other answer: not enough to say that a file left.
+    Unclear,
+}
+
+pub fn presence(path: &Path) -> Presence {
+    match fs::metadata(system_path(path)) {
+        Ok(_) => Presence::There,
+        Err(error) if error.kind() == ErrorKind::NotFound => Presence::Gone,
+        Err(_) => Presence::Unclear,
+    }
 }
 
 fn problem_of(error: &io::Error) -> Problem {
@@ -197,64 +215,65 @@ pub fn walk(
         "." => (root.to_path_buf(), String::new()),
         inside => (root.join(inside), inside.replace('\\', "/")),
     };
-    let mut folders = vec![(start, start_relative)];
-    while let Some((folder, relative)) = folders.pop() {
-        let listed = {
-            let folder = folder.clone();
-            patience.within(FOLDER_LIMIT, move || list(&folder))?
-        };
-        let entries = match listed {
-            Some(Ok(entries)) => entries,
-            Some(Err(error)) => {
-                visitor.issue(Issue {
+    // Each folder's files and folders in the order the system gives them, entering each folder where it
+    // comes: the current engine's order, which settles ties between moved files.
+    let mut open: Vec<(PathBuf, String, std::vec::IntoIter<Entry>)> = Vec::new();
+    let mut entering = Some((start, start_relative));
+    loop {
+        if let Some((folder, relative)) = entering.take() {
+            let listed = {
+                let folder = folder.clone();
+                patience.within(FOLDER_LIMIT, move || list(&folder))?
+            };
+            match listed {
+                Some(Ok(entries)) => open.push((folder, relative, entries.into_iter())),
+                Some(Err(error)) => visitor.issue(Issue {
                     relative,
                     problem: problem_of(&error),
                     detail: error.to_string(),
-                });
-                continue;
-            }
-            None => {
-                visitor.issue(Issue {
+                    folder: true,
+                }),
+                None => visitor.issue(Issue {
                     relative,
                     problem: Problem::NoAnswer,
                     detail: String::new(),
-                });
-                continue;
+                    folder: true,
+                }),
             }
+        }
+        let Some((folder, relative, entries)) = open.last_mut() else {
+            return Ok(());
         };
-        for entry in entries {
-            match entry {
-                Entry::Folder(name) => folders.push((folder.join(&name), join(&relative, &name))),
-                Entry::Video(name) => {
-                    let found = Found {
-                        relative: join(&relative, &name),
-                        path: folder.join(&name),
-                    };
-                    if !visitor.wants(&found.relative) {
-                        continue;
-                    }
-                    let path = found.path.clone();
-                    match patience.within(STAT_LIMIT, move || stamp(&path))? {
-                        Some(Ok(stamp)) => visitor.video(found, stamp),
-                        Some(Err(error)) => {
-                            let problem = problem_of(&error);
-                            visitor.issue(Issue {
-                                relative: found.relative,
-                                problem,
-                                detail: error.to_string(),
-                            });
-                        }
-                        None => visitor.issue(Issue {
-                            relative: found.relative,
-                            problem: Problem::NoAnswer,
-                            detail: String::new(),
-                        }),
-                    }
+        match entries.next() {
+            None => drop(open.pop()),
+            Some(Entry::Folder(name)) => entering = Some((folder.join(&name), join(relative, &name))),
+            Some(Entry::Video(name)) => {
+                let found = Found {
+                    relative: join(relative, &name),
+                    path: folder.join(&name),
+                };
+                if !visitor.wants(&found.relative) {
+                    continue;
+                }
+                let path = found.path.clone();
+                match patience.within(STAT_LIMIT, move || stamp(&path))? {
+                    Some(Ok(stamp)) => visitor.video(found, stamp),
+                    Some(Err(error)) => visitor.issue(Issue {
+                        relative: found.relative,
+                        problem: problem_of(&error),
+                        detail: error.to_string(),
+                        folder: false,
+                    }),
+                    None => visitor.issue(Issue {
+                        relative: found.relative,
+                        problem: Problem::NoAnswer,
+                        detail: String::new(),
+                        folder: false,
+                    }),
                 }
             }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -1,0 +1,20 @@
+[package]
+name = "videocat-server"
+description = "How the VideoCAT Companion talks to its server. For now it can only ask."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The same cryptography for the credential and for TLS. Its assembler comes built: no NASM needed on Windows.
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde_json.workspace = true
+# With the certificates this PC trusts.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+videocat-core = { path = "../core" }
+
+[lints]
+workspace = true

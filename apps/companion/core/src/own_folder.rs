@@ -44,6 +44,15 @@ impl OwnFolder {
         Ok(file)
     }
 
+    /// `None`: there is no such file.
+    pub fn read(&self, name: &str) -> io::Result<Option<String>> {
+        match fs::read_to_string(self.file(name)) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Removes one file; one that is not there is fine.
     pub fn remove(&self, name: &str) -> io::Result<()> {
         match fs::remove_file(self.file(name)) {
@@ -85,7 +94,9 @@ mod tests {
         let inner = own.folder("dentro").unwrap();
         own.write("a.txt", "a").unwrap();
         inner.write("b.txt", "b").unwrap();
+        assert_eq!(own.read("a.txt").unwrap().as_deref(), Some("a"));
         own.clear().unwrap();
+        assert_eq!(own.read("a.txt").unwrap(), None);
         own.remove("a.txt").unwrap();
         assert!(!root.join("a.txt").exists() && root.join("dentro/b.txt").exists());
         inner.clear().unwrap();

@@ -12,6 +12,8 @@ use crate::drives::Target;
 pub struct Companion {
     /// `None`: no settings file, so the Companion is probably not installed for this user.
     pub settings: Option<HashMap<String, String>>,
+    /// Where the settings are; the paired credential is next to them.
+    pub folder: PathBuf,
     pub state_root: PathBuf,
     /// The FFmpeg the installed Companion brings.
     pub bundled_tools: PathBuf,
@@ -50,10 +52,13 @@ fn settings_files(app_data: &Path) -> [PathBuf; 2] {
 
 impl Companion {
     pub fn find(app_data: &Path, local_app_data: &Path) -> Self {
-        let settings = settings_files(app_data)
-            .iter()
-            .find_map(|file| fs::read_to_string(file).ok());
-        let settings = settings.map(|text| parse_env(&text));
+        let found = settings_files(app_data)
+            .into_iter()
+            .find_map(|file| Some((fs::read_to_string(&file).ok()?, file)));
+        let (settings, folder) = match found {
+            Some((text, file)) => (Some(parse_env(&text)), file.with_file_name("")),
+            None => (None, PathBuf::new()),
+        };
         let configured = settings.as_ref().and_then(|values| values.get("AGENT_STATE_DIR"));
         let state_root = match configured
             .map(|folder| folder.trim())
@@ -69,6 +74,7 @@ impl Companion {
             .join("ffmpeg");
         Self {
             settings,
+            folder,
             state_root,
             bundled_tools,
         }

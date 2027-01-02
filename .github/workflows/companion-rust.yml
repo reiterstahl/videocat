@@ -39,7 +39,7 @@ jobs:
           workspaces: apps/companion
       - name: Only two files may write or start programs
         run: |
-          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core reader | sort | xargs)
+          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core server reader | sort | xargs)
           test "$allowed" = "core/src/own_folder.rs core/src/process.rs" || { echo "Also in: $allowed" >&2; exit 1; }
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -70,6 +70,8 @@ jobs:
         run: node ../agent-windows/scripts/fetch-ffmpeg.mjs "$env:RUNNER_TEMP\ffmpeg"
       - name: Compare both engines
         run: node tools/compare.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --keep "$env:RUNNER_TEMP\comparar"
+      - name: Compare forecasts with the scans that follow
+        run: node tools/forecast.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --sealed
       - name: Put VideoCAT Lector together
         run: node tools/package-reader.mjs target/release/videocat-reader.exe (Get-Command node).Source "$env:RUNNER_TEMP\VideoCAT-Lector"
       - name: Time both engines, as the Lector does

@@ -57,14 +57,13 @@ pub fn headline(reviewed: &Reviewed) -> String {
     "HAY DIFERENCIAS por explicar; están marcadas con «»».".into()
 }
 
+pub fn title(context: &Context) -> String {
+    format!("VideoCAT Lector {} · {}\n", env!("CARGO_PKG_VERSION"), context.date)
+}
+
 pub fn shareable(context: &Context, reviewed: &Reviewed) -> String {
-    let mut text = String::new();
+    let mut text = title(context);
     let mut line = |line: String| writeln!(text, "{line}").expect("writing to a string");
-    line(format!(
-        "VideoCAT Lector {} · {}",
-        env!("CARGO_PKG_VERSION"),
-        context.date
-    ));
     line("Solo lectura: no se escribió nada en el disco.".into());
     line(String::new());
     line(headline(reviewed));
@@ -258,6 +257,7 @@ mod tests {
             relative: "Secretos".into(),
             problem: Problem::NotAccessible,
             detail: "E:\\Secretos".into(),
+            folder: true,
         };
         let walked = Walked {
             videos: 12_345,
