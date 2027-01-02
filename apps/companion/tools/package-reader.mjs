@@ -69,7 +69,7 @@ pronósticos y sus capturas temporales, dentro de esta carpeta.
    «… con nombres.txt» de la carpeta «informes» es solo para ti.
 
 Usa el FFmpeg, la configuración, la credencial y lo anotado por el Companion instalado, sin cambiarlos.
-Solo se conecta a tu servidor de VideoCAT, y solo para hacerle tres consultas al pronosticar.
+Solo se conecta a tu servidor de VideoCAT, y solo para consultarle qué tiene del disco, al pronosticar y al comprobar.
 Para quitarlo, borra esta carpeta.
 `));
 console.log(`${libraries.length} bibliotecas; ${output}`);

@@ -2,7 +2,7 @@
 
 Plan para rehacer el Companion de Windows entero en Rust, **empezando por algo que solo lee** y sumando de a una función. Reemplaza las fases 2 a 5 de [COMPANION_TAURI_PLAN.es.md](COMPANION_TAURI_PLAN.es.md); las fases 0, 1a y 1b siguen sirviendo.
 
-Escrito el 2026-12-31 sobre la 0.2.31-beta.2. **Estado: aprobado el 2026-12-31; hechas las etapas 0 y 1; en marcha la 2.**
+Escrito el 2026-12-31 sobre la 0.2.31-beta.2. **Estado: aprobado el 2026-12-31; hechas las etapas 0, 1 y 2.**
 
 ## En corto
 
@@ -110,7 +110,7 @@ El mismo programa, con pedidos al servidor que **solo consultan**: el índice de
 
 **Lista cuando:** su pronóstico coincide con lo que hace el Companion actual en el escaneo siguiente, en tres escaneos: sin cambios, con videos nuevos y con una carpeta renombrada.
 
-**Estado (2027-01-02):** programa escrito. `tools/forecast.mjs` compara 13 pronósticos con lo que después hace el Companion actual, y coinciden todos. Falta la prueba en Windows y con un disco real.
+**Estado (2027-01-02):** hecha. En un disco real acertó los tres: sin cambios (1.674 videos), con 4 nuevos y con una carpeta renombrada de 437, que no se releyó. `tools/forecast.mjs` repite en cada cambio 13 pronósticos contra el Companion actual (12 en Windows, con la credencial cifrada por Electron).
 
 ### Etapa 3 · Escaneo de verdad
 
