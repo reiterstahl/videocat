@@ -39,11 +39,20 @@ jobs:
           workspaces: apps/companion
       - name: Only these files may write, start programs or change the catalog
         run: |
-          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core server system engine reader | sort | xargs)
+          allowed=$(grep -rl --include='*.rs' 'disallowed_methods' core server system engine reader companion | sort | xargs)
           test "$allowed" = "core/src/own_folder.rs core/src/process.rs engine/src/clerk.rs server/src/changes.rs server/src/client.rs" || { echo "Also in: $allowed" >&2; exit 1; }
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install the current Companion's dependencies
+        working-directory: .
+        run: npm ci && npm run build -w @videocat/shared
+      - name: Use the tray, without its screen, with the real agent
+        run: cargo build --locked -p videocat-companion --example headless && node tools/tray.mjs --companion target/debug/examples/headless
 
   windows:
     runs-on: windows-2025
@@ -74,6 +83,24 @@ jobs:
         run: node tools/forecast.mjs --reader target/release/videocat-reader.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe" --sealed
       - name: Scan with both engines, and break the new one
         run: node tools/scan.mjs --engine target/release/videocat-engine.exe --ffmpeg "$env:RUNNER_TEMP\ffmpeg\ffmpeg.exe" --ffprobe "$env:RUNNER_TEMP\ffmpeg\ffprobe.exe"
+      - name: Use the tray with the real agent, and open its credential with Electron
+        run: |
+          cargo build --locked --release -p videocat-companion --examples
+          node tools/tray.mjs --companion target/release/examples/headless.exe --electron
+      - name: Build the agent
+        working-directory: .
+        run: |
+          npm run build -w @videocat/agent-windows
+          node apps/agent-windows/scripts/build-agent-sea.mjs "$env:RUNNER_TEMP\agente"
+      - name: Use the Companion on the desktop
+        run: node tools/desktop.mjs --companion target/release/videocat-companion.exe --hands target/release/examples/hands.exe --agent "$env:RUNNER_TEMP\agente\videocat-agent.exe" --pictures "$env:RUNNER_TEMP\escritorio"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: escritorio
+          path: ${{ runner.temp }}/escritorio
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Put VideoCAT Lector together
         run: node tools/package-reader.mjs target/release/videocat-reader.exe (Get-Command node).Source "$env:RUNNER_TEMP\VideoCAT-Lector"
       - name: Time both engines, as the Lector does

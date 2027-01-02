@@ -522,5 +522,8 @@ export const trayEnglish: Record<string, string> = {
   "Esta ventana se abre sola en cuanto vuelva. Si no vuelve, reinícialo desde el menú de la bandeja.": "This window opens by itself as soon as it is back. If it does not come back, restart it from the tray menu.",
   "El Companion no responde: reinícialo desde el menú de la bandeja.": "The Companion does not answer: restart it from the tray menu.",
   "{root} ahora es el disco VideoCAT «{name}» y conserva su catálogo ({matched} de {checked} archivos de la muestra presentes).": "{root} is now the VideoCAT drive «{name}» and keeps its catalog ({matched} of {checked} sample files present).",
-  "{root} ahora es el disco VideoCAT «{name}» ({diskId}).": "{root} is now the VideoCAT drive «{name}» ({diskId})."
+  "{root} ahora es el disco VideoCAT «{name}» ({diskId}).": "{root} is now the VideoCAT drive «{name}» ({diskId}).",
+  "Ya hay un VideoCAT Companion abierto, de la versión anterior. Ciérralo desde su ícono junto al reloj (Salir) y vuelve a abrir este.": "A VideoCAT Companion of the previous version is already open. Close it from its icon by the clock (Exit) and open this one again.",
+  "Las ventanas del Companion usan Microsoft Edge WebView2, y en esta PC no está o no abrió ({error}). ¿Abrir la descarga de Microsoft?": "The Companion's windows use Microsoft Edge WebView2, and on this PC it is missing or did not open ({error}). Open Microsoft's download?",
+  "VideoCAT Companion se cerró por un error. El detalle quedó en {file}": "VideoCAT Companion closed because of an error. The details are in {file}"
 };

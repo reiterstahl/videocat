@@ -16,7 +16,7 @@ pub struct Connection {
 
 /// As `new URL(value)` writes it, without the query and the last slash: that is how the paired
 /// server is kept, and both are compared.
-fn normalize(address: &str) -> Option<String> {
+pub fn normalize(address: &str) -> Option<String> {
     let address = address.trim();
     let address = address.split(['#', '?']).next()?;
     let (scheme, rest) = address.split_once("://")?;

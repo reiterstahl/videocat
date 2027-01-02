@@ -29,17 +29,6 @@ pub struct Told {
     pub names: String,
 }
 
-#[cfg(windows)]
-fn windows_opens(sealed: &[u8]) -> Option<Vec<u8>> {
-    crate::system::open_sealed(sealed)
-}
-
-/// Only Windows keeps the paired credential this way; elsewhere the tests use the shared token.
-#[cfg(not(windows))]
-fn windows_opens(_sealed: &[u8]) -> Option<Vec<u8>> {
-    None
-}
-
 fn now_ms() -> f64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.map_or(0.0, |since| since.as_millis() as f64)
@@ -49,7 +38,11 @@ const STOPPED: &str = "Se detuvo antes de terminar.";
 
 /// `None`: the server does not know this drive yet.
 fn ask(companion: &Companion, disk_id: &str, cancel: &Cancel) -> Result<Option<Catalog>, String> {
-    let client = Client::new(Connection::of(companion, windows_opens)?, "VideoCAT-Lector", |_| {});
+    let client = Client::new(
+        Connection::of(companion, videocat_system::open_sealed)?,
+        "VideoCAT-Lector",
+        |_| {},
+    );
     match catalog(&client, disk_id, cancel) {
         Ok(catalog) => Ok(Some(catalog)),
         Err(Failure::UnknownDrive) => Ok(None),
