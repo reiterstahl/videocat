@@ -16,7 +16,12 @@ export class CatalogServer {
     this.diskId = diskId;
     this.accepts = accepts;
     this.routes = this.#routes();
-    this.http = http.createServer((request, response) => void this.#attend(request, response));
+    this.http = http.createServer((request, response) => this.#attend(request, response).catch((error) => {
+      // A fault of the comparison itself: it is told, and the other ones go on.
+      console.error(error);
+      process.exitCode = 1;
+      response.destroy();
+    }));
   }
 
   async open() {

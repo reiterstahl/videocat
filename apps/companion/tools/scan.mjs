@@ -2,7 +2,7 @@
 // what they send and note; then breaks the new one in every way a real PC would.
 //   node tools/scan.mjs --engine <videocat-engine> [--ffmpeg F --ffprobe P] [--only compare|faults]
 // Both scans start from the real agent (apps/agent-windows), as the installed Companion does.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,8 +31,10 @@ const token = "token-compartido-de-prueba";
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "videocat-scan-"));
 const canClose = process.platform !== "win32" && process.getuid() !== 0;
 const problems = [];
+// Written at once: on Windows, what console.log leaves in a pipe is lost when the program ends.
+const say = (line) => fs.writeSync(1, `${line}\n`);
 function expect(what, right, detail = "") {
-  console.log(`${right ? "bien" : "MAL "} · ${what}`);
+  say(`${right ? "bien" : "MAL "} · ${what}`);
   if (!right) problems.push(`${what}\n${detail}`);
 }
 
@@ -201,6 +203,19 @@ async function smallDrive(name) {
 const readOf = ({ server }) => server.scan.read.length;
 const nothingAbsent = ({ server }) => [...server.catalog.values()].every(({ present }) => present);
 
+// A drive that can be unplugged while it is being read. Windows does not let an open folder be
+// renamed, so there the drive gets a letter of its own, and loses it.
+function unpluggable(drive) {
+  if (process.platform !== "win32") {
+    const away = `${drive} desconectado`;
+    return { root: drive, unplug: () => fs.renameSync(drive, away), plug: () => fs.renameSync(away, drive) };
+  }
+  const letter = [..."VUTSRQPONMLKJIHG"].map((each) => `${each}:`).find((each) => !fs.existsSync(`${each}\\`));
+  const plug = () => execFileSync("subst", [letter, drive]);
+  plug();
+  return { root: `${letter}\\`, unplug: () => execFileSync("subst", [letter, "/D"]), plug };
+}
+
 // Interferes once, on the nth request of that kind.
 function onThe(nth, route, act) {
   let count = 0;
@@ -240,11 +255,13 @@ const faults = {
   },
   "el disco se desconecta: nada se da por ausente": async (what, name) => {
     const one = await smallDrive(name);
-    const away = `${one.drive} desconectado`;
+    const { root, unplug, plug } = unpluggable(one.drive);
+    one.drive = root;
     await cutAndGoOn(what, one, "drive", () => {
-      one.server.interfere = onThe(2, "POST files/batch", () => { fs.renameSync(one.drive, away); });
+      one.server.interfere = onThe(2, "POST files/batch", () => { unplug(); });
       return scanAlone(one, one.drive);
-    }, () => fs.renameSync(away, one.drive));
+    }, plug);
+    if (root.endsWith("\\")) unplug();
   },
   "el servidor deja de responder": async (what, name) => {
     const one = await smallDrive(name);
@@ -338,7 +355,7 @@ try {
 } finally {
   fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
 }
-for (const problem of problems) console.log(`\n${problem}`);
+for (const problem of problems) say(`\n${problem}`);
 if (problems.length) process.exitCode = 1;
-else console.log("Los dos motores mandaron y anotaron lo mismo, y el nuevo aguantó cada fallo.");
+else if (!process.exitCode) say("Los dos motores mandaron y anotaron lo mismo, y el nuevo aguantó cada fallo.");
 process.exit();
