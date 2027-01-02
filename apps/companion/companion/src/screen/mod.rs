@@ -14,6 +14,7 @@ use std::time::Instant;
 use videocat_companion::app::{App, Event, Places};
 use videocat_companion::desk::{Chosen, Content, Desk, Page};
 use videocat_companion::language::Language;
+use videocat_companion::settings::Settings;
 use videocat_server::Sealer;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -166,9 +167,11 @@ fn resources(program: &Path) -> PathBuf {
 pub fn run() {
     videocat_system::no_disk_questions();
     let languages = system::languages();
-    tell_disasters(Language::resolve(None, &languages));
     let (app_data, local_app_data) = (folder("APPDATA"), folder("LOCALAPPDATA"));
     let settings = app_data.join("@videocat").join("agent-windows");
+    let chosen = Settings::read(&settings, &local_app_data);
+    let language = Language::resolve(chosen.get("COMPANION_LANGUAGE"), &languages);
+    tell_disasters(language);
     if !system::only_one() {
         if let Ok(window) = unsafe { FindWindowW(CLASS, None) } {
             let _ = unsafe { PostMessageW(Some(window), WM_AGAIN, WPARAM(0), LPARAM(0)) };
@@ -176,7 +179,6 @@ pub fn run() {
         return;
     }
     if system::electron_runs(&settings) {
-        let language = Language::resolve(None, &languages);
         return system::warn(&language.say(
             "Ya hay un VideoCAT Companion abierto, de la versión anterior. Ciérralo desde su ícono junto al reloj (Salir) y vuelve a abrir este.",
         ));
@@ -191,10 +193,7 @@ pub fn run() {
 
     let window = system::hidden_window(CLASS, Some(procedure));
     tray::start(window);
-    pages::start(
-        local_app_data.join("VideoCAT").join("ventanas"),
-        Language::resolve(None, &languages),
-    );
+    pages::start(local_app_data.join("VideoCAT").join("ventanas"), language);
     let (send, receive) = channel();
     QUEUE.set(Some((send.clone(), receive)));
     let wake = window.0 as usize;

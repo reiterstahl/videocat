@@ -10,5 +10,5 @@ pub mod app;
 pub mod desk;
 pub mod language;
 mod notice;
-mod settings;
+pub mod settings;
 pub mod status;
