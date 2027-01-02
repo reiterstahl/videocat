@@ -15,7 +15,7 @@ pub struct OwnFolder {
 /// Names are chosen by the program, never taken from a drive or a video.
 pub fn is_plain_name(name: &str) -> bool {
     let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"-_. ".contains(&byte);
-    !name.is_empty() && !name.starts_with('.') && !name.ends_with(['.', ' ']) && name.bytes().all(allowed)
+    !name.is_empty() && !name.ends_with(['.', ' ']) && name.bytes().all(allowed)
 }
 
 impl OwnFolder {
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn only_plain_names_inside_the_folder() {
-        for name in ["frame_01.jpg", "informe 2026-12-31 14-05.txt"] {
+        for name in ["frame_01.jpg", "informe 2026-12-31 14-05.txt", ".env"] {
             assert!(is_plain_name(name), "{name}");
         }
         for name in ["", ".", "..", "../x", "a/b", "a\\b", "C:x", "x.", "ñ", "a\0"] {

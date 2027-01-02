@@ -47,6 +47,22 @@ test("every text the Companion's code translates, log lines included, has its En
       for (const match of code.matchAll(/said!\(\s*"((?:[^"\\]|\\.)*)"/g)) used.add(unescape(match[1]));
     }
   }
+  // What the tray in Rust says to the user.
+  const tray = new URL("../../apps/companion/companion/src/", import.meta.url);
+  for (const file of fs.readdirSync(tray, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".rs"))) {
+    const code = fs.readFileSync(new URL(file.replaceAll("\\", "/"), tray), "utf8").split("#[cfg(test)]")[0].replaceAll(/^\s*\/\/.*$/gm, "");
+    const text = '"((?:[^"\\\\]|\\\\.)*)"';
+    for (const pattern of [
+      `\\b(?:say|say_with|tell_user|call|item|task)\\(\\s*${text}`,
+      // One or the other, said or translated just after.
+      `if \\w+ \\{\\s*${text}\\s*\\} else \\{\\s*${text}\\s*\\}`,
+      // The names of each phase.
+      ...(file === "status.rs" ? [`=> ${text},`] : [])
+    ]) {
+      for (const match of code.matchAll(new RegExp(pattern, "g"))) for (const one of match.slice(1)) used.add(unescape(one));
+    }
+  }
+  for (const text of ["Copiando al destino", "Companion detenido", "{task}: falló.", "Salir"]) assert.ok(used.has(text), text);
   assert.ok(used.has("Escaneo con el motor nuevo (versión {version})."));
   const missing = [...used].filter((text) => !(text in trayEnglish));
   assert.deepEqual(missing, [], "texts without English");

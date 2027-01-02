@@ -124,18 +124,21 @@ Primera función real, dentro del Companion instalado (beta). **Escribe en el ca
 
 **Lista cuando:** ningún disco se vuelve a escanear entero sin motivo, no aparecen videos «faltantes» falsos y el catálogo queda igual al volver al motor actual.
 
-**Estado (2027-01-02):** el motor está escrito y se elige disco por disco en *Configuración → Avanzado*. En las pruebas, los dos motores escanean el mismo disco y mandan y anotan lo mismo en 14 escaneos seguidos y con los 22 videos raros de la colección; también se prueba que el nuevo aguante un cierre forzado, un disco desconectado, el servidor caído y un archivo que no responde. Falta la beta y las dos semanas en la PC.
+**Estado (2027-01-02):** el motor está escrito y se elige disco por disco en *Configuración → Avanzado*. En las pruebas, los dos motores escanean el mismo disco y mandan y anotan lo mismo en 14 escaneos seguidos y con los 22 videos raros de la colección; también se prueba que el nuevo aguante un cierre forzado, un disco desconectado, el servidor caído y un archivo que no responde. En la PC, con la beta 0.2.32-beta.1, escaneó dos discos reales sin diferencias: sin cambios, con videos nuevos y con archivos renombrados. Con eso se sigue adelante sin esperar las dos semanas; el motor nuevo queda en uso mientras tanto.
 
 ### Etapa 4 · Bandeja y ventanas: se va Electron
 
 - Ícono con su animación y acento, tooltip, menú, notificaciones, una sola instancia, inicio con Windows.
 - Ventanas en WebView2, elegir carpetas, portapapeles y los 11 pedidos del agente.
 - Supervisión del agente: reinicio con espera creciente y cierre si la bandeja desaparece.
-- Credencial guardada con DPAPI. Se lee la de Electron una vez y **se deja donde está**; si no se puede leer, se pide emparejar con un código.
+- Credencial: se usa la misma de Electron, en su archivo y con su formato (la protege DPAPI), y solo se escribe al emparejar. Así se puede ir y volver entre los dos Companion sin emparejar otra vez. Si no se puede leer, se pide emparejar con un código.
+- Las ventanas llevan la barra de título de Windows, del color de la página, en vez de botones dibujados encima.
 - Actualización desde la versión con Electron, ya probada en la fase 0 con otro ejecutable.
 - Si falta WebView2, se ofrece instalarlo.
 
 **Lista cuando:** se actualiza desde la estable sin volver a emparejar, también se puede volver a la anterior, y una semana de uso sin cierres. Se miden instalador y memoria.
+
+**Estado (2027-01-02):** el programa está escrito, todavía sin instalador. Con el agente real pasan 20 pruebas en Linux (menú, pedidos de las ventanas, emparejamiento, agente caído, cierre forzado), y en Wine se ven el ícono, el menú y los avisos. Falta comprobar en un Windows real las ventanas, la credencial de ida y vuelta con Electron y la memoria (`tools/desktop.mjs`), y después el instalador y las actualizaciones, que esperan una versión de Velopack con zip 9.0.5 o posterior.
 
 ### Etapa 5 · Reproducción remota y salud de discos
 
